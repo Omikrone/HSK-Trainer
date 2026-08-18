@@ -1,0 +1,2 @@
+<resources><style name="Theme.HanziCoach" parent="android:style/Theme.Material.Light.NoActionBar"><item name="android:fontFamily">sans</item><item name="android:windowLightStatusBar">true</item></style></resources>
+
