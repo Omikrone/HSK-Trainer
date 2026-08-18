@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import fr.hanzicoach.data.*
 import fr.hanzicoach.domain.*
+import fr.hanzicoach.reminder.ReminderScheduler
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -18,7 +19,8 @@ data class AppUiState(
     val states: List<LearningStateEntity> = emptyList(),
     val recent: List<ReviewEventEntity> = emptyList(),
     val due: Int = 0,
-    val difficult: Int = 0
+    val difficult: Int = 0,
+    val backupMessage: String? = null
 )
 
 @HiltViewModel
@@ -26,19 +28,33 @@ data class AppUiState(
 class AppViewModel @Inject constructor(
     private val catalog: CatalogDao,
     private val progress: ProgressDao,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val reminderScheduler: ReminderScheduler,
+    private val backupRepository: BackupRepository
 ) : ViewModel() {
     private val now = System.currentTimeMillis()
+    private val backupMessage = MutableStateFlow<String?>(null)
     val state: StateFlow<AppUiState> = settingsRepository.settings.flatMapLatest { settings ->
-        combine(catalog.characters(settings.targetLevel), catalog.vocabulary(settings.targetLevel), progress.states(), progress.recent(20), progress.dueCount(now), progress.difficultCount()) { values ->
+        combine(catalog.characters(settings.targetLevel), catalog.vocabulary(settings.targetLevel), progress.states(), progress.recent(20), progress.dueCount(now), progress.difficultCount(), backupMessage) { values ->
             @Suppress("UNCHECKED_CAST")
-            AppUiState(false, settings, values[0] as List<CharacterEntity>, values[1] as List<VocabularyEntity>, values[2] as List<LearningStateEntity>, values[3] as List<ReviewEventEntity>, values[4] as Int, values[5] as Int)
+            AppUiState(false, settings, values[0] as List<CharacterEntity>, values[1] as List<VocabularyEntity>, values[2] as List<LearningStateEntity>, values[3] as List<ReviewEventEntity>, values[4] as Int, values[5] as Int, values[6] as String?)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppUiState())
 
     init { viewModelScope.launch { if (catalog.characterCount() == 0) { catalog.insertCharacters(SeedCatalog.characters); catalog.insertVocabulary(SeedCatalog.vocabulary) } } }
 
-    fun saveSettings(value: UserSettings) = viewModelScope.launch { settingsRepository.update(value) }
+    fun saveSettings(value: UserSettings) = viewModelScope.launch {
+        settingsRepository.update(value)
+        reminderScheduler.schedule(value.reminderEnabled, value.reminderHour)
+    }
+
+    suspend fun exportBackup(): ByteArray = backupRepository.export()
+    fun importBackup(bytes: ByteArray) = viewModelScope.launch {
+        backupMessage.value = runCatching { backupRepository.import(bytes) }.fold(
+            { "${it.restoredStates} états et ${it.restoredEvents} événements restaurés${if (it.ignoredIds.isEmpty()) "" else ", ${it.ignoredIds.size} identifiants ignorés"}" },
+            { "Import refusé : ${it.message ?: "fichier invalide"}" })
+    }
+    fun backupMessageShown() { backupMessage.value = null }
 
     fun plan(): SessionPlan {
         val ui = state.value

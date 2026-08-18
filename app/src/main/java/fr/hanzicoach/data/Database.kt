@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.Flow
     @Query("SELECT COUNT(*) FROM characters") suspend fun characterCount(): Int
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertCharacters(items: List<CharacterEntity>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertVocabulary(items: List<VocabularyEntity>)
+    @Query("SELECT id FROM characters UNION SELECT id FROM vocabulary") suspend fun installedIds(): List<String>
 }
 @Dao interface ProgressDao {
     @Query("SELECT * FROM learning_states") fun states(): Flow<List<LearningStateEntity>>
@@ -26,6 +27,10 @@ import kotlinx.coroutines.flow.Flow
     @Query("SELECT COUNT(*) FROM learning_states WHERE lapses >= 2 OR difficulty >= 7") fun difficultCount(): Flow<Int>
     @Query("DELETE FROM learning_states") suspend fun clearStates()
     @Query("DELETE FROM review_events") suspend fun clearEvents()
+    @Query("SELECT * FROM learning_states") suspend fun listStates(): List<LearningStateEntity>
+    @Query("SELECT * FROM review_events ORDER BY id") suspend fun listEvents(): List<ReviewEventEntity>
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveAll(states: List<LearningStateEntity>)
+    @Insert suspend fun recordAll(events: List<ReviewEventEntity>)
 }
 
 @Database(entities = [CharacterEntity::class, VocabularyEntity::class, LearningStateEntity::class, ReviewEventEntity::class], version = 1, exportSchema = true)

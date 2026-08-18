@@ -1,5 +1,9 @@
 package fr.hanzicoach.ui
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -14,12 +18,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.*
 import fr.hanzicoach.data.UserSettings
 import fr.hanzicoach.domain.*
+import kotlinx.coroutines.launch
 
 private data class Destination(val route: String, val title: String, val icon: ImageVector)
 private val destinations = listOf(Destination("home", "Accueil", Icons.Outlined.Home), Destination("writing", "Écriture", Icons.Outlined.Draw), Destination("vocabulary", "Vocabulaire", Icons.Outlined.Translate), Destination("stats", "Statistiques", Icons.Outlined.BarChart))
@@ -36,7 +42,7 @@ private val destinations = listOf(Destination("home", "Accueil", Icons.Outlined.
             bottomBar = { NavigationBar { val route = nav.currentBackStackEntryAsState().value?.destination?.route; destinations.forEach { d -> NavigationBarItem(route == d.route, { nav.navigate(d.route) { popUpTo("home"); launchSingleTop = true } }, { Icon(d.icon, null) }, label = { Text(d.title) }) } } }
         ) { padding -> NavHost(nav, "home", Modifier.padding(padding)) {
             composable("home") { HomeScreen(ui, nav) }; composable("writing") { CharacterCatalog(ui) }; composable("vocabulary") { VocabularyCatalog(ui) }; composable("stats") { StatsScreen(ui) }
-            composable("settings") { SettingsScreen(ui.settings, vm::saveSettings) }; composable("session") { SessionScreen(vm, nav) }
+            composable("settings") { SettingsScreen(ui, vm) }; composable("session") { SessionScreen(vm, nav) }
         } }
     }
 }
@@ -78,15 +84,23 @@ private val destinations = listOf(Destination("home", "Accueil", Icons.Outlined.
     items(ui.recent, key = { it.id }) { event -> ListItem(headlineContent = { Text(event.itemId) }, supportingContent = { Text(event.skill.replace('_', ' ').lowercase()) }, trailingContent = { Icon(if (event.finalSuccess) Icons.Outlined.CheckCircle else Icons.Outlined.Cancel, null, tint = if (event.finalSuccess) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error) }) }
 }
 
-@Composable private fun SettingsScreen(settings: UserSettings, save: (UserSettings) -> Unit) {
+@Composable private fun SettingsScreen(ui: AppUiState, vm: AppViewModel) {
+    val settings = ui.settings; val context = LocalContext.current; val scope = rememberCoroutineScope()
     var draft by remember(settings) { mutableStateOf(settings) }
+    var pendingImport by remember { mutableStateOf<ByteArray?>(null) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (!granted) draft = draft.copy(reminderEnabled = false) }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> uri?.let { scope.launch { runCatching { context.contentResolver.openOutputStream(it)?.use { output -> output.write(vm.exportBackup()) } } } } }
+    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { runCatching { context.contentResolver.openInputStream(it)?.use { input -> input.readBytes() } }.getOrNull()?.let { bytes -> pendingImport = bytes } } }
+    pendingImport?.let { bytes -> AlertDialog(onDismissRequest = { pendingImport = null }, title = { Text("Restaurer la sauvegarde ?") }, text = { Text("La progression, l’historique et les réglages actuels seront remplacés.") }, confirmButton = { Button({ pendingImport = null; vm.importBackup(bytes) }) { Text("Restaurer") } }, dismissButton = { TextButton({ pendingImport = null }) { Text("Annuler") } }) }
     LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item { Text("Réglages", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
         item { Text("Niveau cible : HSK ${draft.targetLevel}"); Slider(draft.targetLevel.toFloat(), { draft = draft.copy(targetLevel = it.toInt()) }, valueRange = 1f..6f, steps = 4) }
         item { Text("Durée : ${draft.sessionMinutes} min"); Slider(draft.sessionMinutes.toFloat(), { draft = draft.copy(sessionMinutes = it.toInt()) }, valueRange = 5f..30f, steps = 4) }
         item { Text("Rétention visée : ${(draft.retention * 100).toInt()} %"); Slider(draft.retention.toFloat(), { draft = draft.copy(retention = it.toDouble()) }, valueRange = .8f..0.97f) }
-        item { Row(verticalAlignment = Alignment.CenterVertically) { Text("Thème sombre", Modifier.weight(1f)); Switch(draft.darkTheme, { draft = draft.copy(darkTheme = it) }) }; Row(verticalAlignment = Alignment.CenterVertically) { Text("Rappel quotidien à ${draft.reminderHour} h", Modifier.weight(1f)); Switch(draft.reminderEnabled, { draft = draft.copy(reminderEnabled = it) }) } }
-        item { Button({ save(draft) }, Modifier.fillMaxWidth()) { Text("Enregistrer") } }
+        item { Row(verticalAlignment = Alignment.CenterVertically) { Text("Thème sombre", Modifier.weight(1f)); Switch(draft.darkTheme, { draft = draft.copy(darkTheme = it) }) }; Row(verticalAlignment = Alignment.CenterVertically) { Text("Rappel quotidien à ${draft.reminderHour} h", Modifier.weight(1f)); Switch(draft.reminderEnabled, { enabled -> draft = draft.copy(reminderEnabled = enabled); if (enabled && Build.VERSION.SDK_INT >= 33) permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) } }
+        item { Button({ vm.saveSettings(draft) }, Modifier.fillMaxWidth()) { Text("Enregistrer") } }
+        item { HorizontalDivider(); ListItem(headlineContent = { Text("Exporter une sauvegarde") }, leadingContent = { Icon(Icons.Outlined.Upload, null) }, modifier = Modifier.fillMaxWidth()); OutlinedButton({ export.launch("hanzi-coach-backup.json") }, Modifier.fillMaxWidth()) { Text("Choisir la destination") }; ListItem(headlineContent = { Text("Importer une sauvegarde") }, leadingContent = { Icon(Icons.Outlined.Download, null) }); OutlinedButton({ import.launch(arrayOf("application/json", "text/plain")) }, Modifier.fillMaxWidth()) { Text("Choisir un fichier") } }
+        ui.backupMessage?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.primary) } }
     }
 }
 
