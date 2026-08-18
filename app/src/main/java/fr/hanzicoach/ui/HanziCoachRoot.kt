@@ -30,6 +30,8 @@ import kotlinx.coroutines.launch
 
 private data class Destination(val route: String, val title: String, val icon: ImageVector)
 private val destinations = listOf(Destination("home", "Accueil", Icons.Outlined.Home), Destination("writing", "Écriture", Icons.Outlined.Draw), Destination("vocabulary", "Vocabulaire", Icons.Outlined.Translate), Destination("stats", "Statistiques", Icons.Outlined.BarChart))
+private enum class DiagnosticKind { RECOGNITION, VOCABULARY, PINYIN, WRITING }
+private data class DiagnosticTask(val id: String, val prompt: String, val expected: List<String>, val kind: DiagnosticKind)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun HanziCoachRoot(vm: AppViewModel = hiltViewModel()) {
@@ -55,17 +57,27 @@ private val destinations = listOf(Destination("home", "Accueil", Icons.Outlined.
     var diagnostic by remember { mutableStateOf(false) }
     var index by remember { mutableIntStateOf(0) }
     var answer by remember { mutableStateOf("") }
-    val questions = ui.characters.filter { it.level <= level }.take(6)
-    if (diagnostic && index < questions.size) {
-        val item = questions[index]; val accepted = item.meanings.split(';').map(AnswerNormalizer::french)
+    val tasks = remember(level, ui.characters, ui.vocabulary) {
+        val characters = ui.characters.filter { it.level <= level }; val words = ui.vocabulary.filter { it.level <= level }
+        characters.take(2).map { DiagnosticTask(it.id, it.glyph, it.meanings.split(';'), DiagnosticKind.RECOGNITION) } +
+            words.take(2).map { DiagnosticTask(it.id, it.hanzi, it.meanings.split(';'), DiagnosticKind.VOCABULARY) } +
+            words.drop(2).take(2).map { DiagnosticTask(it.id, it.hanzi, listOf(it.pinyin), DiagnosticKind.PINYIN) } +
+            characters.drop(2).take(2).map { DiagnosticTask(it.id, it.glyph, emptyList(), DiagnosticKind.WRITING) }
+    }
+    fun record(task: DiagnosticTask, known: Boolean) {
+        val skill = when (task.kind) { DiagnosticKind.RECOGNITION -> Skill.CHARACTER_RECOGNITION; DiagnosticKind.VOCABULARY -> Skill.VOCAB_MEANING; DiagnosticKind.PINYIN -> Skill.VOCAB_PINYIN; DiagnosticKind.WRITING -> Skill.CHARACTER_WRITING }
+        vm.mark(task.id, skill, if (known) ManualStatus.KNOWN else ManualStatus.REVIEW); answer = ""; index++
+    }
+    if (diagnostic && index < tasks.size) {
+        val task = tasks[index]
         Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Diagnostic ${index + 1}/${questions.size}", style = MaterialTheme.typography.titleMedium); Spacer(Modifier.height(20.dp)); Text(item.glyph, fontSize = 76.sp)
-            OutlinedTextField(answer, { answer = it }, label = { Text("Sens en français") }, modifier = Modifier.fillMaxWidth()); Spacer(Modifier.height(16.dp))
-            Button({ val known = AnswerNormalizer.french(answer) in accepted; vm.mark(item.id, Skill.CHARACTER_RECOGNITION, if (known) ManualStatus.KNOWN else ManualStatus.REVIEW); answer = ""; index++ }, enabled = answer.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Valider") }
+            Text("Diagnostic ${index + 1}/${tasks.size} · ${when (task.kind) { DiagnosticKind.RECOGNITION -> "reconnaissance"; DiagnosticKind.VOCABULARY -> "vocabulaire"; DiagnosticKind.PINYIN -> "pinyin"; DiagnosticKind.WRITING -> "écriture" }}", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center); Spacer(Modifier.height(20.dp)); Text(task.prompt, fontSize = 76.sp)
+            if (task.kind == DiagnosticKind.WRITING) { Text("Pouvez-vous écrire ce caractère sans modèle ?", textAlign = TextAlign.Center); Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { OutlinedButton({ record(task, false) }) { Text("Pas encore") }; Button({ record(task, true) }) { Text("Oui") } } }
+            else { OutlinedTextField(answer, { answer = it }, label = { Text(if (task.kind == DiagnosticKind.PINYIN) "Pinyin avec les tons" else "Sens en français") }, modifier = Modifier.fillMaxWidth()); Spacer(Modifier.height(16.dp)); Button({ val known = if (task.kind == DiagnosticKind.PINYIN) ExerciseEvaluator.pinyin(answer, task.expected.first()) else ExerciseEvaluator.french(answer, task.expected); record(task, known) }, enabled = answer.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Valider") } }
         }
         return
     }
-    if (diagnostic && index >= questions.size) { LaunchedEffect(Unit) { vm.saveSettings(settings.copy(targetLevel = level, onboardingComplete = true)) }; Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
+    if (diagnostic && index >= tasks.size) { LaunchedEffect(Unit) { vm.saveSettings(settings.copy(targetLevel = level, onboardingComplete = true)) }; Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
     Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text("欢迎！", fontSize = 56.sp); Text("Bienvenue dans Hanzi Coach", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp)); Text("Choisissez votre niveau cible. Vous pourrez le modifier à tout moment.", textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
