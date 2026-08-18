@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -85,7 +86,7 @@ fun WritingScreen(character: CharacterEntity, vm: AppViewModel) {
         }
         result?.let { Text(it, color = if (it.startsWith("Bravo")) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp)) }
         if (mode != WritingMode.ANIMATION) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ if (drawn.isNotEmpty()) drawn.removeAt(drawn.lastIndex); result = null }, Modifier.weight(1f), enabled = drawn.isNotEmpty()) { Icon(Icons.Outlined.Undo, null); Text("Annuler") }
+            OutlinedButton({ if (drawn.isNotEmpty()) drawn.removeAt(drawn.lastIndex); result = null }, Modifier.weight(1f), enabled = drawn.isNotEmpty()) { Icon(Icons.AutoMirrored.Outlined.Undo, null); Text("Annuler") }
             OutlinedButton({ drawn.clear(); result = null }, Modifier.weight(1f)) { Icon(Icons.Outlined.Refresh, null); Text("Recommencer") }
             Button({
                 val match = StrokeMatcher().validate(expected, drawn.toList())

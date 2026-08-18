@@ -6,7 +6,7 @@ object ExerciseEvaluator {
     fun french(answer: String, accepted: List<String>) = AnswerNormalizer.french(answer) in accepted.map(AnswerNormalizer::french)
     fun pinyin(answer: String, accepted: String): Boolean {
         val actual = AnswerNormalizer.pinyin(answer); val expected = AnswerNormalizer.pinyin(accepted)
-        return actual == expected && actual.split(' ').all { syllable -> syllable.any { it in '1'..'5' } || expected.split(' ').getOrNull(actual.split(' ').indexOf(syllable))?.none { it in '1'..'5' } == true }
+        return actual.replace(" ", "") == expected.replace(" ", "") && expected.any { it in '1'..'5' }
     }
     fun chinese(answer: String, accepted: String) = answer.trim().replace(Regex("\\s+"), "") == accepted
 }

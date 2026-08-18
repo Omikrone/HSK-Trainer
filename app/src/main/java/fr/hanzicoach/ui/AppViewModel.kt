@@ -37,7 +37,7 @@ class AppViewModel @Inject constructor(
     private val backupRepository: BackupRepository,
     private val catalogBootstrap: CatalogBootstrap
 ) : ViewModel() {
-    private data class SessionFilter(val level: Int? = null, val skill: Skill? = null, val difficultOnly: Boolean = false)
+    private data class SessionFilter(val level: Int? = null, val skill: Skill? = null, val difficultOnly: Boolean = false, val itemIds: Set<String>? = null)
     private var sessionFilter: SessionFilter? = null
     private val now = System.currentTimeMillis()
     private val backupMessage = MutableStateFlow<String?>(null)
@@ -91,6 +91,7 @@ class AppViewModel @Inject constructor(
         val states = ui.states.map { LearningState(it.itemId, Skill.valueOf(it.skill), it.stabilityDays, it.difficulty, Instant.ofEpochMilli(it.dueEpochMillis), it.lapses, it.lastReviewEpochMillis?.let(Instant::ofEpochMilli)) }
         if (filter == null) items = items.filter { it.level <= ui.settings.targetLevel }
         filter?.level?.let { selected -> items = items.filter { it.level == selected } }
+        filter?.itemIds?.let { selected -> items = items.filter { it.id in selected } }
         if (filter?.difficultOnly == true) { val difficultIds = states.filter { it.lapses >= 2 || it.difficulty >= 7 }.map { it.itemId }.toSet(); items = items.filter { it.id in difficultIds } }
         filter?.skill?.let { skill -> items = items.filter { if (skill.name.startsWith("CHARACTER")) it.kind == LearningItem.Kind.CHARACTER else it.kind == LearningItem.Kind.VOCABULARY } }
         val recentCutoff = System.currentTimeMillis() - 14L * 86_400_000
@@ -106,6 +107,7 @@ class AppViewModel @Inject constructor(
     }
 
     fun prepareTargetedSession(level: Int? = null, skill: Skill? = null, difficultOnly: Boolean = false) { clearSession(); sessionFilter = SessionFilter(level, skill, difficultOnly) }
+    fun prepareItemsSession(itemIds: Set<String>) { clearSession(); sessionFilter = SessionFilter(itemIds = itemIds) }
     fun prepareDailySession() { clearSession(); sessionFilter = null }
     fun advanceSession() { savedState[SESSION_INDEX] = sessionIndex.value + 1 }
     fun finishSession() = clearSession()

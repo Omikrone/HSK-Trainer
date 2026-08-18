@@ -8,7 +8,7 @@ class DomainTest {
     @Test fun `french ignores accents case and whitespace`() = assertEquals("ecole d'ete", AnswerNormalizer.french("  École   d’été "))
     @Test fun `pinyin keeps tones from marks`() { assertEquals("ni3 hao3", AnswerNormalizer.pinyin("Nǐ hǎo")); assertEquals("ni3 hao3", AnswerNormalizer.pinyin("ni3 hao3")) }
     @Test fun `pinyin exercise accepts marks or numbers and rejects wrong tone`() {
-        assertTrue(ExerciseEvaluator.pinyin("nǐ hǎo", "ni3 hao3")); assertTrue(ExerciseEvaluator.pinyin("ni3 hao3", "nǐ hǎo")); assertFalse(ExerciseEvaluator.pinyin("ni2 hao3", "nǐ hǎo")); assertFalse(ExerciseEvaluator.pinyin("ni hao", "nǐ hǎo"))
+        assertTrue(ExerciseEvaluator.pinyin("nǐ hǎo", "ni3 hao3")); assertTrue(ExerciseEvaluator.pinyin("ni3hao3", "nǐ hǎo")); assertTrue(ExerciseEvaluator.pinyin("xi1'an1", "xī ān")); assertFalse(ExerciseEvaluator.pinyin("ni2 hao3", "nǐ hǎo")); assertFalse(ExerciseEvaluator.pinyin("ni hao", "nǐ hǎo"))
     }
     @Test fun `again increases lapses and schedules soon`() {
         val now = Instant.parse("2026-01-01T00:00:00Z")
@@ -48,5 +48,12 @@ class DomainTest {
         val expected = listOf(listOf(Point(0f, 0f), Point(1f, 0f)))
         assertEquals(StrokeResult.Error.DIRECTION, StrokeMatcher().validate(expected, listOf(listOf(Point(1f, 0f), Point(0f, 0f)))).error)
         assertEquals(StrokeResult.Error.COUNT, StrokeMatcher().validate(expected, emptyList()).error)
+    }
+    @Test fun `stroke accepts scaled screen independent tolerance and detects order`() {
+        val horizontal = listOf(Point(.1f, .2f), Point(.9f, .2f)); val vertical = listOf(Point(.5f, .3f), Point(.5f, .9f))
+        val expected = listOf(horizontal, vertical)
+        val tolerant = listOf(listOf(Point(.11f, .21f), Point(.88f, .19f)), listOf(Point(.49f, .31f), Point(.51f, .89f)))
+        assertTrue(StrokeMatcher().validate(expected, tolerant).accepted)
+        assertEquals(StrokeResult.Error.ORDER, StrokeMatcher().validate(expected, listOf(vertical, horizontal)).error)
     }
 }
