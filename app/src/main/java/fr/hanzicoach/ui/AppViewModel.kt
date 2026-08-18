@@ -30,7 +30,8 @@ class AppViewModel @Inject constructor(
     private val progress: ProgressDao,
     private val settingsRepository: SettingsRepository,
     private val reminderScheduler: ReminderScheduler,
-    private val backupRepository: BackupRepository
+    private val backupRepository: BackupRepository,
+    private val catalogBootstrap: CatalogBootstrap
 ) : ViewModel() {
     private val now = System.currentTimeMillis()
     private val backupMessage = MutableStateFlow<String?>(null)
@@ -41,7 +42,7 @@ class AppViewModel @Inject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppUiState())
 
-    init { viewModelScope.launch { if (catalog.characterCount() == 0) { catalog.insertCharacters(SeedCatalog.characters); catalog.insertVocabulary(SeedCatalog.vocabulary) } } }
+    init { viewModelScope.launch { catalogBootstrap.install() } }
 
     fun saveSettings(value: UserSettings) = viewModelScope.launch {
         settingsRepository.update(value)

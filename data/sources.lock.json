@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "syncedAt": "2026-08-18",
+  "hsk": {
+    "words": "https://www.chinesetest.cn/api/hsk/outline/glossaryPage?type=1&current=1&size=20000",
+    "characters": "https://www.chinesetest.cn/api/hsk/outline/hanziPage?current=1&size=20000"
+  },
+  "cfdict": "https://chine.in/assets/cfdict/cfdict.u8",
+  "graphics": "https://github.com/skishore/makemeahanzi/blob/master/graphics.txt"
+}
