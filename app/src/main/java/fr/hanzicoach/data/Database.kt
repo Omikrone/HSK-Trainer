@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.Flow
     @Query("SELECT * FROM review_events ORDER BY id") suspend fun listEvents(): List<ReviewEventEntity>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveAll(states: List<LearningStateEntity>)
     @Insert suspend fun recordAll(events: List<ReviewEventEntity>)
+    @Query("DELETE FROM learning_states WHERE itemId = :itemId AND skill = :skill") suspend fun deleteState(itemId: String, skill: String)
 }
 
 @Database(entities = [CharacterEntity::class, VocabularyEntity::class, LearningStateEntity::class, ReviewEventEntity::class], version = 1, exportSchema = true)

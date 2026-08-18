@@ -56,6 +56,14 @@ class AppViewModel @Inject constructor(
     }
     fun backupMessageShown() { backupMessage.value = null }
 
+    fun mark(itemId: String, skill: Skill, status: ManualStatus) = viewModelScope.launch {
+        when (status) {
+            ManualStatus.NOT_STUDIED -> progress.deleteState(itemId, skill.name)
+            ManualStatus.REVIEW -> progress.save(LearningStateEntity(itemId, skill.name, .2, 7.0, System.currentTimeMillis(), 1, null))
+            ManualStatus.KNOWN -> progress.save(LearningStateEntity(itemId, skill.name, 180.0, 2.0, System.currentTimeMillis() + 90L * 86_400_000, 0, System.currentTimeMillis()))
+        }
+    }
+
     fun plan(): SessionPlan {
         val ui = state.value
         val items = ui.characters.map { LearningItem(it.id, it.level, LearningItem.Kind.CHARACTER) } + ui.vocabulary.map { LearningItem(it.id, it.level, LearningItem.Kind.VOCABULARY, it.componentIds.split(',').filter(String::isNotBlank)) }
@@ -73,3 +81,5 @@ class AppViewModel @Inject constructor(
         progress.record(ReviewEventEntity(itemId = question.item.id, skill = question.skill.name, exercise = "DAILY_SESSION", answer = answer, initialSuccess = success, finalSuccess = success || corrected, durationMillis = elapsedMillis, hints = 0, errorType = if (success) null else "ANSWER", reviewedAt = now.toEpochMilli()))
     }
 }
+
+enum class ManualStatus { KNOWN, REVIEW, NOT_STUDIED }

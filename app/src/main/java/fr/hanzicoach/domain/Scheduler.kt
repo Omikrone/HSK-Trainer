@@ -31,7 +31,7 @@ class SessionComposer {
         val byId = states.associateBy { it.itemId to it.skill }
         val maxQuestions = (targetMinutes * 60 / 45).coerceAtLeast(1)
         fun question(item: LearningItem, origin: SelectionOrigin) = SessionQuestion(
-            item, if (item.kind == LearningItem.Kind.CHARACTER) Skill.CHARACTER_WRITING else Skill.VOCAB_MEANING, origin)
+            item, if (item.kind == LearningItem.Kind.CHARACTER) Skill.CHARACTER_RECOGNITION else Skill.VOCAB_MEANING, origin)
         val eligible = items.filter { item -> item.level in 1..6 && (item.kind == LearningItem.Kind.CHARACTER || item.components.all { component ->
             byId[component to Skill.CHARACTER_RECOGNITION]?.recallProbability(now)?.let { it >= .8 } ?: false
         }) }

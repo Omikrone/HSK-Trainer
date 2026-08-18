@@ -15,7 +15,7 @@ class DomainTest {
     @Test fun `session gives due questions priority`() {
         val now = Instant.parse("2026-01-01T00:00:00Z")
         val items = (1..30).map { LearningItem("c$it", 1, LearningItem.Kind.CHARACTER) }
-        val states = items.take(20).map { LearningState(it.id, Skill.CHARACTER_WRITING, 2.0, dueAt = now.minusSeconds(1), lastReviewAt = now.minusSeconds(200_000)) }
+        val states = items.take(20).map { LearningState(it.id, Skill.CHARACTER_RECOGNITION, 2.0, dueAt = now.minusSeconds(1), lastReviewAt = now.minusSeconds(200_000)) }
         val plan = SessionComposer().compose(items, states, 15, now)
         assertTrue(plan.questions.count { it.origin == SelectionOrigin.DUE } >= plan.questions.count { it.origin == SelectionOrigin.NEW })
     }
@@ -30,4 +30,3 @@ class DomainTest {
         assertEquals(StrokeResult.Error.COUNT, StrokeMatcher().validate(expected, emptyList()).error)
     }
 }
-
