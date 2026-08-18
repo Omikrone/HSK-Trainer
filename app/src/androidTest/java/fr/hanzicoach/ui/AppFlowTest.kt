@@ -44,10 +44,10 @@ class AppFlowTest {
             compose.waitUntil(10_000) { compose.onAllNodes(hasText("Séance quotidienne")).fetchSemanticsNodes().isNotEmpty() }
             compose.waitUntil(25_000) { runCatching { compose.onNodeWithText("Commencer").assertIsEnabled() }.isSuccess }
             compose.onNodeWithText("Commencer").performClick()
-            compose.waitUntil(10_000) { compose.onAllNodes(hasText("Que signifie… ?")).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10_000) { compose.onAllNodes(hasText("Quel caractère correspond à…")).fetchSemanticsNodes().isNotEmpty() }
             scenario.recreate()
-            compose.waitUntil(10_000) { compose.onAllNodes(hasText("Que signifie… ?")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText("Que signifie… ?").assertIsDisplayed()
+            compose.waitUntil(10_000) { compose.onAllNodes(hasText("Quel caractère correspond à…")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Quel caractère correspond à…").assertIsDisplayed()
             assertTrue(scenario.state.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
         }
     }

@@ -15,7 +15,7 @@ import javax.inject.Inject
 data class AppUiState(
     val loading: Boolean = true,
     val settings: UserSettings = UserSettings(),
-    val characters: List<CharacterEntity> = emptyList(),
+    val characters: List<CharacterSummary> = emptyList(),
     val vocabulary: List<VocabularyEntity> = emptyList(),
     val states: List<LearningStateEntity> = emptyList(),
     val recent: List<ReviewEventEntity> = emptyList(),
@@ -45,11 +45,13 @@ class AppViewModel @Inject constructor(
     val state: StateFlow<AppUiState> = settingsRepository.settings.flatMapLatest { settings ->
         combine(catalog.characters(6), catalog.vocabulary(6), progress.states(), progress.events(), statistics.dueCount(now), statistics.difficultCount(), backupMessage) { values ->
             @Suppress("UNCHECKED_CAST")
-            AppUiState(false, settings, values[0] as List<CharacterEntity>, values[1] as List<VocabularyEntity>, values[2] as List<LearningStateEntity>, values[3] as List<ReviewEventEntity>, values[4] as Int, values[5] as Int, values[6] as String?)
+            AppUiState(false, settings, values[0] as List<CharacterSummary>, values[1] as List<VocabularyEntity>, values[2] as List<LearningStateEntity>, values[3] as List<ReviewEventEntity>, values[4] as Int, values[5] as Int, values[6] as String?)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppUiState())
 
     init { viewModelScope.launch { catalogBootstrap.install() } }
+
+    fun character(id: String) = catalog.character(id)
 
     fun saveSettings(value: UserSettings) = viewModelScope.launch {
         settingsRepository.update(value)

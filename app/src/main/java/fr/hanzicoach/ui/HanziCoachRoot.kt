@@ -2,6 +2,8 @@ package fr.hanzicoach.ui
 
 import android.Manifest
 import android.os.Build
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -41,20 +43,25 @@ private data class DiagnosticTask(val id: String, val prompt: String, val expect
     HanziCoachTheme(ui.settings.darkTheme) {
         if (ui.loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         else if (!ui.settings.onboardingComplete) Onboarding(ui, vm)
-        else BoxWithConstraints { val expanded = maxWidth >= 700.dp; val route = nav.currentBackStackEntryAsState().value?.destination?.route
+        else BoxWithConstraints { val expanded = maxWidth >= 700.dp; val route = nav.currentBackStackEntryAsState().value?.destination?.route; val primaryDestination = destinations.any { it.route == route }
             Scaffold(
             topBar = { CenterAlignedTopAppBar(title = { Column(horizontalAlignment = Alignment.CenterHorizontally) { Text("Hanzi Coach", fontWeight = FontWeight.SemiBold); Text("汉字教练", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) } }, actions = { IconButton(onClick = { nav.navigate("settings") }) { Icon(Icons.Outlined.Settings, "Réglages") } }) },
-            bottomBar = { if (!expanded) NavigationBar { destinations.forEach { d -> NavigationBarItem(route == d.route, { nav.navigate(d.route) { popUpTo("home"); launchSingleTop = true } }, { Icon(d.icon, null) }, label = { Text(d.title, maxLines = 1) }) } } }
+            bottomBar = { if (!expanded && primaryDestination) NavigationBar { destinations.forEach { d -> NavigationBarItem(route == d.route, { if (route != d.route) nav.navigate(d.route) { popUpTo("home"); launchSingleTop = true } }, { Icon(d.icon, null) }, label = { Text(d.title, maxLines = 1) }) } } }
         ) { padding -> Row(Modifier.fillMaxSize().padding(padding)) {
-            if (expanded) NavigationRail { Spacer(Modifier.height(12.dp)); destinations.forEach { d -> NavigationRailItem(route == d.route, { nav.navigate(d.route) { popUpTo("home"); launchSingleTop = true } }, { Icon(d.icon, null) }, label = { Text(d.title) }) } }
-            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) { NavHost(nav, "home", Modifier.fillMaxHeight().widthIn(max = 900.dp)) {
+            if (expanded && primaryDestination) NavigationRail { Spacer(Modifier.height(12.dp)); destinations.forEach { d -> NavigationRailItem(route == d.route, { if (route != d.route) nav.navigate(d.route) { popUpTo("home"); launchSingleTop = true } }, { Icon(d.icon, null) }, label = { Text(d.title) }) } }
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) { NavHost(nav, "home", Modifier.fillMaxHeight().widthIn(max = 900.dp), enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None }, popEnterTransition = { EnterTransition.None }, popExitTransition = { ExitTransition.None }) {
             composable("home") { HomeScreen(ui, vm, nav) }; composable("writing") { CharacterCatalog(ui, vm, nav) }; composable("vocabulary") { VocabularyCatalog(ui, vm, nav) }; composable("stats") { StatsScreen(ui, vm, nav) }
             composable("settings") { SettingsScreen(ui, vm) }; composable("session") { SessionScreen(vm, nav) }
-            composable("character/{id}") { entry -> ui.characters.firstOrNull { it.id == entry.arguments?.getString("id") }?.let { WritingScreen(it, vm) } }
+            composable("character/{id}") { entry -> CharacterDetailRoute(entry.arguments?.getString("id").orEmpty(), vm) }
             composable("vocabulary/{id}") { entry -> ui.vocabulary.firstOrNull { it.id == entry.arguments?.getString("id") }?.let { VocabularyDetail(it, ui, vm) } }
         } } } }
     }
 }
+}
+
+@Composable private fun CharacterDetailRoute(id: String, vm: AppViewModel) {
+    val character by remember(id) { vm.character(id) }.collectAsStateWithLifecycle(null)
+    character?.let { WritingScreen(it, vm) } ?: Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 }
 
 @Composable private fun Onboarding(ui: AppUiState, vm: AppViewModel) {
@@ -116,21 +123,21 @@ private data class DiagnosticTask(val id: String, val prompt: String, val expect
 
 @Composable private fun Metric(value: String, label: String, modifier: Modifier) = OutlinedCard(modifier) { Column(Modifier.padding(16.dp)) { Text(value, fontSize = 26.sp, fontWeight = FontWeight.Bold); Text(label) } }
 
-@Composable private fun CharacterCatalog(ui: AppUiState, vm: AppViewModel, nav: NavHostController) { var selected by remember { mutableIntStateOf(ui.settings.targetLevel) }; val shown = ui.characters.filter { it.level == selected }; LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+@Composable private fun CharacterCatalog(ui: AppUiState, vm: AppViewModel, nav: NavHostController) { var selected by remember { mutableIntStateOf(ui.settings.targetLevel) }; val shown = remember(ui.characters, selected) { ui.characters.filter { it.level == selected } }; LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     item { Text("Apprendre à écrire", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text("${shown.size} caractères HSK $selected · tous les niveaux restent consultables", color = MaterialTheme.colorScheme.onSurfaceVariant); LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) { items((1..6).toList()) { level -> FilterChip(selected == level, { selected = level }, { Text("HSK $level") }) } } }
-    items(shown, key = { it.id }) { c -> OutlinedCard(Modifier.fillMaxWidth().clickable { nav.navigate("character/${c.id}") }) { ListItem(headlineContent = { Text(c.glyph, fontSize = 34.sp) }, supportingContent = { Text("${c.pinyin} · ${c.meanings.replace(';', ',')}") }, trailingContent = { StatusMenu { vm.mark(c.id, Skill.CHARACTER_RECOGNITION, it) } }) } }
+    items(shown, key = { it.id }) { c -> OutlinedCard(Modifier.fillMaxWidth().clickable { nav.navigate("character/${c.id}") }) { ListItem(headlineContent = { Text(c.glyph, fontSize = 34.sp) }, supportingContent = { Text("${PinyinFormatter.display(c.pinyin)} · ${c.meanings.replace(';', ',')}") }, trailingContent = { StatusMenu { vm.mark(c.id, Skill.CHARACTER_RECOGNITION, it) } }) } }
 } }
 
-@Composable private fun VocabularyCatalog(ui: AppUiState, vm: AppViewModel, nav: NavHostController) { var selected by remember { mutableIntStateOf(ui.settings.targetLevel) }; var query by remember { mutableStateOf("") }; val normalized = AnswerNormalizer.french(query); val shown = ui.vocabulary.filter { it.level == selected && (query.isBlank() || query in it.hanzi || normalized in AnswerNormalizer.french(it.pinyin) || normalized in AnswerNormalizer.french(it.meanings)) }; LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+@Composable private fun VocabularyCatalog(ui: AppUiState, vm: AppViewModel, nav: NavHostController) { var selected by remember { mutableIntStateOf(ui.settings.targetLevel) }; var query by remember { mutableStateOf("") }; val shown = remember(ui.vocabulary, selected, query) { val normalized = AnswerNormalizer.french(query); ui.vocabulary.filter { it.level == selected && (query.isBlank() || query in it.hanzi || normalized in AnswerNormalizer.french(it.pinyin) || normalized in AnswerNormalizer.french(it.meanings)) } }; LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     item { Text("Vocabulaire HSK", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text("${shown.size} mots · sens et pinyin hors ligne", color = MaterialTheme.colorScheme.onSurfaceVariant); LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) { items((1..6).toList()) { level -> FilterChip(selected == level, { selected = level }, { Text("HSK $level") }) } }; OutlinedTextField(query, { query = it }, label = { Text("Rechercher") }, placeholder = { Text("Mot, pinyin ou sens") }, leadingIcon = { Icon(Icons.Outlined.Search, null) }, singleLine = true, modifier = Modifier.fillMaxWidth()) }
-    items(shown, key = { it.id }) { v -> OutlinedCard(Modifier.fillMaxWidth().clickable { nav.navigate("vocabulary/${v.id}") }) { ListItem(headlineContent = { Text(v.hanzi, fontSize = 26.sp) }, supportingContent = { Text("${v.pinyin} · ${v.meanings.replace(';', ',')}") }, trailingContent = { StatusMenu { vm.mark(v.id, Skill.VOCAB_MEANING, it) } }) } }
+    items(shown, key = { it.id }) { v -> OutlinedCard(Modifier.fillMaxWidth().clickable { nav.navigate("vocabulary/${v.id}") }) { ListItem(headlineContent = { Text(v.hanzi, fontSize = 26.sp) }, supportingContent = { Text("${PinyinFormatter.display(v.pinyin)} · ${v.meanings.replace(';', ',')}") }, trailingContent = { StatusMenu { vm.mark(v.id, Skill.VOCAB_MEANING, it) } }) } }
 } }
 
 @Composable private fun VocabularyDetail(vocabulary: fr.hanzicoach.data.VocabularyEntity, ui: AppUiState, vm: AppViewModel) {
     val glyphs = remember(vocabulary.componentIds, ui.characters) { val byId = ui.characters.associateBy { it.id }; vocabulary.componentIds.split(',').mapNotNull { byId[it]?.glyph }.joinToString(" · ") }
     val examples = remember(vocabulary.verifiedExamplesJson) { JSONArray(vocabulary.verifiedExamplesJson).let { array -> (0 until array.length()).mapNotNull { array.optJSONObject(it)?.optString("text") } } }
     LazyColumn(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        item { Text(vocabulary.hanzi, fontSize = 72.sp, fontWeight = FontWeight.Bold); Text(vocabulary.pinyin, style = MaterialTheme.typography.headlineSmall); AssistChip({}, { Text("HSK ${vocabulary.level}") }) }
+        item { Text(vocabulary.hanzi, fontSize = 72.sp, fontWeight = FontWeight.Bold); Text(PinyinFormatter.display(vocabulary.pinyin), style = MaterialTheme.typography.headlineSmall); AssistChip({}, { Text("HSK ${vocabulary.level}") }) }
         item { OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Sens", style = MaterialTheme.typography.titleMedium); vocabulary.meanings.split(';').filter(String::isNotBlank).forEach { Text("• $it") }; if (glyphs.isNotBlank()) { HorizontalDivider(); Text("Caractères composants : $glyphs") } } } }
         if (examples.isNotEmpty()) item { OutlinedCard(Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Exemples vérifiés", style = MaterialTheme.typography.titleMedium); examples.forEach { Text(it) } } } }
         item { Text("État d’apprentissage", style = MaterialTheme.typography.titleMedium); listOf(Skill.VOCAB_MEANING to "Sens", Skill.VOCAB_PINYIN to "Pinyin", Skill.VOCAB_CONTEXT to "Contexte").forEach { (skill, label) -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Text(label, Modifier.weight(1f)); StatusMenu { vm.mark(vocabulary.id, skill, it) } } } }

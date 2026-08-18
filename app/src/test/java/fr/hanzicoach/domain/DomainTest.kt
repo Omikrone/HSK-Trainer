@@ -5,6 +5,7 @@ import org.junit.Test
 import java.time.Instant
 
 class DomainTest {
+    @Test fun `numbered pinyin is displayed with tone marks`() { assertEquals("nǐ hǎo", PinyinFormatter.display("ni3 hao3")); assertEquals("yī", PinyinFormatter.display("yi1")); assertEquals("liú", PinyinFormatter.display("liu2")) }
     @Test fun `french ignores accents case and whitespace`() = assertEquals("ecole d'ete", AnswerNormalizer.french("  École   d’été "))
     @Test fun `pinyin keeps tones from marks`() { assertEquals("ni3 hao3", AnswerNormalizer.pinyin("Nǐ hǎo")); assertEquals("ni3 hao3", AnswerNormalizer.pinyin("ni3 hao3")) }
     @Test fun `pinyin exercise accepts marks or numbers and rejects wrong tone`() {
@@ -29,7 +30,7 @@ class DomainTest {
     @Test fun `session gives due questions priority`() {
         val now = Instant.parse("2026-01-01T00:00:00Z")
         val items = (1..30).map { LearningItem("c$it", 1, LearningItem.Kind.CHARACTER) }
-        val states = items.take(20).map { LearningState(it.id, Skill.CHARACTER_RECOGNITION, 2.0, dueAt = now.minusSeconds(1), lastReviewAt = now.minusSeconds(200_000)) }
+        val states = items.take(20).map { LearningState(it.id, Skill.CHARACTER_WRITING, 2.0, dueAt = now.minusSeconds(1), lastReviewAt = now.minusSeconds(200_000)) }
         val plan = SessionComposer().compose(items, states, 15, now)
         assertTrue(plan.questions.count { it.origin == SelectionOrigin.DUE } >= plan.questions.count { it.origin == SelectionOrigin.NEW })
     }
@@ -40,11 +41,11 @@ class DomainTest {
     }
     @Test fun `repeated recent failures make an item difficult`() {
         val now = Instant.parse("2026-01-01T00:00:00Z"); val item = LearningItem("c", 1, LearningItem.Kind.CHARACTER)
-        val state = LearningState("c", Skill.CHARACTER_RECOGNITION, 100.0, dueAt = now.plusSeconds(86_400), lastReviewAt = now)
-        val plan = SessionComposer().compose(listOf(item), listOf(state), 15, now, mapOf(("c" to Skill.CHARACTER_RECOGNITION) to 2))
-        assertEquals(SelectionOrigin.DIFFICULT, plan.questions.first { it.skill == Skill.CHARACTER_RECOGNITION }.origin)
+        val state = LearningState("c", Skill.CHARACTER_WRITING, 100.0, dueAt = now.plusSeconds(86_400), lastReviewAt = now)
+        val plan = SessionComposer().compose(listOf(item), listOf(state), 15, now, mapOf(("c" to Skill.CHARACTER_WRITING) to 2))
+        assertEquals(SelectionOrigin.DIFFICULT, plan.questions.first { it.skill == Skill.CHARACTER_WRITING }.origin)
     }
-    @Test fun `writing and recognition are scheduled independently`() {
+    @Test fun `character recall session schedules writing without recognition duplication`() {
         val now = Instant.parse("2026-01-01T00:00:00Z"); val item = LearningItem("c", 1, LearningItem.Kind.CHARACTER)
         val states = listOf(
             LearningState("c", Skill.CHARACTER_RECOGNITION, 100.0, dueAt = now.plusSeconds(86_400), lastReviewAt = now),

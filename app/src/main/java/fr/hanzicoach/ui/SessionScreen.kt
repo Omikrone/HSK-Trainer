@@ -24,15 +24,21 @@ fun SessionScreen(vm: AppViewModel, nav: NavHostController) {
     val persistedIndex by vm.sessionIndex.collectAsStateWithLifecycle()
     var index by remember { mutableIntStateOf(persistedIndex.coerceAtMost(plan.questions.size)) }; var answer by remember { mutableStateOf("") }; var checked by remember { mutableStateOf<Boolean?>(null) }; var questionStarted by remember { mutableLongStateOf(System.currentTimeMillis()) }
     if (index >= plan.questions.size) { FinishedSession(nav) { vm.finishSession() }; return }
-    val original = plan.questions[index]; val character = ui.characters.firstOrNull { it.id == original.item.id }; val vocab = ui.vocabulary.firstOrNull { it.id == original.item.id }
-    if (original.skill == Skill.CHARACTER_WRITING && character != null) {
-        WritingScreen(character, vm) { hints -> vm.answer(original, true, "tracé accepté", System.currentTimeMillis() - questionStarted, hints = hints); vm.advanceSession(); index++; questionStarted = System.currentTimeMillis() }
+    val original = plan.questions[index]; val characterSummary = ui.characters.firstOrNull { it.id == original.item.id }; val vocab = ui.vocabulary.firstOrNull { it.id == original.item.id }
+    if (characterSummary != null) {
+        val character by remember(original.item.id) { vm.character(original.item.id) }.collectAsStateWithLifecycle(null)
+        if (character == null) { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }; return }
+        CharacterRecallCard(character!!) { initialSuccess, corrected ->
+            val writingQuestion = original.copy(skill = Skill.CHARACTER_WRITING)
+            vm.answer(writingQuestion, initialSuccess, if (initialSuccess) "tracé accepté" else "passé", System.currentTimeMillis() - questionStarted, corrected)
+            vm.advanceSession(); index++; questionStarted = System.currentTimeMillis()
+        }
         return
     }
     val hasContext = vocab?.verifiedExamplesJson != null && vocab.verifiedExamplesJson != "[]"
     val exercise = when (original.skill) { Skill.VOCAB_PINYIN -> ExerciseType.CHINESE_TO_PINYIN; Skill.VOCAB_CONTEXT -> if (hasContext) ExerciseType.VERIFIED_CONTEXT else ExerciseType.CHINESE_TO_FRENCH; Skill.VOCAB_MEANING -> if (index % 2 == 0) ExerciseType.CHINESE_TO_FRENCH else ExerciseType.FRENCH_TO_CHINESE; Skill.CHARACTER_RECOGNITION, Skill.CHARACTER_WRITING -> ExerciseType.CHINESE_TO_FRENCH }
     val question = original
-    val acceptedMeanings = (character?.meanings ?: vocab?.meanings).orEmpty().split(';').filter(String::isNotBlank)
+    val acceptedMeanings = vocab?.meanings.orEmpty().split(';').filter(String::isNotBlank)
     val choices = remember(vocab?.id, ui.vocabulary.size) { vocab?.let { correct -> (ui.vocabulary.filter { it.level == correct.level && it.id != correct.id }.shuffled().take(3) + correct).shuffled() } ?: emptyList() }
     fun evaluate(): Boolean = when (exercise) {
         ExerciseType.CHINESE_TO_FRENCH -> ExerciseEvaluator.french(answer, acceptedMeanings)
@@ -43,10 +49,10 @@ fun SessionScreen(vm: AppViewModel, nav: NavHostController) {
     fun next(corrected: Boolean = false) { vm.answer(question, checked == true, answer, System.currentTimeMillis() - questionStarted, corrected); vm.advanceSession(); index++; answer = ""; checked = null; questionStarted = System.currentTimeMillis() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         LinearProgressIndicator(progress = { index.toFloat() / plan.questions.size }, Modifier.fillMaxWidth()); Spacer(Modifier.height(24.dp))
-        QuizPrompt(exercise, character?.glyph, vocab, acceptedMeanings)
+        QuizPrompt(exercise, null, vocab, acceptedMeanings)
         if (exercise == ExerciseType.FRENCH_TO_CHINESE) choices.forEach { choice -> OutlinedButton({ answer = choice.hanzi; checked = null }, Modifier.fillMaxWidth(), colors = if (answer == choice.hanzi) ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ButtonDefaults.outlinedButtonColors()) { Text(choice.hanzi, fontSize = 24.sp) } }
         else OutlinedTextField(answer, { answer = it; checked = null }, label = { Text(if (exercise == ExerciseType.CHINESE_TO_PINYIN) "Pinyin avec les tons" else "Réponse") }, enabled = checked == null, modifier = Modifier.fillMaxWidth())
-        checked?.let { ok -> Spacer(Modifier.height(12.dp)); val expected = when (exercise) { ExerciseType.CHINESE_TO_PINYIN -> vocab?.pinyin; ExerciseType.FRENCH_TO_CHINESE, ExerciseType.VERIFIED_CONTEXT -> vocab?.hanzi; else -> acceptedMeanings.joinToString(" ou ") }; Text(if (ok) "Bonne réponse" else "Réponse attendue : $expected", color = if (ok) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
+        checked?.let { ok -> Spacer(Modifier.height(12.dp)); val expected = when (exercise) { ExerciseType.CHINESE_TO_PINYIN -> vocab?.pinyin; ExerciseType.FRENCH_TO_CHINESE, ExerciseType.VERIFIED_CONTEXT -> vocab?.hanzi; else -> acceptedMeanings.joinToString(" ; ") }; Text(if (ok) "Bonne réponse" else "Réponse attendue : $expected", color = if (ok) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
         Spacer(Modifier.height(16.dp)); if (checked == null) Button({ checked = evaluate() }, enabled = answer.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Valider") } else {
             if (checked == false && exercise != ExerciseType.FRENCH_TO_CHINESE) TextButton({ next(corrected = true) }) { Text("J’avais bon") }
             Button({ next() }, Modifier.fillMaxWidth()) { Text("Continuer") }

@@ -66,7 +66,7 @@ class SessionComposer {
             byId[component to Skill.CHARACTER_RECOGNITION]?.recallProbability(now)?.let { it >= .8 } ?: false
         }) }
         val eligible = eligibleItems.flatMap { item ->
-            val skills = if (item.kind == LearningItem.Kind.CHARACTER) listOf(Skill.CHARACTER_RECOGNITION, Skill.CHARACTER_WRITING)
+            val skills = if (item.kind == LearningItem.Kind.CHARACTER) listOf(Skill.CHARACTER_WRITING)
                 else listOf(Skill.VOCAB_MEANING, Skill.VOCAB_PINYIN) + if (item.hasVerifiedContext) listOf(Skill.VOCAB_CONTEXT) else emptyList()
             skills.map { SessionQuestion(item, it, SelectionOrigin.NEW) }
         }

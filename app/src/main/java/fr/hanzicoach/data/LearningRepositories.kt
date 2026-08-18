@@ -10,13 +10,15 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 interface CatalogRepository {
-    fun characters(maxLevel: Int): Flow<List<CharacterEntity>>
+    fun characters(maxLevel: Int): Flow<List<CharacterSummary>>
+    fun character(id: String): Flow<CharacterEntity?>
     fun vocabulary(maxLevel: Int): Flow<List<VocabularyEntity>>
 }
 
 @Singleton
 class RoomCatalogRepository @Inject constructor(private val dao: CatalogDao) : CatalogRepository {
     override fun characters(maxLevel: Int) = dao.characters(maxLevel)
+    override fun character(id: String) = dao.character(id)
     override fun vocabulary(maxLevel: Int) = dao.vocabulary(maxLevel)
 }
 

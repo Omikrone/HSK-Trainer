@@ -28,11 +28,71 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.PathParser
 import fr.hanzicoach.data.CharacterEntity
 import fr.hanzicoach.domain.Point
+import fr.hanzicoach.domain.PinyinFormatter
 import fr.hanzicoach.domain.StrokeMatcher
 import kotlinx.coroutines.delay
 import org.json.JSONArray
 
 private enum class WritingMode { ANIMATION, GUIDED, FREE }
+
+@Composable
+fun CharacterRecallCard(character: CharacterEntity, onComplete: (initialSuccess: Boolean, corrected: Boolean) -> Unit) {
+    val expected = remember(character.mediansJson) { parseMedians(character.mediansJson) }
+    val drawn = remember(character.id) { mutableStateListOf<List<Point>>() }
+    val current = remember(character.id) { mutableStateListOf<Point>() }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    var revealed by remember(character.id) { mutableStateOf(false) }
+    var initialSuccess by remember(character.id) { mutableStateOf(false) }
+    var corrected by remember(character.id) { mutableStateOf(false) }
+    var feedback by remember(character.id) { mutableStateOf<String?>(null) }
+    val meanings = remember(character.meanings) { character.meanings.split(';').map(String::trim).filter(String::isNotBlank).joinToString(" ; ") }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(if (revealed) "Flash-card" else "Quel caractère correspond à…", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        ElevatedCard(Modifier.fillMaxWidth().widthIn(max = 620.dp), colors = CardDefaults.elevatedCardColors(containerColor = if (revealed) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)) {
+            Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (revealed) {
+                    Text(character.glyph, fontSize = 78.sp, fontWeight = FontWeight.Bold)
+                    Text(PinyinFormatter.display(character.pinyin), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                    HorizontalDivider()
+                    Text(meanings, style = MaterialTheme.typography.titleMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                } else Text(meanings, style = MaterialTheme.typography.headlineSmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+        }
+        if (!revealed) {
+            Text("Tracez le caractère de mémoire", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton({ initialSuccess = false; revealed = true }) { Text("Passer et révéler la carte") }
+            Card(Modifier.fillMaxWidth().widthIn(max = 620.dp).heightIn(max = 300.dp).aspectRatio(1f, matchHeightConstraintsFirst = true)) {
+                val ink = MaterialTheme.colorScheme.primary
+                Canvas(Modifier.fillMaxSize().onSizeChanged { canvasSize = it }.pointerInput(character.id, canvasSize) {
+                    detectDragGestures(onDragStart = { current.clear(); current += it.normalized(canvasSize) }, onDrag = { change, _ -> change.consume(); current += change.position.normalized(canvasSize) }, onDragEnd = { if (current.size >= 2) drawn += current.toList(); current.clear() }, onDragCancel = { current.clear() })
+                }) {
+                    drawLine(Color.LightGray, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), 2f); drawLine(Color.LightGray, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 2f)
+                    drawLine(Color.LightGray, Offset.Zero, Offset(size.width, size.height), 1f); drawLine(Color.LightGray, Offset(size.width, 0f), Offset(0f, size.height), 1f)
+                    (drawn + listOf(current.toList())).forEach { stroke -> stroke.zipWithNext().forEach { (a, b) -> drawLine(ink, Offset(a.x * size.width, a.y * size.height), Offset(b.x * size.width, b.y * size.height), 12f, cap = StrokeCap.Round) } }
+                }
+            }
+            feedback?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+            BoxWithConstraints(Modifier.fillMaxWidth().widthIn(max = 620.dp)) {
+                if (maxWidth < 390.dp) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RecallActions(drawn.isNotEmpty(), { drawn.clear(); feedback = null }, { val result = StrokeMatcher().validate(expected, drawn.toList()); if (result.accepted) { initialSuccess = true; revealed = true } else feedback = errorText(result.error?.name) })
+                } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton({ drawn.clear(); feedback = null }, Modifier.weight(1f), enabled = drawn.isNotEmpty()) { Text("Effacer") }
+                    Button({ val result = StrokeMatcher().validate(expected, drawn.toList()); if (result.accepted) { initialSuccess = true; revealed = true } else feedback = errorText(result.error?.name) }, Modifier.weight(1f), enabled = drawn.isNotEmpty()) { Text("Vérifier") }
+                }
+            }
+        } else {
+            Text(if (initialSuccess || corrected) "Bien joué, le tracé est reconnu." else "Prenez un instant pour mémoriser la réponse.", textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = if (initialSuccess || corrected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!initialSuccess && !corrected) TextButton({ corrected = true }) { Text("J’avais bon") }
+            Button({ onComplete(initialSuccess, corrected) }, Modifier.fillMaxWidth().widthIn(max = 620.dp).heightIn(min = 52.dp)) { Text("Continuer") }
+        }
+    }
+}
+
+@Composable private fun RecallActions(canCheck: Boolean, clear: () -> Unit, check: () -> Unit) {
+    OutlinedButton(clear, Modifier.fillMaxWidth(), enabled = canCheck) { Text("Effacer le tracé") }
+    Button(check, Modifier.fillMaxWidth(), enabled = canCheck) { Text("Vérifier") }
+}
 
 @Composable
 fun WritingScreen(character: CharacterEntity, vm: AppViewModel, onSessionSuccess: ((hints: Int) -> Unit)? = null) {
@@ -54,7 +114,7 @@ fun WritingScreen(character: CharacterEntity, vm: AppViewModel, onSessionSuccess
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(character.glyph, fontSize = 48.sp, fontWeight = FontWeight.Bold)
-        Text("${character.pinyin} · ${character.meanings.replace(';', ',')}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("${PinyinFormatter.display(character.pinyin)} · ${character.meanings.replace(';', ',')}", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(10.dp))
         SingleChoiceSegmentedButtonRow {
             listOf(WritingMode.ANIMATION to "Ordre", WritingMode.GUIDED to "Guidé", WritingMode.FREE to "Libre").forEachIndexed { index, (value, label) ->
