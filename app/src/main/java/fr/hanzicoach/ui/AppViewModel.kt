@@ -33,10 +33,12 @@ class AppViewModel @Inject constructor(
     private val backupRepository: BackupRepository,
     private val catalogBootstrap: CatalogBootstrap
 ) : ViewModel() {
+    private data class SessionFilter(val level: Int? = null, val skill: Skill? = null, val difficultOnly: Boolean = false)
+    private var sessionFilter: SessionFilter? = null
     private val now = System.currentTimeMillis()
     private val backupMessage = MutableStateFlow<String?>(null)
     val state: StateFlow<AppUiState> = settingsRepository.settings.flatMapLatest { settings ->
-        combine(catalog.characters(settings.targetLevel), catalog.vocabulary(settings.targetLevel), progress.states(), progress.recent(20), progress.dueCount(now), progress.difficultCount(), backupMessage) { values ->
+        combine(catalog.characters(6), catalog.vocabulary(6), progress.states(), progress.events(), progress.dueCount(now), progress.difficultCount(), backupMessage) { values ->
             @Suppress("UNCHECKED_CAST")
             AppUiState(false, settings, values[0] as List<CharacterEntity>, values[1] as List<VocabularyEntity>, values[2] as List<LearningStateEntity>, values[3] as List<ReviewEventEntity>, values[4] as Int, values[5] as Int, values[6] as String?)
         }
@@ -78,10 +80,19 @@ class AppViewModel @Inject constructor(
 
     fun plan(): SessionPlan {
         val ui = state.value
-        val items = ui.characters.map { LearningItem(it.id, it.level, LearningItem.Kind.CHARACTER) } + ui.vocabulary.map { LearningItem(it.id, it.level, LearningItem.Kind.VOCABULARY, it.componentIds.split(',').filter(String::isNotBlank)) }
+        val filter = sessionFilter
+        var items = ui.characters.map { LearningItem(it.id, it.level, LearningItem.Kind.CHARACTER) } + ui.vocabulary.map { LearningItem(it.id, it.level, LearningItem.Kind.VOCABULARY, it.componentIds.split(',').filter(String::isNotBlank)) }
         val states = ui.states.map { LearningState(it.itemId, Skill.valueOf(it.skill), it.stabilityDays, it.difficulty, Instant.ofEpochMilli(it.dueEpochMillis), it.lapses, it.lastReviewEpochMillis?.let(Instant::ofEpochMilli)) }
-        return SessionComposer().compose(items, states, ui.settings.sessionMinutes, Instant.now())
+        if (filter == null) items = items.filter { it.level <= ui.settings.targetLevel }
+        filter?.level?.let { selected -> items = items.filter { it.level == selected } }
+        if (filter?.difficultOnly == true) { val difficultIds = states.filter { it.lapses >= 2 || it.difficulty >= 7 }.map { it.itemId }.toSet(); items = items.filter { it.id in difficultIds } }
+        filter?.skill?.let { skill -> items = items.filter { if (skill.name.startsWith("CHARACTER")) it.kind == LearningItem.Kind.CHARACTER else it.kind == LearningItem.Kind.VOCABULARY } }
+        val plan = SessionComposer().compose(items, states, ui.settings.sessionMinutes, Instant.now())
+        return if (filter?.skill == null) plan else plan.copy(questions = plan.questions.map { it.copy(skill = filter.skill) })
     }
+
+    fun prepareTargetedSession(level: Int? = null, skill: Skill? = null, difficultOnly: Boolean = false) { sessionFilter = SessionFilter(level, skill, difficultOnly) }
+    fun prepareDailySession() { sessionFilter = null }
 
     fun answer(question: SessionQuestion, success: Boolean, answer: String, elapsedMillis: Long, corrected: Boolean = false) = viewModelScope.launch {
         val now = Instant.now(); val ui = state.value

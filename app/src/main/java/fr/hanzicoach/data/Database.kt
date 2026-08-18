@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.Flow
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun save(state: LearningStateEntity)
     @Insert suspend fun record(event: ReviewEventEntity)
     @Query("SELECT * FROM review_events ORDER BY reviewedAt DESC LIMIT :limit") fun recent(limit: Int): Flow<List<ReviewEventEntity>>
+    @Query("SELECT * FROM review_events ORDER BY reviewedAt DESC") fun events(): Flow<List<ReviewEventEntity>>
     @Query("SELECT COUNT(*) FROM review_events") fun eventCount(): Flow<Int>
     @Query("SELECT COUNT(*) FROM learning_states") fun seenCount(): Flow<Int>
     @Query("SELECT COUNT(*) FROM learning_states WHERE dueEpochMillis <= :now") fun dueCount(now: Long): Flow<Int>

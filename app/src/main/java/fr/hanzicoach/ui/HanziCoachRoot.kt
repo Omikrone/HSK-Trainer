@@ -42,7 +42,7 @@ private val destinations = listOf(Destination("home", "Accueil", Icons.Outlined.
             topBar = { CenterAlignedTopAppBar(title = { Text("Hanzi Coach", fontWeight = FontWeight.SemiBold) }, actions = { IconButton(onClick = { nav.navigate("settings") }) { Icon(Icons.Outlined.Settings, "Réglages") } }) },
             bottomBar = { NavigationBar { val route = nav.currentBackStackEntryAsState().value?.destination?.route; destinations.forEach { d -> NavigationBarItem(route == d.route, { nav.navigate(d.route) { popUpTo("home"); launchSingleTop = true } }, { Icon(d.icon, null) }, label = { Text(d.title) }) } } }
         ) { padding -> NavHost(nav, "home", Modifier.padding(padding)) {
-            composable("home") { HomeScreen(ui, nav) }; composable("writing") { CharacterCatalog(ui, vm, nav) }; composable("vocabulary") { VocabularyCatalog(ui, vm) }; composable("stats") { StatsScreen(ui) }
+            composable("home") { HomeScreen(ui, vm, nav) }; composable("writing") { CharacterCatalog(ui, vm, nav) }; composable("vocabulary") { VocabularyCatalog(ui, vm) }; composable("stats") { StatsScreen(ui, vm, nav) }
             composable("settings") { SettingsScreen(ui, vm) }; composable("session") { SessionScreen(vm, nav) }
             composable("character/{id}") { entry -> ui.characters.firstOrNull { it.id == entry.arguments?.getString("id") }?.let { WritingScreen(it, vm) } }
         } }
@@ -75,38 +75,30 @@ private val destinations = listOf(Destination("home", "Accueil", Icons.Outlined.
     }
 }
 
-@Composable private fun HomeScreen(ui: AppUiState, nav: NavHostController) = LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+@Composable private fun HomeScreen(ui: AppUiState, vm: AppViewModel, nav: NavHostController) = LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
     item { Text("你好，prêt pour aujourd’hui ?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
-    item { Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Text("Séance quotidienne", style = MaterialTheme.typography.titleLarge); Text("${ui.settings.sessionMinutes} min · révisions, difficultés et nouveautés"); Button(onClick = { nav.navigate("session") }, enabled = ui.characters.isNotEmpty()) { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Commencer") } } } }
+    item { Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Text("Séance quotidienne", style = MaterialTheme.typography.titleLarge); Text("${ui.settings.sessionMinutes} min · révisions, difficultés et nouveautés"); Button(onClick = { vm.prepareDailySession(); nav.navigate("session") }, enabled = ui.characters.isNotEmpty()) { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Commencer") } } } }
     item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) { Metric(ui.due.toString(), "À revoir", Modifier.weight(1f)); Metric(ui.difficult.toString(), "Difficiles", Modifier.weight(1f)) } }
-    item { val seen = ui.states.map { it.itemId }.distinct().size; val total = ui.characters.size + ui.vocabulary.size; Text("Objectif HSK ${ui.settings.targetLevel}", style = MaterialTheme.typography.titleMedium); LinearProgressIndicator(progress = { if (total == 0) 0f else seen.toFloat() / total }, Modifier.fillMaxWidth()); Text("$seen éléments vus sur $total", style = MaterialTheme.typography.bodySmall) }
+    item { val targetIds = (ui.characters.filter { it.level <= ui.settings.targetLevel }.map { it.id } + ui.vocabulary.filter { it.level <= ui.settings.targetLevel }.map { it.id }).toSet(); val seen = ui.states.map { it.itemId }.distinct().count { it in targetIds }; val total = targetIds.size; Text("Objectif HSK ${ui.settings.targetLevel}", style = MaterialTheme.typography.titleMedium); LinearProgressIndicator(progress = { if (total == 0) 0f else seen.toFloat() / total }, Modifier.fillMaxWidth()); Text("$seen éléments vus sur $total", style = MaterialTheme.typography.bodySmall) }
 }
 
 @Composable private fun Metric(value: String, label: String, modifier: Modifier) = OutlinedCard(modifier) { Column(Modifier.padding(16.dp)) { Text(value, fontSize = 26.sp, fontWeight = FontWeight.Bold); Text(label) } }
 
-@Composable private fun CharacterCatalog(ui: AppUiState, vm: AppViewModel, nav: NavHostController) = LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    item { Text("Apprendre à écrire", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text("${ui.characters.size} caractères disponibles jusqu’au HSK ${ui.settings.targetLevel}", color = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.height(8.dp)) }
-    items(ui.characters, key = { it.id }) { c -> OutlinedCard(Modifier.fillMaxWidth().clickable { nav.navigate("character/${c.id}") }) { ListItem(headlineContent = { Text(c.glyph, fontSize = 34.sp) }, supportingContent = { Text("${c.pinyin} · ${c.meanings.replace(';', ',')}") }, trailingContent = { StatusMenu { vm.mark(c.id, Skill.CHARACTER_RECOGNITION, it) } }) } }
-}
+@Composable private fun CharacterCatalog(ui: AppUiState, vm: AppViewModel, nav: NavHostController) { var selected by remember { mutableIntStateOf(ui.settings.targetLevel) }; val shown = ui.characters.filter { it.level == selected }; LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    item { Text("Apprendre à écrire", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text("${shown.size} caractères HSK $selected · tous les niveaux restent consultables", color = MaterialTheme.colorScheme.onSurfaceVariant); Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { (1..6).forEach { level -> FilterChip(selected == level, { selected = level }, { Text("$level") }) } }; Spacer(Modifier.height(8.dp)) }
+    items(shown, key = { it.id }) { c -> OutlinedCard(Modifier.fillMaxWidth().clickable { nav.navigate("character/${c.id}") }) { ListItem(headlineContent = { Text(c.glyph, fontSize = 34.sp) }, supportingContent = { Text("${c.pinyin} · ${c.meanings.replace(';', ',')}") }, trailingContent = { StatusMenu { vm.mark(c.id, Skill.CHARACTER_RECOGNITION, it) } }) } }
+} }
 
-@Composable private fun VocabularyCatalog(ui: AppUiState, vm: AppViewModel) = LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-    item { Text("Vocabulaire HSK", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text("Sens et pinyin disponibles hors ligne", color = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.height(8.dp)) }
-    items(ui.vocabulary, key = { it.id }) { v -> OutlinedCard(Modifier.fillMaxWidth()) { ListItem(headlineContent = { Text(v.hanzi, fontSize = 26.sp) }, supportingContent = { Text("${v.pinyin} · ${v.meanings.replace(';', ',')}") }, trailingContent = { StatusMenu { vm.mark(v.id, Skill.VOCAB_MEANING, it) } }) } }
-}
+@Composable private fun VocabularyCatalog(ui: AppUiState, vm: AppViewModel) { var selected by remember { mutableIntStateOf(ui.settings.targetLevel) }; val shown = ui.vocabulary.filter { it.level == selected }; LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    item { Text("Vocabulaire HSK", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text("${shown.size} mots · sens et pinyin hors ligne", color = MaterialTheme.colorScheme.onSurfaceVariant); Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { (1..6).forEach { level -> FilterChip(selected == level, { selected = level }, { Text("$level") }) } }; Spacer(Modifier.height(8.dp)) }
+    items(shown, key = { it.id }) { v -> OutlinedCard(Modifier.fillMaxWidth()) { ListItem(headlineContent = { Text(v.hanzi, fontSize = 26.sp) }, supportingContent = { Text("${v.pinyin} · ${v.meanings.replace(';', ',')}") }, trailingContent = { StatusMenu { vm.mark(v.id, Skill.VOCAB_MEANING, it) } }) } }
+} }
 
 @Composable private fun StatusMenu(select: (ManualStatus) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box { IconButton({ expanded = true }) { Icon(Icons.Outlined.MoreVert, "Modifier l’état") }; DropdownMenu(expanded, { expanded = false }) {
         listOf(ManualStatus.KNOWN to "Connu", ManualStatus.REVIEW to "À revoir", ManualStatus.NOT_STUDIED to "Non étudié").forEach { (status, label) -> DropdownMenuItem({ Text(label) }, { expanded = false; select(status) }) }
     } }
-}
-
-@Composable private fun StatsScreen(ui: AppUiState) = LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-    item { Text("Votre progression", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
-    item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { Metric(ui.states.size.toString(), "Compétences", Modifier.weight(1f)); Metric(ui.due.toString(), "Dues", Modifier.weight(1f)); Metric(ui.difficult.toString(), "Difficiles", Modifier.weight(1f)) } }
-    item { Text("Activité récente", style = MaterialTheme.typography.titleMedium) }
-    if (ui.recent.isEmpty()) item { Text("Aucune révision enregistrée.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    items(ui.recent, key = { it.id }) { event -> ListItem(headlineContent = { Text(event.itemId) }, supportingContent = { Text(event.skill.replace('_', ' ').lowercase()) }, trailingContent = { Icon(if (event.finalSuccess) Icons.Outlined.CheckCircle else Icons.Outlined.Cancel, null, tint = if (event.finalSuccess) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error) }) }
 }
 
 @Composable private fun SettingsScreen(ui: AppUiState, vm: AppViewModel) {
