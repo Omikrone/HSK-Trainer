@@ -27,6 +27,7 @@ private enum class Period(val days: Long?) { WEEK(7), MONTH(30), ALL(null) }
     var selectedProblem by remember { mutableStateOf<String?>(null) }
     val cutoff = period.days?.let { System.currentTimeMillis() - it * 86_400_000 }; val events = ui.recent.filter { cutoff == null || it.reviewedAt >= cutoff }
     val success = if (events.isEmpty()) 0 else events.count { it.finalSuccess } * 100 / events.size; val minutes = events.sumOf { it.durationMillis } / 60_000
+    val seenCount = ui.states.map { it.itemId }.distinct().size; val masteredCount = ui.states.filter { it.stabilityDays >= 21 }.map { it.itemId }.distinct().size
     val itemLabels = remember(ui.characters, ui.vocabulary) { (ui.characters.associate { it.id to it.glyph } + ui.vocabulary.associate { it.id to it.hanzi }) }
     val problems = remember(ui.recent) { ui.recent.filterNot { it.finalSuccess }.groupingBy { it.itemId }.eachCount().entries.sortedByDescending { it.value }.take(20) }
     val today = LocalDate.now(); val activeDays = ui.recent.map { Instant.ofEpochMilli(it.reviewedAt).atZone(ZoneId.systemDefault()).toLocalDate() }.toSet(); var streak = 0; while (today.minusDays(streak.toLong()) in activeDays) streak++
@@ -46,6 +47,7 @@ private enum class Period(val days: Long?) { WEEK(7), MONTH(30), ALL(null) }
             }
         }
         item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { StatCard("$success %", "Réussite", Modifier.weight(1f)); StatCard("$minutes min", "Étude", Modifier.weight(1f)); StatCard("$streak j", "Série", Modifier.weight(1f)) } }
+        item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { StatCard(seenCount.toString(), "Vus", Modifier.weight(1f)); StatCard(masteredCount.toString(), "Maîtrisés", Modifier.weight(1f)); StatCard(ui.due.toString(), "Dus", Modifier.weight(1f)); StatCard(ui.difficult.toString(), "Difficiles", Modifier.weight(1f)) } }
         item { ActivityChart(ui.recent); Text("Activité des 7 derniers jours", style = MaterialTheme.typography.labelMedium) }
         item { Text("Maîtrise par niveau", style = MaterialTheme.typography.titleMedium) }
         items((1..6).toList()) { hsk -> val ids = (ui.characters.filter { it.level == hsk }.map { it.id } + ui.vocabulary.filter { it.level == hsk }.map { it.id }).toSet(); val learned = ui.states.filter { it.itemId in ids && it.stabilityDays >= 21 }.map { it.itemId }.distinct().size; val total = ids.size.coerceAtLeast(1); Column { Text("HSK $hsk · $learned/${ids.size}"); LinearProgressIndicator({ (learned.toFloat() / total).coerceIn(0f, 1f) }, Modifier.fillMaxWidth()) } }
