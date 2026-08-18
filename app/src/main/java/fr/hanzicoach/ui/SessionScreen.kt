@@ -19,8 +19,9 @@ import org.json.JSONArray
 @Composable
 fun SessionScreen(vm: AppViewModel, nav: NavHostController) {
     val ui by vm.state.collectAsStateWithLifecycle(); val plan = remember { vm.plan() }
-    var index by remember { mutableIntStateOf(0) }; var answer by remember { mutableStateOf("") }; var checked by remember { mutableStateOf<Boolean?>(null) }; var questionStarted by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    if (index >= plan.questions.size) { FinishedSession(nav); return }
+    val persistedIndex by vm.sessionIndex.collectAsStateWithLifecycle()
+    var index by remember { mutableIntStateOf(persistedIndex.coerceAtMost(plan.questions.size)) }; var answer by remember { mutableStateOf("") }; var checked by remember { mutableStateOf<Boolean?>(null) }; var questionStarted by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    if (index >= plan.questions.size) { FinishedSession(nav) { vm.finishSession() }; return }
     val original = plan.questions[index]; val character = ui.characters.firstOrNull { it.id == original.item.id }; val vocab = ui.vocabulary.firstOrNull { it.id == original.item.id }
     val hasContext = vocab?.verifiedExamplesJson != null && vocab.verifiedExamplesJson != "[]"
     val exercise = when { character != null -> ExerciseType.CHINESE_TO_FRENCH; index % 4 == 1 -> ExerciseType.FRENCH_TO_CHINESE; index % 4 == 2 -> ExerciseType.CHINESE_TO_PINYIN; index % 4 == 3 && hasContext -> ExerciseType.VERIFIED_CONTEXT; else -> ExerciseType.CHINESE_TO_FRENCH }
@@ -33,7 +34,7 @@ fun SessionScreen(vm: AppViewModel, nav: NavHostController) {
         ExerciseType.CHINESE_TO_PINYIN -> ExerciseEvaluator.pinyin(answer, vocab?.pinyin.orEmpty())
         ExerciseType.VERIFIED_CONTEXT -> ExerciseEvaluator.chinese(answer, vocab?.hanzi.orEmpty())
     }
-    fun next(corrected: Boolean = false) { vm.answer(question, checked == true, answer, System.currentTimeMillis() - questionStarted, corrected); index++; answer = ""; checked = null; questionStarted = System.currentTimeMillis() }
+    fun next(corrected: Boolean = false) { vm.answer(question, checked == true, answer, System.currentTimeMillis() - questionStarted, corrected); vm.advanceSession(); index++; answer = ""; checked = null; questionStarted = System.currentTimeMillis() }
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         LinearProgressIndicator(progress = { index.toFloat() / plan.questions.size }, Modifier.fillMaxWidth()); Spacer(Modifier.height(24.dp))
         QuizPrompt(exercise, character?.glyph, vocab, acceptedMeanings)
@@ -56,4 +57,4 @@ fun SessionScreen(vm: AppViewModel, nav: NavHostController) {
     }
 }
 
-@Composable private fun FinishedSession(nav: NavHostController) = Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Outlined.Celebration, null, Modifier.size(64.dp)); Text("Séance terminée", style = MaterialTheme.typography.headlineMedium); Spacer(Modifier.height(16.dp)); Button({ nav.popBackStack() }) { Text("Retour à l’accueil") } } }
+@Composable private fun FinishedSession(nav: NavHostController, finish: () -> Unit) = Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Outlined.Celebration, null, Modifier.size(64.dp)); Text("Séance terminée", style = MaterialTheme.typography.headlineMedium); Spacer(Modifier.height(16.dp)); Button({ finish(); nav.popBackStack() }) { Text("Retour à l’accueil") } } }

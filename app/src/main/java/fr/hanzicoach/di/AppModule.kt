@@ -15,7 +15,13 @@ import fr.hanzicoach.data.*
 import javax.inject.Singleton
 
 @Module @InstallIn(SingletonComponent::class)
-abstract class Bindings { @Binds abstract fun settings(impl: DataStoreSettingsRepository): SettingsRepository }
+abstract class Bindings {
+    @Binds abstract fun settings(impl: DataStoreSettingsRepository): SettingsRepository
+    @Binds abstract fun catalogRepository(impl: RoomCatalogRepository): CatalogRepository
+    @Binds abstract fun progressRepository(impl: RoomProgressRepository): ProgressRepository
+    @Binds abstract fun statisticsRepository(impl: RoomStatisticsRepository): StatisticsRepository
+    @Binds abstract fun sessionRepository(impl: AdaptiveSessionRepository): SessionRepository
+}
 
 @Module @InstallIn(SingletonComponent::class)
 object AppModule {

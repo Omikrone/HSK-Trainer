@@ -1,6 +1,7 @@
 package fr.hanzicoach.ui
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import fr.hanzicoach.data.*
@@ -26,8 +27,11 @@ data class AppUiState(
 @HiltViewModel
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class AppViewModel @Inject constructor(
-    private val catalog: CatalogDao,
-    private val progress: ProgressDao,
+    private val savedState: SavedStateHandle,
+    private val catalog: CatalogRepository,
+    private val progress: ProgressRepository,
+    private val statistics: StatisticsRepository,
+    private val sessions: SessionRepository,
     private val settingsRepository: SettingsRepository,
     private val reminderScheduler: ReminderScheduler,
     private val backupRepository: BackupRepository,
@@ -37,8 +41,9 @@ class AppViewModel @Inject constructor(
     private var sessionFilter: SessionFilter? = null
     private val now = System.currentTimeMillis()
     private val backupMessage = MutableStateFlow<String?>(null)
+    val sessionIndex = savedState.getStateFlow(SESSION_INDEX, 0)
     val state: StateFlow<AppUiState> = settingsRepository.settings.flatMapLatest { settings ->
-        combine(catalog.characters(6), catalog.vocabulary(6), progress.states(), progress.events(), progress.dueCount(now), progress.difficultCount(), backupMessage) { values ->
+        combine(catalog.characters(6), catalog.vocabulary(6), progress.states(), progress.events(), statistics.dueCount(now), statistics.difficultCount(), backupMessage) { values ->
             @Suppress("UNCHECKED_CAST")
             AppUiState(false, settings, values[0] as List<CharacterEntity>, values[1] as List<VocabularyEntity>, values[2] as List<LearningStateEntity>, values[3] as List<ReviewEventEntity>, values[4] as Int, values[5] as Int, values[6] as String?)
         }
@@ -80,6 +85,7 @@ class AppViewModel @Inject constructor(
 
     fun plan(): SessionPlan {
         val ui = state.value
+        restoredPlan(ui)?.let { return it }
         val filter = sessionFilter
         var items = ui.characters.map { LearningItem(it.id, it.level, LearningItem.Kind.CHARACTER) } + ui.vocabulary.map { LearningItem(it.id, it.level, LearningItem.Kind.VOCABULARY, it.componentIds.split(',').filter(String::isNotBlank)) }
         val states = ui.states.map { LearningState(it.itemId, Skill.valueOf(it.skill), it.stabilityDays, it.difficulty, Instant.ofEpochMilli(it.dueEpochMillis), it.lapses, it.lastReviewEpochMillis?.let(Instant::ofEpochMilli)) }
@@ -89,12 +95,35 @@ class AppViewModel @Inject constructor(
         filter?.skill?.let { skill -> items = items.filter { if (skill.name.startsWith("CHARACTER")) it.kind == LearningItem.Kind.CHARACTER else it.kind == LearningItem.Kind.VOCABULARY } }
         val recentCutoff = System.currentTimeMillis() - 14L * 86_400_000
         val failures = ui.recent.filter { !it.finalSuccess && it.reviewedAt >= recentCutoff }.groupingBy { it.itemId to Skill.valueOf(it.skill) }.eachCount()
-        val plan = SessionComposer().compose(items, states, ui.settings.sessionMinutes, Instant.now(), failures)
-        return if (filter?.skill == null) plan else plan.copy(questions = plan.questions.map { it.copy(skill = filter.skill) })
+        val plan = sessions.compose(items, states, ui.settings.sessionMinutes, Instant.now(), failures)
+        val selected = if (filter?.skill == null) plan else plan.copy(questions = plan.questions.map { it.copy(skill = filter.skill) })
+        savedState[SESSION_IDS] = ArrayList(selected.questions.map { it.item.id })
+        savedState[SESSION_SKILLS] = ArrayList(selected.questions.map { it.skill.name })
+        savedState[SESSION_ORIGINS] = ArrayList(selected.questions.map { it.origin.name })
+        savedState[SESSION_DURATION] = selected.targetMinutes
+        savedState[SESSION_INDEX] = 0
+        return selected
     }
 
-    fun prepareTargetedSession(level: Int? = null, skill: Skill? = null, difficultOnly: Boolean = false) { sessionFilter = SessionFilter(level, skill, difficultOnly) }
-    fun prepareDailySession() { sessionFilter = null }
+    fun prepareTargetedSession(level: Int? = null, skill: Skill? = null, difficultOnly: Boolean = false) { clearSession(); sessionFilter = SessionFilter(level, skill, difficultOnly) }
+    fun prepareDailySession() { clearSession(); sessionFilter = null }
+    fun advanceSession() { savedState[SESSION_INDEX] = sessionIndex.value + 1 }
+    fun finishSession() = clearSession()
+
+    private fun restoredPlan(ui: AppUiState): SessionPlan? {
+        val ids = savedState.get<ArrayList<String>>(SESSION_IDS) ?: return null
+        val skills = savedState.get<ArrayList<String>>(SESSION_SKILLS) ?: return null
+        val origins = savedState.get<ArrayList<String>>(SESSION_ORIGINS) ?: return null
+        if (ids.size != skills.size || ids.size != origins.size) return null
+        val items = (ui.characters.map { LearningItem(it.id, it.level, LearningItem.Kind.CHARACTER) } +
+            ui.vocabulary.map { LearningItem(it.id, it.level, LearningItem.Kind.VOCABULARY, it.componentIds.split(',').filter(String::isNotBlank)) }).associateBy { it.id }
+        val questions = ids.indices.mapNotNull { index -> items[ids[index]]?.let { SessionQuestion(it, Skill.valueOf(skills[index]), SelectionOrigin.valueOf(origins[index])) } }
+        return SessionPlan(savedState[SESSION_DURATION] ?: ui.settings.sessionMinutes, questions)
+    }
+
+    private fun clearSession() {
+        listOf(SESSION_IDS, SESSION_SKILLS, SESSION_ORIGINS, SESSION_DURATION, SESSION_INDEX).forEach { savedState.remove<Any>(it) }
+    }
 
     fun answer(question: SessionQuestion, success: Boolean, answer: String, elapsedMillis: Long, corrected: Boolean = false) = viewModelScope.launch {
         val now = Instant.now(); val ui = state.value
@@ -104,6 +133,14 @@ class AppViewModel @Inject constructor(
         val next = FsrsScheduler().review(domain, rating, now, ui.settings.retention)
         progress.save(LearningStateEntity(next.itemId, next.skill.name, next.stabilityDays, next.difficulty, next.dueAt.toEpochMilli(), next.lapses, next.lastReviewAt?.toEpochMilli()))
         progress.record(ReviewEventEntity(itemId = question.item.id, skill = question.skill.name, exercise = "DAILY_SESSION", answer = answer, initialSuccess = success, finalSuccess = success || corrected, durationMillis = elapsedMillis, hints = 0, errorType = if (success) null else "ANSWER", reviewedAt = now.toEpochMilli()))
+    }
+
+    private companion object {
+        const val SESSION_IDS = "active_session_ids"
+        const val SESSION_SKILLS = "active_session_skills"
+        const val SESSION_ORIGINS = "active_session_origins"
+        const val SESSION_DURATION = "active_session_duration"
+        const val SESSION_INDEX = "active_session_index"
     }
 }
 
