@@ -1,11 +1,14 @@
 package fr.hanzicoach.ui
 
+import android.content.pm.ActivityInfo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -30,6 +33,13 @@ class AppFlowTest {
     @Test fun onboardingStartsAndRestoresAnActiveSession() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             compose.waitUntil(25_000) { compose.onAllNodes(hasText("Bienvenue dans Hanzi Coach")).fetchSemanticsNodes().isNotEmpty() }
+            scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+            compose.waitUntil(10_000) { compose.onAllNodes(hasText("Bienvenue dans Hanzi Coach")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(hasScrollAction()).performScrollToIndex(3)
+            compose.onNodeWithText("Faire le diagnostic").assertIsDisplayed()
+            scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+            compose.waitUntil(10_000) { compose.onAllNodes(hasScrollAction()).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(hasScrollAction()).performScrollToIndex(3)
             compose.onNodeWithText("Passer pour le moment").performClick()
             compose.waitUntil(10_000) { compose.onAllNodes(hasText("Séance quotidienne")).fetchSemanticsNodes().isNotEmpty() }
             compose.waitUntil(25_000) { runCatching { compose.onNodeWithText("Commencer").assertIsEnabled() }.isSuccess }

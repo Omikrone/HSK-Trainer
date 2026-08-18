@@ -3,6 +3,8 @@ package fr.hanzicoach.ui
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Undo
@@ -50,7 +52,7 @@ fun WritingScreen(character: CharacterEntity, vm: AppViewModel, onSessionSuccess
             while (animatedStroke < paths.size) { delay(450); animatedStroke++ }
         }
     }
-    Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(character.glyph, fontSize = 48.sp, fontWeight = FontWeight.Bold)
         Text("${character.pinyin} · ${character.meanings.replace(';', ',')}", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(10.dp))
@@ -85,14 +87,21 @@ fun WritingScreen(character: CharacterEntity, vm: AppViewModel, onSessionSuccess
             }
         }
         result?.let { Text(it, color = if (it.startsWith("Bravo")) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp)) }
-        if (mode != WritingMode.ANIMATION) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton({ if (drawn.isNotEmpty()) drawn.removeAt(drawn.lastIndex); result = null }, Modifier.weight(1f), enabled = drawn.isNotEmpty()) { Icon(Icons.AutoMirrored.Outlined.Undo, null); Text("Annuler") }
-            OutlinedButton({ drawn.clear(); result = null }, Modifier.weight(1f)) { Icon(Icons.Outlined.Refresh, null); Text("Recommencer") }
-            Button({
+        if (mode != WritingMode.ANIMATION) BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val compact = maxWidth < 520.dp
+            val verify: () -> Unit = {
                 val match = StrokeMatcher().validate(expected, drawn.toList())
                 if (match.accepted) { result = "Bravo, tracé accepté"; val hints = if (guideVisible) 1 else 0; if (onSessionSuccess == null) vm.recordWriting(character.id, true, System.currentTimeMillis() - started, hints, null) else onSessionSuccess(hints) }
                 else { failures++; result = errorText(match.error?.name); vm.recordWriting(character.id, false, System.currentTimeMillis() - started, if (guideVisible) 1 else 0, match.error?.name) }
-            }, Modifier.weight(1f), enabled = drawn.isNotEmpty()) { Text("Vérifier") }
+            }
+            if (compact) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { OutlinedButton({ if (drawn.isNotEmpty()) drawn.removeAt(drawn.lastIndex); result = null }, Modifier.weight(1f), enabled = drawn.isNotEmpty()) { Icon(Icons.AutoMirrored.Outlined.Undo, "Annuler le dernier trait"); Text("Annuler") }; OutlinedButton({ drawn.clear(); result = null }, Modifier.weight(1f)) { Icon(Icons.Outlined.Refresh, "Recommencer"); Text("Effacer") } }
+                Button(verify, Modifier.fillMaxWidth(), enabled = drawn.isNotEmpty()) { Text("Vérifier mon tracé") }
+            } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ if (drawn.isNotEmpty()) drawn.removeAt(drawn.lastIndex); result = null }, Modifier.weight(1f), enabled = drawn.isNotEmpty()) { Icon(Icons.AutoMirrored.Outlined.Undo, null); Text("Annuler") }
+                OutlinedButton({ drawn.clear(); result = null }, Modifier.weight(1f)) { Icon(Icons.Outlined.Refresh, null); Text("Effacer") }
+                Button(verify, Modifier.weight(1f), enabled = drawn.isNotEmpty()) { Text("Vérifier") }
+            }
         }
         if (failures >= 2) Text("Le modèle guidé est affiché après deux essais. Suivez le point de départ et l’ordre des traits.", style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }

@@ -1,6 +1,8 @@
 package fr.hanzicoach.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Celebration
 import androidx.compose.material3.*
@@ -39,7 +41,7 @@ fun SessionScreen(vm: AppViewModel, nav: NavHostController) {
         ExerciseType.VERIFIED_CONTEXT -> ExerciseEvaluator.chinese(answer, vocab?.hanzi.orEmpty())
     }
     fun next(corrected: Boolean = false) { vm.answer(question, checked == true, answer, System.currentTimeMillis() - questionStarted, corrected); vm.advanceSession(); index++; answer = ""; checked = null; questionStarted = System.currentTimeMillis() }
-    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         LinearProgressIndicator(progress = { index.toFloat() / plan.questions.size }, Modifier.fillMaxWidth()); Spacer(Modifier.height(24.dp))
         QuizPrompt(exercise, character?.glyph, vocab, acceptedMeanings)
         if (exercise == ExerciseType.FRENCH_TO_CHINESE) choices.forEach { choice -> OutlinedButton({ answer = choice.hanzi; checked = null }, Modifier.fillMaxWidth(), colors = if (answer == choice.hanzi) ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.secondaryContainer) else ButtonDefaults.outlinedButtonColors()) { Text(choice.hanzi, fontSize = 24.sp) } }
