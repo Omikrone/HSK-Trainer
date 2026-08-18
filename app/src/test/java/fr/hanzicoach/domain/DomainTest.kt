@@ -7,6 +7,9 @@ import java.time.Instant
 class DomainTest {
     @Test fun `french ignores accents case and whitespace`() = assertEquals("ecole d'ete", AnswerNormalizer.french("  École   d’été "))
     @Test fun `pinyin keeps tones from marks`() { assertEquals("ni3 hao3", AnswerNormalizer.pinyin("Nǐ hǎo")); assertEquals("ni3 hao3", AnswerNormalizer.pinyin("ni3 hao3")) }
+    @Test fun `pinyin exercise accepts marks or numbers and rejects wrong tone`() {
+        assertTrue(ExerciseEvaluator.pinyin("nǐ hǎo", "ni3 hao3")); assertTrue(ExerciseEvaluator.pinyin("ni3 hao3", "nǐ hǎo")); assertFalse(ExerciseEvaluator.pinyin("ni2 hao3", "nǐ hǎo")); assertFalse(ExerciseEvaluator.pinyin("ni hao", "nǐ hǎo"))
+    }
     @Test fun `again increases lapses and schedules soon`() {
         val now = Instant.parse("2026-01-01T00:00:00Z")
         val result = FsrsScheduler().review(LearningState("char-ni", Skill.CHARACTER_WRITING, 10.0, lastReviewAt = now.minusSeconds(86_400)), Rating.AGAIN, now)

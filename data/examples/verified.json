@@ -1,0 +1,12 @@
+{
+  "爱": [{"text": "我___我的家人。", "answer": "爱", "verified": true}],
+  "学习": [{"text": "我每天___汉语。", "answer": "学习", "verified": true}],
+  "中国": [{"text": "北京是___的首都。", "answer": "中国", "verified": true}],
+  "朋友": [{"text": "他是我的好___。", "answer": "朋友", "verified": true}],
+  "谢谢": [{"text": "—这是你的书。—___！", "answer": "谢谢", "verified": true}],
+  "天气": [{"text": "今天的___很好。", "answer": "天气", "verified": true}],
+  "工作": [{"text": "她在医院___。", "answer": "工作", "verified": true}],
+  "学校": [{"text": "学生们在___上课。", "answer": "学校", "verified": true}],
+  "吃饭": [{"text": "我们中午十二点___。", "answer": "吃饭", "verified": true}],
+  "明天": [{"text": "今天星期一，___星期二。", "answer": "明天", "verified": true}]
+}

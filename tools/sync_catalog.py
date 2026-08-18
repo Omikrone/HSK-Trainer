@@ -33,12 +33,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--words", required=True); parser.add_argument("--characters", required=True)
     parser.add_argument("--cfdict", required=True); parser.add_argument("--graphics", required=True)
-    parser.add_argument("--corrections", default="data/corrections/fr.json"); parser.add_argument("--pinyin-corrections", default="data/corrections/pinyin.json"); parser.add_argument("--output", required=True, type=pathlib.Path)
+    parser.add_argument("--corrections", default="data/corrections/fr.json"); parser.add_argument("--pinyin-corrections", default="data/corrections/pinyin.json"); parser.add_argument("--examples", default="data/examples/verified.json"); parser.add_argument("--output", required=True, type=pathlib.Path)
     args = parser.parse_args()
     blobs = {name: read(value) for name, value in (("words", args.words), ("characters", args.characters), ("cfdict", args.cfdict), ("graphics", args.graphics))}
     words_source = json.loads(blobs["words"])["data"]["records"]
     chars_source = json.loads(blobs["characters"])["data"]["records"]
-    french = dictionary(blobs["cfdict"]); corrections = json.loads(pathlib.Path(args.corrections).read_text(encoding="utf-8")); pinyin_corrections = json.loads(pathlib.Path(args.pinyin_corrections).read_text(encoding="utf-8"))
+    french = dictionary(blobs["cfdict"]); corrections = json.loads(pathlib.Path(args.corrections).read_text(encoding="utf-8")); pinyin_corrections = json.loads(pathlib.Path(args.pinyin_corrections).read_text(encoding="utf-8")); examples = json.loads(pathlib.Path(args.examples).read_text(encoding="utf-8"))
     graphics = {row["character"]: row for line in blobs["graphics"].decode().splitlines() if (row := json.loads(line))["character"]}
 
     char_levels = {}
@@ -64,7 +64,8 @@ def main():
         ids.add(identifier)
         if not row.get("pinyin") or not meanings: raise SystemExit(f"pinyin/définition mot manquant: {raw_word}")
         components = [char_ids[c] for c in word if HAN.fullmatch(c) and c in char_ids]
-        vocabulary.append({"id": identifier, "hanzi": word, "level": hsk_level, "pinyin": row["pinyin"], "meanings": meanings, "components": components, "examples": []})
+        verified_examples = [item for item in examples.get(word, []) if item.get("verified") is True and item.get("answer") == word and "___" in item.get("text", "")]
+        vocabulary.append({"id": identifier, "hanzi": word, "level": hsk_level, "pinyin": row["pinyin"], "meanings": meanings, "components": components, "examples": verified_examples})
     output = {"schemaVersion": 1, "sourceVersions": {name: hashlib.sha256(blob).hexdigest() for name, blob in blobs.items()}, "characters": characters, "vocabulary": vocabulary}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(output, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

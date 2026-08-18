@@ -128,18 +128,3 @@ private val destinations = listOf(Destination("home", "Accueil", Icons.Outlined.
         ui.backupMessage?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.primary) } }
     }
 }
-
-@Composable private fun SessionScreen(vm: AppViewModel, nav: NavHostController) {
-    val ui by vm.state.collectAsStateWithLifecycle(); val plan = remember { vm.plan() }; var index by remember { mutableIntStateOf(0) }; var answer by remember { mutableStateOf("") }; var checked by remember { mutableStateOf<Boolean?>(null) }; val started = remember { System.currentTimeMillis() }
-    if (index >= plan.questions.size) { Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Outlined.Celebration, null, Modifier.size(64.dp)); Text("Séance terminée", style = MaterialTheme.typography.headlineMedium); Spacer(Modifier.height(16.dp)); Button({ nav.popBackStack() }) { Text("Retour à l’accueil") } } }; return }
-    val question = plan.questions[index]; val character = ui.characters.firstOrNull { it.id == question.item.id }; val vocab = ui.vocabulary.firstOrNull { it.id == question.item.id }; val prompt = character?.glyph ?: vocab?.hanzi.orEmpty(); val accepted = (character?.meanings ?: vocab?.meanings).orEmpty().split(';').map(AnswerNormalizer::french)
-    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        LinearProgressIndicator(progress = { index.toFloat() / plan.questions.size }, Modifier.fillMaxWidth()); Spacer(Modifier.height(28.dp)); Text("Que signifie… ?", style = MaterialTheme.typography.titleMedium); Text(prompt, fontSize = 72.sp)
-        OutlinedTextField(answer, { answer = it; checked = null }, label = { Text("Sens en français") }, enabled = checked == null, modifier = Modifier.fillMaxWidth())
-        checked?.let { ok -> Spacer(Modifier.height(12.dp)); Text(if (ok) "Bonne réponse" else "Réponse attendue : ${accepted.joinToString(" ou ")}", color = if (ok) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error) }
-        Spacer(Modifier.height(20.dp)); if (checked == null) Button({ checked = AnswerNormalizer.french(answer) in accepted }, enabled = answer.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Valider") } else {
-            if (checked == false) TextButton({ vm.answer(question, false, answer, System.currentTimeMillis() - started, corrected = true); index++; answer = ""; checked = null }) { Text("J’avais bon") }
-            Button({ vm.answer(question, checked == true, answer, System.currentTimeMillis() - started); index++; answer = ""; checked = null }, Modifier.fillMaxWidth()) { Text("Continuer") }
-        }
-    }
-}
