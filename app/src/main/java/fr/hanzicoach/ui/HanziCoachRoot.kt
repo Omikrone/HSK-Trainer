@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -41,8 +42,9 @@ private val destinations = listOf(Destination("home", "Accueil", Icons.Outlined.
             topBar = { CenterAlignedTopAppBar(title = { Text("Hanzi Coach", fontWeight = FontWeight.SemiBold) }, actions = { IconButton(onClick = { nav.navigate("settings") }) { Icon(Icons.Outlined.Settings, "Réglages") } }) },
             bottomBar = { NavigationBar { val route = nav.currentBackStackEntryAsState().value?.destination?.route; destinations.forEach { d -> NavigationBarItem(route == d.route, { nav.navigate(d.route) { popUpTo("home"); launchSingleTop = true } }, { Icon(d.icon, null) }, label = { Text(d.title) }) } } }
         ) { padding -> NavHost(nav, "home", Modifier.padding(padding)) {
-            composable("home") { HomeScreen(ui, nav) }; composable("writing") { CharacterCatalog(ui, vm) }; composable("vocabulary") { VocabularyCatalog(ui, vm) }; composable("stats") { StatsScreen(ui) }
+            composable("home") { HomeScreen(ui, nav) }; composable("writing") { CharacterCatalog(ui, vm, nav) }; composable("vocabulary") { VocabularyCatalog(ui, vm) }; composable("stats") { StatsScreen(ui) }
             composable("settings") { SettingsScreen(ui, vm) }; composable("session") { SessionScreen(vm, nav) }
+            composable("character/{id}") { entry -> ui.characters.firstOrNull { it.id == entry.arguments?.getString("id") }?.let { WritingScreen(it, vm) } }
         } }
     }
 }
@@ -82,9 +84,9 @@ private val destinations = listOf(Destination("home", "Accueil", Icons.Outlined.
 
 @Composable private fun Metric(value: String, label: String, modifier: Modifier) = OutlinedCard(modifier) { Column(Modifier.padding(16.dp)) { Text(value, fontSize = 26.sp, fontWeight = FontWeight.Bold); Text(label) } }
 
-@Composable private fun CharacterCatalog(ui: AppUiState, vm: AppViewModel) = LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+@Composable private fun CharacterCatalog(ui: AppUiState, vm: AppViewModel, nav: NavHostController) = LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
     item { Text("Apprendre à écrire", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text("${ui.characters.size} caractères disponibles jusqu’au HSK ${ui.settings.targetLevel}", color = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.height(8.dp)) }
-    items(ui.characters, key = { it.id }) { c -> OutlinedCard(Modifier.fillMaxWidth()) { ListItem(headlineContent = { Text(c.glyph, fontSize = 34.sp) }, supportingContent = { Text("${c.pinyin} · ${c.meanings.replace(';', ',')}") }, trailingContent = { StatusMenu { vm.mark(c.id, Skill.CHARACTER_RECOGNITION, it) } }) } }
+    items(ui.characters, key = { it.id }) { c -> OutlinedCard(Modifier.fillMaxWidth().clickable { nav.navigate("character/${c.id}") }) { ListItem(headlineContent = { Text(c.glyph, fontSize = 34.sp) }, supportingContent = { Text("${c.pinyin} · ${c.meanings.replace(';', ',')}") }, trailingContent = { StatusMenu { vm.mark(c.id, Skill.CHARACTER_RECOGNITION, it) } }) } }
 }
 
 @Composable private fun VocabularyCatalog(ui: AppUiState, vm: AppViewModel) = LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

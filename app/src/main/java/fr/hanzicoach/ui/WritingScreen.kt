@@ -1,0 +1,102 @@
+package fr.hanzicoach.ui
+
+import android.graphics.Paint
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.graphics.PathParser
+import fr.hanzicoach.data.CharacterEntity
+import fr.hanzicoach.domain.Point
+import fr.hanzicoach.domain.StrokeMatcher
+import kotlinx.coroutines.delay
+import org.json.JSONArray
+
+private enum class WritingMode { ANIMATION, GUIDED, FREE }
+
+@Composable
+fun WritingScreen(character: CharacterEntity, vm: AppViewModel) {
+    var mode by remember { mutableStateOf(WritingMode.ANIMATION) }
+    var animatedStroke by remember(character.id) { mutableIntStateOf(0) }
+    var failures by remember { mutableIntStateOf(0) }
+    var result by remember { mutableStateOf<String?>(null) }
+    val started = remember { System.currentTimeMillis() }
+    val paths = remember(character.strokesJson) { JSONArray(character.strokesJson).let { a -> (0 until a.length()).map { PathParser.createPathFromPathData(a.getString(it)) } } }
+    val expected = remember(character.mediansJson) { parseMedians(character.mediansJson) }
+    val drawn = remember { mutableStateListOf<List<Point>>() }
+    val current = remember { mutableStateListOf<Point>() }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    LaunchedEffect(mode, character.id) {
+        if (mode == WritingMode.ANIMATION) {
+            animatedStroke = 0
+            while (animatedStroke < paths.size) { delay(450); animatedStroke++ }
+        }
+    }
+    Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(character.glyph, fontSize = 48.sp, fontWeight = FontWeight.Bold)
+        Text("${character.pinyin} · ${character.meanings.replace(';', ',')}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(10.dp))
+        SingleChoiceSegmentedButtonRow {
+            listOf(WritingMode.ANIMATION to "Ordre", WritingMode.GUIDED to "Guidé", WritingMode.FREE to "Libre").forEachIndexed { index, (value, label) ->
+                SegmentedButton(mode == value, { mode = value; drawn.clear(); current.clear(); result = null }, SegmentedButtonDefaults.itemShape(index, 3)) { Text(label) }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        val guideVisible = mode == WritingMode.GUIDED || failures >= 2
+        Card(Modifier.fillMaxWidth().aspectRatio(1f)) {
+            val primary = MaterialTheme.colorScheme.primary
+            Canvas(Modifier.fillMaxSize().onSizeChanged { canvasSize = it }.pointerInput(mode, canvasSize) {
+                if (mode != WritingMode.ANIMATION) detectDragGestures(
+                    onDragStart = { offset -> current.clear(); current += offset.normalized(canvasSize) },
+                    onDrag = { change, _ -> change.consume(); current += change.position.normalized(canvasSize) },
+                    onDragEnd = { if (current.size >= 2) drawn += current.toList(); current.clear() },
+                    onDragCancel = { current.clear() })
+            }) {
+                val w = size.width; val h = size.height
+                drawLine(Color.LightGray, Offset(w / 2, 0f), Offset(w / 2, h), 2f); drawLine(Color.LightGray, Offset(0f, h / 2), Offset(w, h / 2), 2f)
+                drawLine(Color.LightGray, Offset(0f, 0f), Offset(w, h), 1f); drawLine(Color.LightGray, Offset(w, 0f), Offset(0f, h), 1f)
+                if (mode == WritingMode.ANIMATION || guideVisible) drawIntoCanvas { canvas ->
+                    val native = canvas.nativeCanvas; val scale = size.minDimension / 1024f; native.save(); native.translate(0f, 900f * scale); native.scale(scale, -scale)
+                    paths.forEachIndexed { index, path ->
+                        val visible = mode != WritingMode.ANIMATION || index <= animatedStroke
+                        if (visible) native.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = (if (mode == WritingMode.ANIMATION && index == animatedStroke) primary else Color(0x55333333)).toArgb() })
+                    }; native.restore()
+                }
+                if (guideVisible) expected.getOrNull(drawn.size)?.firstOrNull()?.let { drawCircle(primary, 9f, Offset(it.x * w, it.y * h)) }
+                (drawn + listOf(current.toList())).forEach { stroke -> stroke.zipWithNext().forEach { (a, b) -> drawLine(primary, Offset(a.x * w, a.y * h), Offset(b.x * w, b.y * h), 12f, cap = StrokeCap.Round) } }
+            }
+        }
+        result?.let { Text(it, color = if (it.startsWith("Bravo")) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp)) }
+        if (mode != WritingMode.ANIMATION) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({ if (drawn.isNotEmpty()) drawn.removeAt(drawn.lastIndex); result = null }, Modifier.weight(1f), enabled = drawn.isNotEmpty()) { Icon(Icons.Outlined.Undo, null); Text("Annuler") }
+            OutlinedButton({ drawn.clear(); result = null }, Modifier.weight(1f)) { Icon(Icons.Outlined.Refresh, null); Text("Recommencer") }
+            Button({
+                val match = StrokeMatcher().validate(expected, drawn.toList())
+                if (match.accepted) { result = "Bravo, tracé accepté"; vm.recordWriting(character.id, true, System.currentTimeMillis() - started, if (guideVisible) 1 else 0, null) }
+                else { failures++; result = errorText(match.error?.name); vm.recordWriting(character.id, false, System.currentTimeMillis() - started, if (guideVisible) 1 else 0, match.error?.name) }
+            }, Modifier.weight(1f), enabled = drawn.isNotEmpty()) { Text("Vérifier") }
+        }
+        if (failures >= 2) Text("Le modèle guidé est affiché après deux essais. Suivez le point de départ et l’ordre des traits.", style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+private fun Offset.normalized(size: IntSize) = Point((x / size.width).coerceIn(0f, 1f), (y / size.height).coerceIn(0f, 1f))
+private fun parseMedians(json: String): List<List<Point>> = JSONArray(json).let { strokes -> (0 until strokes.length()).map { i -> strokes.getJSONArray(i).let { points -> (0 until points.length()).map { j -> points.getJSONArray(j).let { Point(it.getDouble(0).toFloat() / 1024f, (900f - it.getDouble(1).toFloat()) / 1024f) } } } } }
+private fun errorText(error: String?) = when (error) { "COUNT" -> "Le nombre de traits ne correspond pas"; "ORDER" -> "L’ordre des traits est incorrect"; "DIRECTION" -> "Un trait est tracé dans le mauvais sens"; else -> "Le tracé est trop éloigné du modèle" }

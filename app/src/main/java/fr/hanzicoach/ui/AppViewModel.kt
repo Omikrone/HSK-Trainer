@@ -65,6 +65,17 @@ class AppViewModel @Inject constructor(
         }
     }
 
+    fun recordWriting(itemId: String, success: Boolean, elapsedMillis: Long, hints: Int, error: String?) {
+        val question = SessionQuestion(LearningItem(itemId, 1, LearningItem.Kind.CHARACTER), Skill.CHARACTER_WRITING, SelectionOrigin.DIFFICULT)
+        viewModelScope.launch {
+            val now = Instant.now(); val existing = state.value.states.firstOrNull { it.itemId == itemId && it.skill == Skill.CHARACTER_WRITING.name }
+            val domain = existing?.let { LearningState(it.itemId, Skill.CHARACTER_WRITING, it.stabilityDays, it.difficulty, Instant.ofEpochMilli(it.dueEpochMillis), it.lapses, it.lastReviewEpochMillis?.let(Instant::ofEpochMilli)) } ?: LearningState(itemId, Skill.CHARACTER_WRITING)
+            val next = FsrsScheduler().review(domain, if (success && hints == 0) Rating.GOOD else if (success) Rating.HARD else Rating.AGAIN, now, state.value.settings.retention)
+            progress.save(LearningStateEntity(next.itemId, next.skill.name, next.stabilityDays, next.difficulty, next.dueAt.toEpochMilli(), next.lapses, next.lastReviewAt?.toEpochMilli()))
+            progress.record(ReviewEventEntity(itemId = itemId, skill = question.skill.name, exercise = "CHARACTER_DRAWING", answer = "${if (success) "accepted" else "rejected"}:$error", initialSuccess = success, finalSuccess = success, durationMillis = elapsedMillis, hints = hints, errorType = error, reviewedAt = now.toEpochMilli()))
+        }
+    }
+
     fun plan(): SessionPlan {
         val ui = state.value
         val items = ui.characters.map { LearningItem(it.id, it.level, LearningItem.Kind.CHARACTER) } + ui.vocabulary.map { LearningItem(it.id, it.level, LearningItem.Kind.VOCABULARY, it.componentIds.split(',').filter(String::isNotBlank)) }
