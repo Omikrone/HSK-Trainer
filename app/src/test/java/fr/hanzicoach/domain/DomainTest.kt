@@ -15,6 +15,17 @@ class DomainTest {
         val result = FsrsScheduler().review(LearningState("char-ni", Skill.CHARACTER_WRITING, 10.0, lastReviewAt = now.minusSeconds(86_400)), Rating.AGAIN, now)
         assertEquals(1, result.lapses); assertTrue(result.dueAt.isAfter(now)); assertTrue(result.stabilityDays < 10)
     }
+    @Test fun `FSRS stability means ninety percent recall`() {
+        val reviewed = Instant.parse("2026-01-01T00:00:00Z")
+        val state = LearningState("x", Skill.VOCAB_MEANING, stabilityDays = 12.0, lastReviewAt = reviewed)
+        assertEquals(.9, state.recallProbability(reviewed.plusSeconds(12 * 86_400)), .000001)
+    }
+    @Test fun `FSRS v6 uses official initial good stability`() {
+        val now = Instant.parse("2026-01-01T00:00:00Z")
+        val state = FsrsScheduler().review(LearningState("x", Skill.VOCAB_MEANING), Rating.GOOD, now)
+        assertEquals(2.3065, state.stabilityDays, .000001)
+        assertEquals(now.plusSeconds(2 * 86_400), state.dueAt)
+    }
     @Test fun `session gives due questions priority`() {
         val now = Instant.parse("2026-01-01T00:00:00Z")
         val items = (1..30).map { LearningItem("c$it", 1, LearningItem.Kind.CHARACTER) }
@@ -26,6 +37,12 @@ class DomainTest {
         val now = Instant.parse("2026-01-01T00:00:00Z")
         val word = LearningItem("v-nihao", 1, LearningItem.Kind.VOCABULARY, listOf("c-ni", "c-hao"))
         assertTrue(SessionComposer().compose(listOf(word), emptyList(), 15, now).questions.isEmpty())
+    }
+    @Test fun `repeated recent failures make an item difficult`() {
+        val now = Instant.parse("2026-01-01T00:00:00Z"); val item = LearningItem("c", 1, LearningItem.Kind.CHARACTER)
+        val state = LearningState("c", Skill.CHARACTER_RECOGNITION, 100.0, dueAt = now.plusSeconds(86_400), lastReviewAt = now)
+        val plan = SessionComposer().compose(listOf(item), listOf(state), 15, now, mapOf(("c" to Skill.CHARACTER_RECOGNITION) to 2))
+        assertEquals(SelectionOrigin.DIFFICULT, plan.questions.single().origin)
     }
     @Test fun `stroke detects reverse direction and count`() {
         val expected = listOf(listOf(Point(0f, 0f), Point(1f, 0f)))

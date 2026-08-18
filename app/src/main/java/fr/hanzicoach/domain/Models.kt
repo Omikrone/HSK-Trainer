@@ -25,10 +25,11 @@ data class LearningState(
     fun recallProbability(now: Instant): Double {
         if (lastReviewAt == null || stabilityDays <= 0.0) return 0.0
         val elapsed = (now.epochSecond - lastReviewAt.epochSecond).coerceAtLeast(0) / 86_400.0
-        return Math.pow(0.9, elapsed / stabilityDays)
+        val decay = -FsrsScheduler.DEFAULT_PARAMETERS[20]
+        val factor = Math.pow(0.9, 1.0 / decay) - 1.0
+        return Math.pow(1.0 + factor * elapsed / stabilityDays, decay)
     }
 }
 
 data class SessionQuestion(val item: LearningItem, val skill: Skill, val origin: SelectionOrigin, val estimatedSeconds: Int = 45)
 data class SessionPlan(val targetMinutes: Int, val questions: List<SessionQuestion>)
-

@@ -87,7 +87,9 @@ class AppViewModel @Inject constructor(
         filter?.level?.let { selected -> items = items.filter { it.level == selected } }
         if (filter?.difficultOnly == true) { val difficultIds = states.filter { it.lapses >= 2 || it.difficulty >= 7 }.map { it.itemId }.toSet(); items = items.filter { it.id in difficultIds } }
         filter?.skill?.let { skill -> items = items.filter { if (skill.name.startsWith("CHARACTER")) it.kind == LearningItem.Kind.CHARACTER else it.kind == LearningItem.Kind.VOCABULARY } }
-        val plan = SessionComposer().compose(items, states, ui.settings.sessionMinutes, Instant.now())
+        val recentCutoff = System.currentTimeMillis() - 14L * 86_400_000
+        val failures = ui.recent.filter { !it.finalSuccess && it.reviewedAt >= recentCutoff }.groupingBy { it.itemId to Skill.valueOf(it.skill) }.eachCount()
+        val plan = SessionComposer().compose(items, states, ui.settings.sessionMinutes, Instant.now(), failures)
         return if (filter?.skill == null) plan else plan.copy(questions = plan.questions.map { it.copy(skill = filter.skill) })
     }
 
