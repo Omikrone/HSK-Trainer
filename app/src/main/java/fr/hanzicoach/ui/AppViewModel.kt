@@ -1,0 +1,59 @@
+package fr.hanzicoach.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dagger.hilt.android.lifecycle.HiltViewModel
+import fr.hanzicoach.data.*
+import fr.hanzicoach.domain.*
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import java.time.Instant
+import javax.inject.Inject
+
+data class AppUiState(
+    val loading: Boolean = true,
+    val settings: UserSettings = UserSettings(),
+    val characters: List<CharacterEntity> = emptyList(),
+    val vocabulary: List<VocabularyEntity> = emptyList(),
+    val states: List<LearningStateEntity> = emptyList(),
+    val recent: List<ReviewEventEntity> = emptyList(),
+    val due: Int = 0,
+    val difficult: Int = 0
+)
+
+@HiltViewModel
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+class AppViewModel @Inject constructor(
+    private val catalog: CatalogDao,
+    private val progress: ProgressDao,
+    private val settingsRepository: SettingsRepository
+) : ViewModel() {
+    private val now = System.currentTimeMillis()
+    val state: StateFlow<AppUiState> = settingsRepository.settings.flatMapLatest { settings ->
+        combine(catalog.characters(settings.targetLevel), catalog.vocabulary(settings.targetLevel), progress.states(), progress.recent(20), progress.dueCount(now), progress.difficultCount()) { values ->
+            @Suppress("UNCHECKED_CAST")
+            AppUiState(false, settings, values[0] as List<CharacterEntity>, values[1] as List<VocabularyEntity>, values[2] as List<LearningStateEntity>, values[3] as List<ReviewEventEntity>, values[4] as Int, values[5] as Int)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppUiState())
+
+    init { viewModelScope.launch { if (catalog.characterCount() == 0) { catalog.insertCharacters(SeedCatalog.characters); catalog.insertVocabulary(SeedCatalog.vocabulary) } } }
+
+    fun saveSettings(value: UserSettings) = viewModelScope.launch { settingsRepository.update(value) }
+
+    fun plan(): SessionPlan {
+        val ui = state.value
+        val items = ui.characters.map { LearningItem(it.id, it.level, LearningItem.Kind.CHARACTER) } + ui.vocabulary.map { LearningItem(it.id, it.level, LearningItem.Kind.VOCABULARY, it.componentIds.split(',').filter(String::isNotBlank)) }
+        val states = ui.states.map { LearningState(it.itemId, Skill.valueOf(it.skill), it.stabilityDays, it.difficulty, Instant.ofEpochMilli(it.dueEpochMillis), it.lapses, it.lastReviewEpochMillis?.let(Instant::ofEpochMilli)) }
+        return SessionComposer().compose(items, states, ui.settings.sessionMinutes, Instant.now())
+    }
+
+    fun answer(question: SessionQuestion, success: Boolean, answer: String, elapsedMillis: Long, corrected: Boolean = false) = viewModelScope.launch {
+        val now = Instant.now(); val ui = state.value
+        val existing = ui.states.firstOrNull { it.itemId == question.item.id && it.skill == question.skill.name }
+        val domain = existing?.let { LearningState(it.itemId, question.skill, it.stabilityDays, it.difficulty, Instant.ofEpochMilli(it.dueEpochMillis), it.lapses, it.lastReviewEpochMillis?.let(Instant::ofEpochMilli)) } ?: LearningState(question.item.id, question.skill)
+        val rating = if (!success && !corrected) Rating.AGAIN else Rating.GOOD
+        val next = FsrsScheduler().review(domain, rating, now, ui.settings.retention)
+        progress.save(LearningStateEntity(next.itemId, next.skill.name, next.stabilityDays, next.difficulty, next.dueAt.toEpochMilli(), next.lapses, next.lastReviewAt?.toEpochMilli()))
+        progress.record(ReviewEventEntity(itemId = question.item.id, skill = question.skill.name, exercise = "DAILY_SESSION", answer = answer, initialSuccess = success, finalSuccess = success || corrected, durationMillis = elapsedMillis, hints = 0, errorType = if (success) null else "ANSWER", reviewedAt = now.toEpochMilli()))
+    }
+}

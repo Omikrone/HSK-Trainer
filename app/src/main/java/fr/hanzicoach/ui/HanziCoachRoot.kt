@@ -11,61 +11,96 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.*
+import fr.hanzicoach.data.UserSettings
+import fr.hanzicoach.domain.*
 
 private data class Destination(val route: String, val title: String, val icon: ImageVector)
-private val destinations = listOf(
-    Destination("home", "Accueil", Icons.Outlined.Home), Destination("writing", "Écriture", Icons.Outlined.Draw),
-    Destination("vocabulary", "Vocabulaire", Icons.Outlined.Translate), Destination("stats", "Statistiques", Icons.Outlined.BarChart)
-)
+private val destinations = listOf(Destination("home", "Accueil", Icons.Outlined.Home), Destination("writing", "Écriture", Icons.Outlined.Draw), Destination("vocabulary", "Vocabulaire", Icons.Outlined.Translate), Destination("stats", "Statistiques", Icons.Outlined.BarChart))
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun HanziCoachRoot() {
-    val nav = rememberNavController()
-    MaterialTheme(colorScheme = lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF9B2C2C), secondary = androidx.compose.ui.graphics.Color(0xFF365D47))) {
-        Scaffold(
+@Composable fun HanziCoachRoot(vm: AppViewModel = hiltViewModel()) {
+    val ui by vm.state.collectAsStateWithLifecycle(); val nav = rememberNavController()
+    val colors = if (ui.settings.darkTheme) darkColorScheme(primary = androidx.compose.ui.graphics.Color(0xFFFFB3AC)) else lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF9B2C2C), secondary = androidx.compose.ui.graphics.Color(0xFF365D47))
+    MaterialTheme(colorScheme = colors) {
+        if (ui.loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        else if (!ui.settings.onboardingComplete) Onboarding(ui.settings) { vm.saveSettings(it.copy(onboardingComplete = true)) }
+        else Scaffold(
             topBar = { CenterAlignedTopAppBar(title = { Text("Hanzi Coach", fontWeight = FontWeight.SemiBold) }, actions = { IconButton(onClick = { nav.navigate("settings") }) { Icon(Icons.Outlined.Settings, "Réglages") } }) },
-            bottomBar = { NavigationBar { val route = nav.currentBackStackEntryAsState().value?.destination?.route; destinations.forEach { destination -> NavigationBarItem(selected = route == destination.route, onClick = { nav.navigate(destination.route) { popUpTo("home"); launchSingleTop = true } }, icon = { Icon(destination.icon, null) }, label = { Text(destination.title) }) } } }
+            bottomBar = { NavigationBar { val route = nav.currentBackStackEntryAsState().value?.destination?.route; destinations.forEach { d -> NavigationBarItem(route == d.route, { nav.navigate(d.route) { popUpTo("home"); launchSingleTop = true } }, { Icon(d.icon, null) }, label = { Text(d.title) }) } } }
         ) { padding -> NavHost(nav, "home", Modifier.padding(padding)) {
-            composable("home") { HomeScreen() }; composable("writing") { CatalogScreen(true) }; composable("vocabulary") { CatalogScreen(false) }; composable("stats") { StatsScreen() }; composable("settings") { SettingsScreen() }
+            composable("home") { HomeScreen(ui, nav) }; composable("writing") { CharacterCatalog(ui) }; composable("vocabulary") { VocabularyCatalog(ui) }; composable("stats") { StatsScreen(ui) }
+            composable("settings") { SettingsScreen(ui.settings, vm::saveSettings) }; composable("session") { SessionScreen(vm, nav) }
         } }
     }
 }
 
-@Composable private fun HomeScreen() = LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+@Composable private fun Onboarding(settings: UserSettings, done: (UserSettings) -> Unit) {
+    var level by remember { mutableIntStateOf(settings.targetLevel) }
+    Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("欢迎！", fontSize = 56.sp); Text("Bienvenue dans Hanzi Coach", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(12.dp)); Text("Choisissez votre niveau cible. Vous pourrez le modifier à tout moment.", textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(28.dp)); Text("HSK $level", style = MaterialTheme.typography.titleLarge); Slider(level.toFloat(), { level = it.toInt() }, valueRange = 1f..6f, steps = 4)
+        Button(onClick = { done(settings.copy(targetLevel = level)) }, Modifier.fillMaxWidth()) { Text("Commencer") }
+    }
+}
+
+@Composable private fun HomeScreen(ui: AppUiState, nav: NavHostController) = LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
     item { Text("你好，prêt pour aujourd’hui ?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
-    item { Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Text("Séance quotidienne", style = MaterialTheme.typography.titleLarge); Text("15 min · révisions, difficultés et nouveautés"); Button(onClick = {}) { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Commencer") } } } }
-    item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) { Metric("12", "À revoir", Modifier.weight(1f)); Metric("4 j", "Série", Modifier.weight(1f)) } }
-    item { Text("Objectif HSK 1", style = MaterialTheme.typography.titleMedium); LinearProgressIndicator(progress = { .32f }, Modifier.fillMaxWidth()); Text("32 % maîtrisé", style = MaterialTheme.typography.bodySmall) }
-    item { Text("L’application fonctionne entièrement hors ligne. Le catalogue installé alimente les séances adaptatives.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    item { Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Text("Séance quotidienne", style = MaterialTheme.typography.titleLarge); Text("${ui.settings.sessionMinutes} min · révisions, difficultés et nouveautés"); Button(onClick = { nav.navigate("session") }, enabled = ui.characters.isNotEmpty()) { Icon(Icons.Outlined.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Commencer") } } } }
+    item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) { Metric(ui.due.toString(), "À revoir", Modifier.weight(1f)); Metric(ui.difficult.toString(), "Difficiles", Modifier.weight(1f)) } }
+    item { val seen = ui.states.map { it.itemId }.distinct().size; val total = ui.characters.size + ui.vocabulary.size; Text("Objectif HSK ${ui.settings.targetLevel}", style = MaterialTheme.typography.titleMedium); LinearProgressIndicator(progress = { if (total == 0) 0f else seen.toFloat() / total }, Modifier.fillMaxWidth()); Text("$seen éléments vus sur $total", style = MaterialTheme.typography.bodySmall) }
 }
 
 @Composable private fun Metric(value: String, label: String, modifier: Modifier) = OutlinedCard(modifier) { Column(Modifier.padding(16.dp)) { Text(value, fontSize = 26.sp, fontWeight = FontWeight.Bold); Text(label) } }
 
-@Composable private fun CatalogScreen(characters: Boolean) = Column(Modifier.fillMaxSize().padding(20.dp)) {
-    Text(if (characters) "Apprendre à écrire" else "Vocabulaire HSK", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(8.dp)); Text(if (characters) "Animation des traits, entraînement guidé puis tracé libre." else "Sens, pinyin, QCM et phrases vérifiées.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Spacer(Modifier.height(20.dp)); FilterChip(selected = true, onClick = {}, label = { Text("HSK 1") })
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(if (characters) Icons.Outlined.Draw else Icons.Outlined.Translate, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.height(12.dp)); Text("Importez le catalogue HSK validé", style = MaterialTheme.typography.titleMedium); Text("Le pipeline refuse les entrées incomplètes.", color = MaterialTheme.colorScheme.onSurfaceVariant) } }
+@Composable private fun CharacterCatalog(ui: AppUiState) = LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    item { Text("Apprendre à écrire", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text("${ui.characters.size} caractères disponibles jusqu’au HSK ${ui.settings.targetLevel}", color = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.height(8.dp)) }
+    items(ui.characters, key = { it.id }) { c -> OutlinedCard(Modifier.fillMaxWidth()) { ListItem(headlineContent = { Text(c.glyph, fontSize = 34.sp) }, supportingContent = { Text("${c.pinyin} · ${c.meanings.replace(';', ',')}") }, trailingContent = { AssistChip(onClick = {}, label = { Text("HSK ${c.level}") }) }) } }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun StatsScreen() = LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+@Composable private fun VocabularyCatalog(ui: AppUiState) = LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    item { Text("Vocabulaire HSK", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text("Sens et pinyin disponibles hors ligne", color = MaterialTheme.colorScheme.onSurfaceVariant); Spacer(Modifier.height(8.dp)) }
+    items(ui.vocabulary, key = { it.id }) { v -> OutlinedCard(Modifier.fillMaxWidth()) { ListItem(headlineContent = { Text(v.hanzi, fontSize = 26.sp) }, supportingContent = { Text("${v.pinyin} · ${v.meanings.replace(';', ',')}") }, trailingContent = { Text("HSK ${v.level}") }) } }
+}
+
+@Composable private fun StatsScreen(ui: AppUiState) = LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
     item { Text("Votre progression", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
-    item { SingleChoiceSegmentedButtonRow { listOf("7 jours", "30 jours", "Tout").forEachIndexed { i, text -> SegmentedButton(selected = i == 0, onClick = {}, shape = SegmentedButtonDefaults.itemShape(i, 3)) { Text(text) } } } }
-    item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { Metric("0", "Vus", Modifier.weight(1f)); Metric("0", "Maîtrisés", Modifier.weight(1f)); Metric("0", "Difficiles", Modifier.weight(1f)) } }
-    item { Text("L’activité et les erreurs apparaîtront après votre première séance.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { Metric(ui.states.size.toString(), "Compétences", Modifier.weight(1f)); Metric(ui.due.toString(), "Dues", Modifier.weight(1f)); Metric(ui.difficult.toString(), "Difficiles", Modifier.weight(1f)) } }
+    item { Text("Activité récente", style = MaterialTheme.typography.titleMedium) }
+    if (ui.recent.isEmpty()) item { Text("Aucune révision enregistrée.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    items(ui.recent, key = { it.id }) { event -> ListItem(headlineContent = { Text(event.itemId) }, supportingContent = { Text(event.skill.replace('_', ' ').lowercase()) }, trailingContent = { Icon(if (event.finalSuccess) Icons.Outlined.CheckCircle else Icons.Outlined.Cancel, null, tint = if (event.finalSuccess) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error) }) }
 }
 
-@Composable private fun SettingsScreen() {
-    var level by remember { mutableIntStateOf(1) }; var minutes by remember { mutableFloatStateOf(15f) }; var reminder by remember { mutableStateOf(false) }
+@Composable private fun SettingsScreen(settings: UserSettings, save: (UserSettings) -> Unit) {
+    var draft by remember(settings) { mutableStateOf(settings) }
     LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item { Text("Réglages", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
-        item { Text("Niveau cible : HSK $level", fontWeight = FontWeight.Medium); Slider(level.toFloat(), { level = it.toInt() }, valueRange = 1f..6f, steps = 4) }
-        item { Text("Durée de séance : ${minutes.toInt()} min", fontWeight = FontWeight.Medium); Slider(minutes, { minutes = it }, valueRange = 5f..30f, steps = 4) }
-        item { Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text("Rappel quotidien", fontWeight = FontWeight.Medium); Text("À 19:00", style = MaterialTheme.typography.bodySmall) }; Switch(reminder, { reminder = it }) } }
-        item { HorizontalDivider(); ListItem(headlineContent = { Text("Exporter une sauvegarde") }, leadingContent = { Icon(Icons.Outlined.Upload, null) }); ListItem(headlineContent = { Text("Importer une sauvegarde") }, leadingContent = { Icon(Icons.Outlined.Download, null) }) }
+        item { Text("Niveau cible : HSK ${draft.targetLevel}"); Slider(draft.targetLevel.toFloat(), { draft = draft.copy(targetLevel = it.toInt()) }, valueRange = 1f..6f, steps = 4) }
+        item { Text("Durée : ${draft.sessionMinutes} min"); Slider(draft.sessionMinutes.toFloat(), { draft = draft.copy(sessionMinutes = it.toInt()) }, valueRange = 5f..30f, steps = 4) }
+        item { Text("Rétention visée : ${(draft.retention * 100).toInt()} %"); Slider(draft.retention.toFloat(), { draft = draft.copy(retention = it.toDouble()) }, valueRange = .8f..0.97f) }
+        item { Row(verticalAlignment = Alignment.CenterVertically) { Text("Thème sombre", Modifier.weight(1f)); Switch(draft.darkTheme, { draft = draft.copy(darkTheme = it) }) }; Row(verticalAlignment = Alignment.CenterVertically) { Text("Rappel quotidien à ${draft.reminderHour} h", Modifier.weight(1f)); Switch(draft.reminderEnabled, { draft = draft.copy(reminderEnabled = it) }) } }
+        item { Button({ save(draft) }, Modifier.fillMaxWidth()) { Text("Enregistrer") } }
+    }
+}
+
+@Composable private fun SessionScreen(vm: AppViewModel, nav: NavHostController) {
+    val ui by vm.state.collectAsStateWithLifecycle(); val plan = remember { vm.plan() }; var index by remember { mutableIntStateOf(0) }; var answer by remember { mutableStateOf("") }; var checked by remember { mutableStateOf<Boolean?>(null) }; val started = remember { System.currentTimeMillis() }
+    if (index >= plan.questions.size) { Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Outlined.Celebration, null, Modifier.size(64.dp)); Text("Séance terminée", style = MaterialTheme.typography.headlineMedium); Spacer(Modifier.height(16.dp)); Button({ nav.popBackStack() }) { Text("Retour à l’accueil") } } }; return }
+    val question = plan.questions[index]; val character = ui.characters.firstOrNull { it.id == question.item.id }; val vocab = ui.vocabulary.firstOrNull { it.id == question.item.id }; val prompt = character?.glyph ?: vocab?.hanzi.orEmpty(); val accepted = (character?.meanings ?: vocab?.meanings).orEmpty().split(';').map(AnswerNormalizer::french)
+    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        LinearProgressIndicator(progress = { index.toFloat() / plan.questions.size }, Modifier.fillMaxWidth()); Spacer(Modifier.height(28.dp)); Text("Que signifie… ?", style = MaterialTheme.typography.titleMedium); Text(prompt, fontSize = 72.sp)
+        OutlinedTextField(answer, { answer = it; checked = null }, label = { Text("Sens en français") }, enabled = checked == null, modifier = Modifier.fillMaxWidth())
+        checked?.let { ok -> Spacer(Modifier.height(12.dp)); Text(if (ok) "Bonne réponse" else "Réponse attendue : ${accepted.joinToString(" ou ")}", color = if (ok) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error) }
+        Spacer(Modifier.height(20.dp)); if (checked == null) Button({ checked = AnswerNormalizer.french(answer) in accepted }, enabled = answer.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Valider") } else {
+            if (checked == false) TextButton({ vm.answer(question, false, answer, System.currentTimeMillis() - started, corrected = true); index++; answer = ""; checked = null }) { Text("J’avais bon") }
+            Button({ vm.answer(question, checked == true, answer, System.currentTimeMillis() - started); index++; answer = ""; checked = null }, Modifier.fillMaxWidth()) { Text("Continuer") }
+        }
     }
 }

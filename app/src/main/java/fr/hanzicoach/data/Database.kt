@@ -13,12 +13,17 @@ import kotlinx.coroutines.flow.Flow
     @Query("SELECT * FROM vocabulary WHERE level <= :level ORDER BY level, id") fun vocabulary(level: Int): Flow<List<VocabularyEntity>>
     @Query("SELECT COUNT(*) FROM characters") suspend fun characterCount(): Int
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertCharacters(items: List<CharacterEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertVocabulary(items: List<VocabularyEntity>)
 }
 @Dao interface ProgressDao {
     @Query("SELECT * FROM learning_states") fun states(): Flow<List<LearningStateEntity>>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun save(state: LearningStateEntity)
     @Insert suspend fun record(event: ReviewEventEntity)
     @Query("SELECT * FROM review_events ORDER BY reviewedAt DESC LIMIT :limit") fun recent(limit: Int): Flow<List<ReviewEventEntity>>
+    @Query("SELECT COUNT(*) FROM review_events") fun eventCount(): Flow<Int>
+    @Query("SELECT COUNT(*) FROM learning_states") fun seenCount(): Flow<Int>
+    @Query("SELECT COUNT(*) FROM learning_states WHERE dueEpochMillis <= :now") fun dueCount(now: Long): Flow<Int>
+    @Query("SELECT COUNT(*) FROM learning_states WHERE lapses >= 2 OR difficulty >= 7") fun difficultCount(): Flow<Int>
     @Query("DELETE FROM learning_states") suspend fun clearStates()
     @Query("DELETE FROM review_events") suspend fun clearEvents()
 }
@@ -28,4 +33,3 @@ abstract class HanziDatabase : RoomDatabase() {
     abstract fun catalog(): CatalogDao
     abstract fun progress(): ProgressDao
 }
-
