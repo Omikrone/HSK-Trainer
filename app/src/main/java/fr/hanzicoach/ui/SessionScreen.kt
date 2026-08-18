@@ -23,9 +23,13 @@ fun SessionScreen(vm: AppViewModel, nav: NavHostController) {
     var index by remember { mutableIntStateOf(persistedIndex.coerceAtMost(plan.questions.size)) }; var answer by remember { mutableStateOf("") }; var checked by remember { mutableStateOf<Boolean?>(null) }; var questionStarted by remember { mutableLongStateOf(System.currentTimeMillis()) }
     if (index >= plan.questions.size) { FinishedSession(nav) { vm.finishSession() }; return }
     val original = plan.questions[index]; val character = ui.characters.firstOrNull { it.id == original.item.id }; val vocab = ui.vocabulary.firstOrNull { it.id == original.item.id }
+    if (original.skill == Skill.CHARACTER_WRITING && character != null) {
+        WritingScreen(character, vm) { hints -> vm.answer(original, true, "tracé accepté", System.currentTimeMillis() - questionStarted, hints = hints); vm.advanceSession(); index++; questionStarted = System.currentTimeMillis() }
+        return
+    }
     val hasContext = vocab?.verifiedExamplesJson != null && vocab.verifiedExamplesJson != "[]"
-    val exercise = when { character != null -> ExerciseType.CHINESE_TO_FRENCH; index % 4 == 1 -> ExerciseType.FRENCH_TO_CHINESE; index % 4 == 2 -> ExerciseType.CHINESE_TO_PINYIN; index % 4 == 3 && hasContext -> ExerciseType.VERIFIED_CONTEXT; else -> ExerciseType.CHINESE_TO_FRENCH }
-    val question = original.copy(skill = when (exercise) { ExerciseType.CHINESE_TO_PINYIN -> Skill.VOCAB_PINYIN; ExerciseType.VERIFIED_CONTEXT -> Skill.VOCAB_CONTEXT; ExerciseType.CHINESE_TO_FRENCH, ExerciseType.FRENCH_TO_CHINESE -> if (character != null) Skill.CHARACTER_RECOGNITION else Skill.VOCAB_MEANING })
+    val exercise = when (original.skill) { Skill.VOCAB_PINYIN -> ExerciseType.CHINESE_TO_PINYIN; Skill.VOCAB_CONTEXT -> if (hasContext) ExerciseType.VERIFIED_CONTEXT else ExerciseType.CHINESE_TO_FRENCH; Skill.VOCAB_MEANING -> if (index % 2 == 0) ExerciseType.CHINESE_TO_FRENCH else ExerciseType.FRENCH_TO_CHINESE; Skill.CHARACTER_RECOGNITION, Skill.CHARACTER_WRITING -> ExerciseType.CHINESE_TO_FRENCH }
+    val question = original
     val acceptedMeanings = (character?.meanings ?: vocab?.meanings).orEmpty().split(';').filter(String::isNotBlank)
     val choices = remember(vocab?.id, ui.vocabulary.size) { vocab?.let { correct -> (ui.vocabulary.filter { it.level == correct.level && it.id != correct.id }.shuffled().take(3) + correct).shuffled() } ?: emptyList() }
     fun evaluate(): Boolean = when (exercise) {

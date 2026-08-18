@@ -4,7 +4,7 @@ Application Android native et hors ligne d’apprentissage du chinois simplifié
 
 ## État de la V1
 
-Le socle comprend la navigation téléphone/tablette, les quatre espaces principaux, Room, DataStore, Hilt, WorkManager, un modèle de progression séparé par compétence, la composition adaptative des séances, la normalisation français/pinyin et le contrôle géométrique des traits. Le catalogue embarqué contient 1 940 caractères et 5 399 entrées de vocabulaire HSK 3.0 des niveaux 1 à 6, avec pinyin, définitions françaises, tracés et médianes.
+La V1 comprend la navigation téléphone/tablette, les quatre espaces principaux, le diagnostic adaptatif, Room, DataStore, Hilt, WorkManager, les sauvegardes JSON et un modèle FSRS 6 séparé par compétence. Les séances reprennent après recréation de l’activité et combinent révisions dues, difficultés et nouveautés. L’écriture guidée/libre contrôle nombre, ordre, direction et géométrie des traits. Le catalogue embarqué contient 1 940 caractères et 5 399 entrées de vocabulaire HSK 3.0 des niveaux 1 à 6, avec pinyin, définitions françaises, tracés et médianes.
 
 `tools/sync_catalog.py` fabrique un catalogue déterministe depuis le service officiel HSK, CFDICT et Make Me a Hanzi. La génération échoue sur les doublons, champs linguistiques absents et caractères sans traits/médianes. Les versions sont enregistrées par empreinte SHA-256 dans l’asset généré. Voir `data/NOTICE.md` pour les attributions.
 
@@ -13,7 +13,9 @@ Le socle comprend la navigation téléphone/tablette, les quatre espaces princip
 Prérequis : JDK 17 ou 21 et Android SDK 35.
 
 ```sh
-./gradlew test assembleDebug
+./gradlew testDebugUnitTest assembleDebug
+./gradlew connectedDebugAndroidTest # avec un appareil ou émulateur actif
+python3 -m unittest discover -s tools -p 'test_*.py'
 ```
 
 ## Import du catalogue

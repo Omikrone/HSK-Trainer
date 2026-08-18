@@ -33,7 +33,7 @@ import org.json.JSONArray
 private enum class WritingMode { ANIMATION, GUIDED, FREE }
 
 @Composable
-fun WritingScreen(character: CharacterEntity, vm: AppViewModel) {
+fun WritingScreen(character: CharacterEntity, vm: AppViewModel, onSessionSuccess: ((hints: Int) -> Unit)? = null) {
     var mode by remember { mutableStateOf(WritingMode.ANIMATION) }
     var animatedStroke by remember(character.id) { mutableIntStateOf(0) }
     var failures by remember { mutableIntStateOf(0) }
@@ -90,7 +90,7 @@ fun WritingScreen(character: CharacterEntity, vm: AppViewModel) {
             OutlinedButton({ drawn.clear(); result = null }, Modifier.weight(1f)) { Icon(Icons.Outlined.Refresh, null); Text("Recommencer") }
             Button({
                 val match = StrokeMatcher().validate(expected, drawn.toList())
-                if (match.accepted) { result = "Bravo, tracé accepté"; vm.recordWriting(character.id, true, System.currentTimeMillis() - started, if (guideVisible) 1 else 0, null) }
+                if (match.accepted) { result = "Bravo, tracé accepté"; val hints = if (guideVisible) 1 else 0; if (onSessionSuccess == null) vm.recordWriting(character.id, true, System.currentTimeMillis() - started, hints, null) else onSessionSuccess(hints) }
                 else { failures++; result = errorText(match.error?.name); vm.recordWriting(character.id, false, System.currentTimeMillis() - started, if (guideVisible) 1 else 0, match.error?.name) }
             }, Modifier.weight(1f), enabled = drawn.isNotEmpty()) { Text("Vérifier") }
         }

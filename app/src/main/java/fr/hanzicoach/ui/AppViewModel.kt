@@ -87,17 +87,18 @@ class AppViewModel @Inject constructor(
         val ui = state.value
         restoredPlan(ui)?.let { return it }
         val filter = sessionFilter
-        var items = ui.characters.map { LearningItem(it.id, it.level, LearningItem.Kind.CHARACTER) } + ui.vocabulary.map { LearningItem(it.id, it.level, LearningItem.Kind.VOCABULARY, it.componentIds.split(',').filter(String::isNotBlank)) }
+        var items = ui.characters.map { LearningItem(it.id, it.level, LearningItem.Kind.CHARACTER) } + ui.vocabulary.map { LearningItem(it.id, it.level, LearningItem.Kind.VOCABULARY, it.componentIds.split(',').filter(String::isNotBlank), it.verifiedExamplesJson != "[]") }
         val states = ui.states.map { LearningState(it.itemId, Skill.valueOf(it.skill), it.stabilityDays, it.difficulty, Instant.ofEpochMilli(it.dueEpochMillis), it.lapses, it.lastReviewEpochMillis?.let(Instant::ofEpochMilli)) }
         if (filter == null) items = items.filter { it.level <= ui.settings.targetLevel }
         filter?.level?.let { selected -> items = items.filter { it.level == selected } }
         filter?.itemIds?.let { selected -> items = items.filter { it.id in selected } }
         if (filter?.difficultOnly == true) { val difficultIds = states.filter { it.lapses >= 2 || it.difficulty >= 7 }.map { it.itemId }.toSet(); items = items.filter { it.id in difficultIds } }
         filter?.skill?.let { skill -> items = items.filter { if (skill.name.startsWith("CHARACTER")) it.kind == LearningItem.Kind.CHARACTER else it.kind == LearningItem.Kind.VOCABULARY } }
+        if (filter != null) items = items.map { it.copy(components = emptyList()) }
         val recentCutoff = System.currentTimeMillis() - 14L * 86_400_000
         val failures = ui.recent.filter { !it.finalSuccess && it.reviewedAt >= recentCutoff }.groupingBy { it.itemId to Skill.valueOf(it.skill) }.eachCount()
         val plan = sessions.compose(items, states, ui.settings.sessionMinutes, Instant.now(), failures)
-        val selected = if (filter?.skill == null) plan else plan.copy(questions = plan.questions.map { it.copy(skill = filter.skill) })
+        val selected = if (filter?.skill == null) plan else plan.copy(questions = plan.questions.filter { it.skill == filter.skill })
         savedState[SESSION_IDS] = ArrayList(selected.questions.map { it.item.id })
         savedState[SESSION_SKILLS] = ArrayList(selected.questions.map { it.skill.name })
         savedState[SESSION_ORIGINS] = ArrayList(selected.questions.map { it.origin.name })
@@ -118,7 +119,7 @@ class AppViewModel @Inject constructor(
         val origins = savedState.get<ArrayList<String>>(SESSION_ORIGINS) ?: return null
         if (ids.size != skills.size || ids.size != origins.size) return null
         val items = (ui.characters.map { LearningItem(it.id, it.level, LearningItem.Kind.CHARACTER) } +
-            ui.vocabulary.map { LearningItem(it.id, it.level, LearningItem.Kind.VOCABULARY, it.componentIds.split(',').filter(String::isNotBlank)) }).associateBy { it.id }
+            ui.vocabulary.map { LearningItem(it.id, it.level, LearningItem.Kind.VOCABULARY, it.componentIds.split(',').filter(String::isNotBlank), it.verifiedExamplesJson != "[]") }).associateBy { it.id }
         val questions = ids.indices.mapNotNull { index -> items[ids[index]]?.let { SessionQuestion(it, Skill.valueOf(skills[index]), SelectionOrigin.valueOf(origins[index])) } }
         return SessionPlan(savedState[SESSION_DURATION] ?: ui.settings.sessionMinutes, questions)
     }
@@ -127,14 +128,14 @@ class AppViewModel @Inject constructor(
         listOf(SESSION_IDS, SESSION_SKILLS, SESSION_ORIGINS, SESSION_DURATION, SESSION_INDEX).forEach { savedState.remove<Any>(it) }
     }
 
-    fun answer(question: SessionQuestion, success: Boolean, answer: String, elapsedMillis: Long, corrected: Boolean = false) = viewModelScope.launch {
+    fun answer(question: SessionQuestion, success: Boolean, answer: String, elapsedMillis: Long, corrected: Boolean = false, hints: Int = 0) = viewModelScope.launch {
         val now = Instant.now(); val ui = state.value
         val existing = ui.states.firstOrNull { it.itemId == question.item.id && it.skill == question.skill.name }
         val domain = existing?.let { LearningState(it.itemId, question.skill, it.stabilityDays, it.difficulty, Instant.ofEpochMilli(it.dueEpochMillis), it.lapses, it.lastReviewEpochMillis?.let(Instant::ofEpochMilli)) } ?: LearningState(question.item.id, question.skill)
-        val rating = if (!success && !corrected) Rating.AGAIN else Rating.GOOD
+        val rating = if (!success && !corrected) Rating.AGAIN else if (hints > 0) Rating.HARD else Rating.GOOD
         val next = FsrsScheduler().review(domain, rating, now, ui.settings.retention)
         progress.save(LearningStateEntity(next.itemId, next.skill.name, next.stabilityDays, next.difficulty, next.dueAt.toEpochMilli(), next.lapses, next.lastReviewAt?.toEpochMilli()))
-        progress.record(ReviewEventEntity(itemId = question.item.id, skill = question.skill.name, exercise = "DAILY_SESSION", answer = answer, initialSuccess = success, finalSuccess = success || corrected, durationMillis = elapsedMillis, hints = 0, errorType = if (success) null else "ANSWER", reviewedAt = now.toEpochMilli()))
+        progress.record(ReviewEventEntity(itemId = question.item.id, skill = question.skill.name, exercise = "DAILY_SESSION", answer = answer, initialSuccess = success, finalSuccess = success || corrected, durationMillis = elapsedMillis, hints = hints, errorType = if (success) null else "ANSWER", reviewedAt = now.toEpochMilli()))
     }
 
     private companion object {

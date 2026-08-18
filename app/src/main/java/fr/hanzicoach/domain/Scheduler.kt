@@ -62,21 +62,27 @@ class SessionComposer {
     fun compose(items: List<LearningItem>, states: List<LearningState>, targetMinutes: Int, now: Instant, recentFailures: Map<Pair<String, Skill>, Int> = emptyMap()): SessionPlan {
         val byId = states.associateBy { it.itemId to it.skill }
         val maxQuestions = (targetMinutes * 60 / 45).coerceAtLeast(1)
-        fun question(item: LearningItem, origin: SelectionOrigin) = SessionQuestion(
-            item, if (item.kind == LearningItem.Kind.CHARACTER) Skill.CHARACTER_RECOGNITION else Skill.VOCAB_MEANING, origin)
-        val eligible = items.filter { item -> item.level in 1..6 && (item.kind == LearningItem.Kind.CHARACTER || item.components.all { component ->
+        val eligibleItems = items.filter { item -> item.level in 1..6 && (item.kind == LearningItem.Kind.CHARACTER || item.components.all { component ->
             byId[component to Skill.CHARACTER_RECOGNITION]?.recallProbability(now)?.let { it >= .8 } ?: false
         }) }
-        val due = eligible.filter { item -> byId[question(item, SelectionOrigin.DUE).let { it.item.id to it.skill }]?.dueAt?.let { !it.isAfter(now) } == true }
-        val difficult = eligible.filter { item -> val key = question(item, SelectionOrigin.DIFFICULT).let { it.item.id to it.skill }; (byId[key]?.let { state -> state.lapses >= 2 || state.recallProbability(now) < .75 } == true || (recentFailures[key] ?: 0) >= 2) && item !in due }
-        val fresh = eligible.filter { item -> byId[question(item, SelectionOrigin.NEW).let { it.item.id to it.skill }] == null }.sortedWith(compareBy({ it.level }, { it.kind.ordinal }, { it.id }))
+        val eligible = eligibleItems.flatMap { item ->
+            val skills = if (item.kind == LearningItem.Kind.CHARACTER) listOf(Skill.CHARACTER_RECOGNITION, Skill.CHARACTER_WRITING)
+                else listOf(Skill.VOCAB_MEANING, Skill.VOCAB_PINYIN) + if (item.hasVerifiedContext) listOf(Skill.VOCAB_CONTEXT) else emptyList()
+            skills.map { SessionQuestion(item, it, SelectionOrigin.NEW) }
+        }
+        val due = eligible.filter { question -> byId[question.item.id to question.skill]?.dueAt?.let { !it.isAfter(now) } == true }
+        val dueKeys = due.map { it.item.id to it.skill }.toSet()
+        val difficult = eligible.filter { question -> val key = question.item.id to question.skill; (byId[key]?.let { state -> state.lapses >= 2 || state.recallProbability(now) < .75 } == true || (recentFailures[key] ?: 0) >= 2) && key !in dueKeys }
+        val fresh = eligible.filter { byId[it.item.id to it.skill] == null }.sortedWith(compareBy({ it.item.level }, { it.item.kind.ordinal }, { skillPriority(it.skill) }, { it.item.id }))
         val picked = mutableListOf<SessionQuestion>()
-        fun take(source: List<LearningItem>, ratio: Double, origin: SelectionOrigin) {
-            source.take((maxQuestions * ratio).toInt().coerceAtLeast(if (source.isEmpty()) 0 else 1)).mapTo(picked) { question(it, origin) }
+        fun take(source: List<SessionQuestion>, ratio: Double, origin: SelectionOrigin) {
+            source.take((maxQuestions * ratio).toInt().coerceAtLeast(if (source.isEmpty()) 0 else 1)).mapTo(picked) { it.copy(origin = origin) }
         }
         take(due, .60, SelectionOrigin.DUE); take(difficult, .25, SelectionOrigin.DIFFICULT); take(fresh, .15, SelectionOrigin.NEW)
-        (due + difficult + fresh).distinctBy { it.id }.filter { candidate -> picked.none { it.item.id == candidate.id } }
-            .take(maxQuestions - picked.size).mapTo(picked) { question(it, if (it in due) SelectionOrigin.DUE else if (it in difficult) SelectionOrigin.DIFFICULT else SelectionOrigin.NEW) }
+        (due + difficult + fresh).distinctBy { it.item.id to it.skill }.filter { candidate -> picked.none { it.item.id == candidate.item.id && it.skill == candidate.skill } }
+            .take(maxQuestions - picked.size).mapTo(picked) { it.copy(origin = if (it in due) SelectionOrigin.DUE else if (it in difficult) SelectionOrigin.DIFFICULT else SelectionOrigin.NEW) }
         return SessionPlan(targetMinutes, picked.take(maxQuestions))
     }
+
+    private fun skillPriority(skill: Skill) = when (skill) { Skill.CHARACTER_RECOGNITION -> 0; Skill.CHARACTER_WRITING -> 1; Skill.VOCAB_MEANING -> 2; Skill.VOCAB_PINYIN -> 3; Skill.VOCAB_CONTEXT -> 4 }
 }

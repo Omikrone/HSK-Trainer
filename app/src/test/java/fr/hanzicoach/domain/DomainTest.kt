@@ -42,7 +42,17 @@ class DomainTest {
         val now = Instant.parse("2026-01-01T00:00:00Z"); val item = LearningItem("c", 1, LearningItem.Kind.CHARACTER)
         val state = LearningState("c", Skill.CHARACTER_RECOGNITION, 100.0, dueAt = now.plusSeconds(86_400), lastReviewAt = now)
         val plan = SessionComposer().compose(listOf(item), listOf(state), 15, now, mapOf(("c" to Skill.CHARACTER_RECOGNITION) to 2))
-        assertEquals(SelectionOrigin.DIFFICULT, plan.questions.single().origin)
+        assertEquals(SelectionOrigin.DIFFICULT, plan.questions.first { it.skill == Skill.CHARACTER_RECOGNITION }.origin)
+    }
+    @Test fun `writing and recognition are scheduled independently`() {
+        val now = Instant.parse("2026-01-01T00:00:00Z"); val item = LearningItem("c", 1, LearningItem.Kind.CHARACTER)
+        val states = listOf(
+            LearningState("c", Skill.CHARACTER_RECOGNITION, 100.0, dueAt = now.plusSeconds(86_400), lastReviewAt = now),
+            LearningState("c", Skill.CHARACTER_WRITING, 2.0, dueAt = now.minusSeconds(1), lastReviewAt = now.minusSeconds(172_800))
+        )
+        val questions = SessionComposer().compose(listOf(item), states, 15, now).questions
+        assertTrue(questions.any { it.skill == Skill.CHARACTER_WRITING && it.origin == SelectionOrigin.DUE })
+        assertFalse(questions.any { it.skill == Skill.CHARACTER_RECOGNITION && it.origin == SelectionOrigin.DUE })
     }
     @Test fun `stroke detects reverse direction and count`() {
         val expected = listOf(listOf(Point(0f, 0f), Point(1f, 0f)))

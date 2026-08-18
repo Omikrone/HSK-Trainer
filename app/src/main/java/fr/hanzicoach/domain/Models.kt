@@ -10,7 +10,8 @@ data class LearningItem(
     val id: String,
     val level: Int,
     val kind: Kind,
-    val components: List<String> = emptyList()
+    val components: List<String> = emptyList(),
+    val hasVerifiedContext: Boolean = false
 ) { enum class Kind { CHARACTER, VOCABULARY } }
 
 data class LearningState(
