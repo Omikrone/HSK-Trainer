@@ -3,6 +3,7 @@ package fr.hanzicoach.di
 import android.content.Context
 import androidx.room.Room
 import fr.hanzicoach.data.BackupRepository
+import fr.hanzicoach.data.LearningRepository
 import fr.hanzicoach.data.DataStoreSettingsRepository
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.data.catalog.CatalogDao
@@ -40,4 +41,5 @@ class AppContainer(context: Context) {
     val settings: SettingsRepository by lazy { DataStoreSettingsRepository(appContext) }
     val reminders: ReminderScheduler by lazy { ReminderScheduler(appContext) }
     val backup: BackupRepository by lazy { BackupRepository(progressDatabase, progress, settings) }
+    val learning: LearningRepository by lazy { LearningRepository(catalog, progress) }
 }

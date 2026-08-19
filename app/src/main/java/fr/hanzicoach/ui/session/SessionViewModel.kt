@@ -1,0 +1,142 @@
+package fr.hanzicoach.ui.session
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import fr.hanzicoach.HanziCoachApp
+import fr.hanzicoach.data.LearningRepository
+import fr.hanzicoach.data.SettingsRepository
+import fr.hanzicoach.data.catalog.CatalogDao
+import fr.hanzicoach.data.catalog.CharacterDetail
+import fr.hanzicoach.domain.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.time.Instant
+
+/** Tout ce qu'il faut pour afficher une carte, chargé à la demande. */
+data class LoadedCard(
+    val card: Card,
+    val detail: CharacterDetail,
+    val strokesJson: String,
+    val mediansJson: String,
+    /** Mots courants contenant ce caractère, pour donner du contexte. */
+    val examples: List<String> = emptyList()
+)
+
+data class SessionUiState(
+    val loading: Boolean = true,
+    val plan: SessionPlan = SessionPlan(emptyList()),
+    val index: Int = 0,
+    val loaded: LoadedCard? = null,
+    val finished: Boolean = false,
+    val answered: Int = 0,
+    val correct: Int = 0,
+    val secondsSpent: Int = 0
+) {
+    val remaining: Int get() = (plan.cards.size - index).coerceAtLeast(0)
+    val progress: Float get() = if (plan.cards.isEmpty()) 0f else index.toFloat() / plan.cards.size
+}
+
+class SessionViewModel(
+    private val catalog: CatalogDao,
+    private val learning: LearningRepository,
+    private val settingsRepository: SettingsRepository,
+    private val planner: DailySessionPlanner = DailySessionPlanner()
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(SessionUiState())
+    val state: StateFlow<SessionUiState> = _state.asStateFlow()
+
+    private var cardStartedAt: Long = System.currentTimeMillis()
+
+    init {
+        viewModelScope.launch {
+            val settings = settingsRepository.settings.first()
+            val plan = planner.plan(learning.plannerInput(settings, Instant.now()))
+            _state.value = SessionUiState(loading = false, plan = plan, finished = plan.cards.isEmpty())
+            loadCurrent()
+        }
+    }
+
+    private suspend fun loadCurrent() {
+        val current = _state.value
+        val card = current.plan.cards.getOrNull(current.index)
+        if (card == null) {
+            _state.value = current.copy(loaded = null, finished = true)
+            return
+        }
+        val detail = catalog.detail(card.charId)
+        val graphics = catalog.graphics(card.charId)
+        if (detail == null || graphics == null) {
+            // Catalogue incohérent : on saute la carte plutôt que de bloquer la séance.
+            _state.value = current.copy(index = current.index + 1)
+            loadCurrent()
+            return
+        }
+        val examples = catalog.wordsContaining(card.charId, limit = 3).map { "${it.hanzi} — ${it.meanings.substringBefore(';')}" }
+        cardStartedAt = System.currentTimeMillis()
+        _state.value = current.copy(
+            loaded = LoadedCard(card, detail, graphics.strokesJson, graphics.mediansJson, examples)
+        )
+    }
+
+    /** Note la carte courante et passe à la suivante. */
+    fun answer(rating: Rating, wrongStrokes: Int, hintsUsed: Int) {
+        val current = _state.value
+        val loaded = current.loaded ?: return
+        val elapsed = System.currentTimeMillis() - cardStartedAt
+        viewModelScope.launch {
+            val settings = settingsRepository.settings.first()
+            learning.record(
+                card = loaded.card,
+                rating = rating,
+                attempt = Attempt(loaded.detail.strokeCount, wrongStrokes, hintsUsed, elapsed),
+                level = loaded.detail.level,
+                retention = settings.retention,
+                now = Instant.now()
+            )
+            // Une carte oubliée revient en fin de séance plutôt que d'être perdue pour la journée.
+            val plan = if (rating == Rating.AGAIN) planner.requeueFailed(current.plan, loaded.card) else current.plan
+            _state.value = current.copy(
+                plan = plan,
+                index = current.index + 1,
+                answered = current.answered + 1,
+                correct = current.correct + if (rating != Rating.AGAIN) 1 else 0,
+                secondsSpent = current.secondsSpent + (elapsed / 1000).toInt()
+            )
+            loadCurrent()
+        }
+    }
+
+    /** Estimation proposée par défaut, corrigeable par les quatre boutons. */
+    fun suggestedRating(wrongStrokes: Int, hintsUsed: Int, revealed: Boolean): Rating {
+        val loaded = _state.value.loaded ?: return Rating.GOOD
+        val elapsed = System.currentTimeMillis() - cardStartedAt
+        return GradeEstimator.estimate(
+            Attempt(loaded.detail.strokeCount, wrongStrokes, hintsUsed, elapsed, revealed)
+        )
+    }
+
+    /** Intervalle qu'entraînerait chaque note, affiché sur les boutons. */
+    fun previewDays(rating: Rating): Long {
+        val loaded = _state.value.loaded ?: return 0
+        val now = Instant.now()
+        val base = LearningState(loaded.card.charId, loaded.card.skill, loaded.detail.level)
+        val next = FsrsScheduler().review(base, rating, now)
+        return java.time.Duration.between(now, next.dueAt).toDays().coerceAtLeast(1)
+    }
+
+    companion object {
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val container = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as HanziCoachApp).container
+                SessionViewModel(container.catalog, container.learning, container.settings)
+            }
+        }
+    }
+}

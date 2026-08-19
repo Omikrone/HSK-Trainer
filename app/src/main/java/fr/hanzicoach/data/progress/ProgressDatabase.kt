@@ -105,6 +105,13 @@ interface ProgressDao {
     @Upsert suspend fun claimAll(claims: List<KnowledgeClaimEntity>)
     @Query("SELECT * FROM knowledge_claims WHERE revokedAt IS NULL")
     fun activeClaims(): Flow<List<KnowledgeClaimEntity>>
+
+    @Query("SELECT * FROM knowledge_claims WHERE revokedAt IS NULL")
+    suspend fun activeClaimsOnce(): List<KnowledgeClaimEntity>
+
+    /** Caractères déjà passés par une carte de vérification, quel qu'en soit le résultat. */
+    @Query("SELECT DISTINCT charId FROM review_events WHERE phase = 'VERIFICATION'")
+    suspend fun verifiedCharIds(): List<String>
     @Query("UPDATE knowledge_claims SET revokedAt = :now WHERE charId = :charId")
     suspend fun revokeClaim(charId: String, now: Long)
     @Query("DELETE FROM knowledge_claims") suspend fun clearClaims()

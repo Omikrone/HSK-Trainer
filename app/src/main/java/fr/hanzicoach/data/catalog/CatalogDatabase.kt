@@ -57,6 +57,9 @@ data class CharacterWordEntity(
 /** Projection légère pour la grille : ni tracés, ni médianes. */
 data class CharacterCell(val id: String, val glyph: String, val level: Int, val introOrder: Int)
 
+/** Projection minimale utilisée par le planificateur. */
+data class CharacterRefRow(val id: String, val level: Int, val introOrder: Int, val strokeCount: Int)
+
 data class CharacterDetail(
     val id: String, val glyph: String, val level: Int, val pinyin: String,
     val meanings: String, val strokeCount: Int, val radical: String?, val decomposition: String?
@@ -73,8 +76,14 @@ interface CatalogDao {
     @Query("SELECT * FROM character_graphics WHERE charId = :id")
     suspend fun graphics(id: String): CharacterGraphicsEntity?
 
-    @Query("SELECT id, glyph, level, pinyin, meanings, strokeCount, radical, decomposition FROM characters WHERE introOrder > :afterOrder ORDER BY introOrder LIMIT :limit")
-    suspend fun nextToIntroduce(afterOrder: Int, limit: Int): List<CharacterDetail>
+    @Query("SELECT id, level, introOrder, strokeCount FROM characters WHERE level <= :maxLevel ORDER BY introOrder LIMIT :limit OFFSET :offset")
+    suspend fun refsByIntroOrder(maxLevel: Int, limit: Int, offset: Int): List<CharacterRefRow>
+
+    @Query("SELECT id, level, introOrder, strokeCount FROM characters WHERE id IN (:ids)")
+    suspend fun refsFor(ids: List<String>): List<CharacterRefRow>
+
+    @Query("SELECT id, glyph, level, introOrder FROM characters WHERE level = :level ORDER BY introOrder")
+    suspend fun cellsForLevelOnce(level: Int): List<CharacterCell>
 
     @Query("SELECT COUNT(*) FROM characters WHERE level = :level")
     suspend fun countForLevel(level: Int): Int
