@@ -67,9 +67,16 @@ class DailySessionPlanner(
         }
 
         // 2. Révision — ce qui est dû, le plus en retard d'abord.
+        //
+        // Les caractères encore en attente de confirmation en sont exclus : leurs états amorcés
+        // par le triage sont échus dès le premier jour, si bien qu'ils apparaîtraient à la fois
+        // en vérification et en révision. On testerait deux fois le même caractère dans la même
+        // séance, et on travaillerait son écriture avant même d'avoir confirmé sa reconnaissance.
+        val pendingVerification = input.unverifiedClaims.map { it.ref.id }.toSet()
         val due = input.states
             .filter { !it.dueAt.isAfter(input.now) }
             .filter { it.level <= input.targetLevel }
+            .filterNot { it.charId in pendingVerification }
             .sortedBy { it.dueAt }
 
         // 3. Découverte — les nouveaux du jour, sauf si le retard est déjà trop lourd.

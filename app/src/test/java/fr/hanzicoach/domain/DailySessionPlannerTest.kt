@@ -86,6 +86,27 @@ class DailySessionPlannerTest {
     }
 
     @Test
+    fun `a character awaiting confirmation is not also reviewed the same session`() {
+        // Les états amorcés par le triage sont échus dès le premier jour : sans exclusion,
+        // le même caractère serait présenté en vérification puis en révision.
+        val claims = listOf(ClaimedCharacter(ref(1), Claim.RECOGNISED, now.minus(1, ChronoUnit.HOURS)))
+        val states = listOf(
+            dueState(1, Skill.RECOGNITION),
+            dueState(1, Skill.TONE),
+            dueState(1, Skill.WRITING)
+        )
+        val plan = planner.plan(input(states = states, claims = claims))
+        assertEquals(1, plan.countIn(Phase.VERIFICATION))
+        assertEquals(0, plan.countIn(Phase.REVIEW))
+    }
+
+    @Test
+    fun `a character already confirmed is reviewed normally`() {
+        val plan = planner.plan(input(states = listOf(dueState(1, Skill.WRITING)), claims = emptyList()))
+        assertEquals(1, plan.countIn(Phase.REVIEW))
+    }
+
+    @Test
     fun `claims not yet due are left alone`() {
         val claims = (1..20).map {
             ClaimedCharacter(ref(it), Claim.RECOGNISED, now.plus(5, ChronoUnit.DAYS))

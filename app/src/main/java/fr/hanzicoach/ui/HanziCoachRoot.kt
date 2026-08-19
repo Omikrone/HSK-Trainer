@@ -8,20 +8,32 @@ import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.outlined.Grid4x4
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import fr.hanzicoach.HanziCoachApp
+import fr.hanzicoach.data.SettingsRepository
+import fr.hanzicoach.data.UserSettings
 import fr.hanzicoach.ui.characters.CharacterGridScreen
 import fr.hanzicoach.ui.characters.CharacterSheet
+import fr.hanzicoach.ui.onboarding.OnboardingScreen
 import fr.hanzicoach.ui.session.SessionScreen
 import fr.hanzicoach.ui.today.TodayScreen
 import fr.hanzicoach.ui.today.TodayViewModel
+import fr.hanzicoach.ui.triage.TriageScreen
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import androidx.lifecycle.viewModelScope
 
 /** Les trois espaces de l'application. L'ordre est celui de la barre du bas. */
 enum class Tab(val label: String, val icon: ImageVector) {
@@ -30,48 +42,101 @@ enum class Tab(val label: String, val icon: ImageVector) {
     PROGRESS("Progrès", Icons.AutoMirrored.Outlined.ShowChart)
 }
 
+/** Ce que l'application doit afficher en premier, selon l'avancement de l'installation. */
+private enum class Stage { LOADING, ONBOARDING, TRIAGE, MAIN }
+
+class RootViewModel(settingsRepository: SettingsRepository) : ViewModel() {
+    val settings: StateFlow<UserSettings?> = settingsRepository.settings
+        .map { it }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    companion object {
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val container = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as HanziCoachApp).container
+                RootViewModel(container.settings)
+            }
+        }
+    }
+}
+
 @Composable
-fun HanziCoachRoot() {
+fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewModel.Factory)) {
+    val settings by rootViewModel.settings.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     // La séance occupe tout l'écran, barre de navigation comprise : rien ne doit distraire
     // pendant les quinze minutes d'étude.
     var inSession by rememberSaveable { mutableStateOf(false) }
     var openedCharacter by rememberSaveable { mutableStateOf<String?>(null) }
+    // Permet de relancer le triage depuis l'application, sans repasser par l'installation.
+    var retriage by rememberSaveable { mutableStateOf(false) }
 
-    HanziCoachTheme {
-        if (inSession) {
-            val todayViewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory)
-            SessionScreen(onFinished = {
-                inSession = false
-                todayViewModel.refresh()
-            })
-            return@HanziCoachTheme
+    val stage = when {
+        settings == null -> Stage.LOADING
+        !settings!!.onboardingComplete -> Stage.ONBOARDING
+        retriage || !settings!!.triageComplete -> Stage.TRIAGE
+        else -> Stage.MAIN
+    }
+
+    HanziCoachTheme(darkTheme = settings?.darkTheme ?: false) {
+        when {
+            stage == Stage.LOADING ->
+                Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+
+            stage == Stage.ONBOARDING -> OnboardingScreen(onContinue = {})
+
+            stage == Stage.TRIAGE -> TriageScreen(onDone = { retriage = false })
+
+            inSession -> {
+                val todayViewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory)
+                SessionScreen(onFinished = {
+                    inSession = false
+                    todayViewModel.refresh()
+                })
+            }
+
+            else -> MainScaffold(
+                tab = tab,
+                onTabChange = { tab = it },
+                onStartSession = { inSession = true },
+                onOpenCharacter = { openedCharacter = it },
+                openedCharacter = openedCharacter,
+                onDismissSheet = { openedCharacter = null }
+            )
         }
+    }
+}
 
-        Scaffold(
-            bottomBar = {
-                NavigationBar {
-                    Tab.entries.forEach { entry ->
-                        NavigationBarItem(
-                            selected = tab == entry,
-                            onClick = { tab = entry },
-                            icon = { Icon(entry.icon, contentDescription = null) },
-                            label = { Text(entry.label, maxLines = 1) }
-                        )
-                    }
-                }
+@Composable
+private fun MainScaffold(
+    tab: Tab,
+    onTabChange: (Tab) -> Unit,
+    onStartSession: () -> Unit,
+    onOpenCharacter: (String) -> Unit,
+    openedCharacter: String?,
+    onDismissSheet: () -> Unit
+) = Scaffold(
+    bottomBar = {
+        NavigationBar {
+            Tab.entries.forEach { entry ->
+                NavigationBarItem(
+                    selected = tab == entry,
+                    onClick = { onTabChange(entry) },
+                    icon = { Icon(entry.icon, contentDescription = null) },
+                    label = { Text(entry.label, maxLines = 1) }
+                )
             }
-        ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
-                when (tab) {
-                    Tab.TODAY -> TodayScreen(onStartSession = { inSession = true })
-                    Tab.CHARACTERS -> CharacterGridScreen(onOpenCharacter = { openedCharacter = it })
-                    Tab.PROGRESS -> Placeholder("Progression")
-                }
-                openedCharacter?.let { charId ->
-                    CharacterSheet(charId = charId, onDismiss = { openedCharacter = null })
-                }
-            }
+        }
+    }
+) { padding ->
+    Box(Modifier.fillMaxSize().padding(padding)) {
+        when (tab) {
+            Tab.TODAY -> TodayScreen(onStartSession = onStartSession)
+            Tab.CHARACTERS -> CharacterGridScreen(onOpenCharacter = onOpenCharacter)
+            Tab.PROGRESS -> Placeholder("Progression")
+        }
+        openedCharacter?.let { charId ->
+            CharacterSheet(charId = charId, onDismiss = onDismissSheet)
         }
     }
 }
