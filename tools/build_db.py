@@ -8,13 +8,19 @@ exporté par Room est donc la source de vérité — on exécute ses propres ins
 et `setupQueries` plutôt que de les réécrire à la main.
 """
 import argparse
+import heapq
 import json
 import pathlib
 import sqlite3
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from extract_decompositions import components_of
 
 DEFAULT_CATALOG = pathlib.Path("data/catalog-v1.json")
 DEFAULT_SCHEMA = pathlib.Path("app/schemas/fr.hanzicoach.data.catalog.CatalogDatabase/1.json")
 DEFAULT_OUTPUT = pathlib.Path("app/src/main/assets/catalog.db")
+DEFAULT_DECOMPOSITIONS = pathlib.Path("data/decompositions.json")
 
 
 def fail(message):
@@ -25,14 +31,79 @@ def compact(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
-def build_rows(catalog):
+def introduction_order(characters, yields, decompositions):
+    """Ordonne les caractères pour l'apprentissage : niveau, composants, rendement, simplicité.
+
+    Trois critères, par priorité décroissante :
+
+    1. **Niveau HSK.** Il domine tout : l'utilisateur vise un niveau d'examen.
+    2. **Composants avant composés.** Apprendre 好 avant de connaître 女 et 子 revient à
+       mémoriser une forme arbitraire ; dans l'autre sens, c'est une combinaison de deux
+       briques connues. La contrainte n'est posée que si le composant est lui-même au
+       programme et d'un niveau au plus égal, sinon elle contredirait le critère 1.
+    3. **Rendement, puis simplicité.** À contrainte égale, un caractère présent dans vingt mots
+       HSK est plus rentable qu'un caractère présent dans un seul ; à rendement égal, le moins
+       de traits d'abord.
+    """
+    by_glyph = {c["glyph"]: c["id"] for c in characters}
+    level_of = {c["id"]: c["level"] for c in characters}
+
+    def sort_key(entry):
+        return (entry["level"], -yields.get(entry["id"], 0), len(entry["strokes"]), entry["id"])
+
+    dependencies = {}
+    for entry in characters:
+        decomposition = decompositions.get(entry["glyph"], {}).get("decomposition")
+        components = set()
+        for glyph in components_of(decomposition):
+            component_id = by_glyph.get(glyph)
+            if component_id and component_id != entry["id"] and level_of[component_id] <= entry["level"]:
+                components.add(component_id)
+        dependencies[entry["id"]] = components
+
+    remaining = {entry["id"]: entry for entry in characters}
+    blockers = {key: set(value) for key, value in dependencies.items()}
+    dependents = {key: set() for key in remaining}
+    for key, needed in dependencies.items():
+        for component in needed:
+            dependents[component].add(key)
+
+    heap = [(sort_key(entry), entry["id"]) for entry in characters if not blockers[entry["id"]]]
+    heapq.heapify(heap)
+    ordered = []
+    while remaining:
+        while heap and heap[0][1] not in remaining:
+            heapq.heappop(heap)
+        if heap:
+            _, chosen = heapq.heappop(heap)
+        else:
+            # Cycle de décomposition (deux caractères se citant l'un l'autre) : on tranche par
+            # la clé de tri pour rester déterministe plutôt que de boucler indéfiniment.
+            chosen = min(remaining, key=lambda key: sort_key(remaining[key]))
+        entry = remaining.pop(chosen)
+        ordered.append(entry)
+        for dependent in dependents[chosen]:
+            blockers[dependent].discard(chosen)
+            if not blockers[dependent] and dependent in remaining:
+                heapq.heappush(heap, (sort_key(remaining[dependent]), dependent))
+    return ordered
+
+
+def build_rows(catalog, decompositions=None):
     """Transforme le catalogue JSON en lignes par table, dans un ordre stable."""
     characters = catalog["characters"]
     vocabulary = catalog["vocabulary"]
+    decompositions = decompositions or {}
+
+    # Rendement : dans combien de mots HSK distincts le caractère apparaît.
+    yields = {}
+    for entry in vocabulary:
+        for char_id in set(entry.get("components", [])):
+            yields[char_id] = yields.get(char_id, 0) + 1
 
     # L'ordre d'introduction est figé ici plutôt que recalculé à chaque séance : choisir les
     # caractères du jour devient un LIMIT sur un index au lieu d'un tri de 1 940 lignes.
-    ordered = sorted(characters, key=lambda c: (c["level"], len(c["strokes"]), c["id"]))
+    ordered = introduction_order(characters, yields, decompositions)
     intro_order = {c["id"]: rank for rank, c in enumerate(ordered, start=1)}
 
     character_rows = []
@@ -49,9 +120,8 @@ def build_rows(catalog):
             "pinyin": entry["pinyin"],
             "meanings": ";".join(entry["meanings"]),
             "strokeCount": len(entry["strokes"]),
-            # Renseignés plus tard depuis dictionary.txt de Make Me a Hanzi.
-            "radical": None,
-            "decomposition": None,
+            "radical": decompositions.get(entry["glyph"], {}).get("radical"),
+            "decomposition": decompositions.get(entry["glyph"], {}).get("decomposition"),
             "introOrder": intro_order[entry["id"]],
         })
         graphics_rows.append({
@@ -119,10 +189,15 @@ def write_database(connection, schema, rows):
     connection.execute(f"PRAGMA user_version = {int(database['version'])}")
 
 
-def build(catalog_path, schema_path, output_path):
+def build(catalog_path, schema_path, output_path, decompositions_path=None):
     catalog = json.loads(pathlib.Path(catalog_path).read_text(encoding="utf-8"))
     schema = json.loads(pathlib.Path(schema_path).read_text(encoding="utf-8"))
-    rows = build_rows(catalog)
+    decompositions = {}
+    if decompositions_path is not None:
+        path = pathlib.Path(decompositions_path)
+        if path.exists():
+            decompositions = json.loads(path.read_text(encoding="utf-8"))["entries"]
+    rows = build_rows(catalog, decompositions)
 
     output = pathlib.Path(output_path)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -145,8 +220,9 @@ def main():
     parser.add_argument("--catalog", default=DEFAULT_CATALOG, type=pathlib.Path)
     parser.add_argument("--schema", default=DEFAULT_SCHEMA, type=pathlib.Path)
     parser.add_argument("--output", default=DEFAULT_OUTPUT, type=pathlib.Path)
+    parser.add_argument("--decompositions", default=DEFAULT_DECOMPOSITIONS, type=pathlib.Path)
     args = parser.parse_args()
-    counts = build(args.catalog, args.schema, args.output)
+    counts = build(args.catalog, args.schema, args.output, args.decompositions)
     size = args.output.stat().st_size / 1_000_000
     summary = ", ".join(f"{count} {table}" for table, count in counts.items())
     print(f"{args.output} : {summary} ({size:.1f} Mo)")

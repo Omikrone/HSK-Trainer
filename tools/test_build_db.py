@@ -150,5 +150,64 @@ class BuildDbTest(unittest.TestCase):
             build_db.build(path, SCHEMA, pathlib.Path(self.directory.name) / "broken.db")
 
 
+
+class IntroductionOrderTest(unittest.TestCase):
+    """L'ordre d'introduction est ce qui décide des 5 caractères appris chaque jour."""
+
+    @staticmethod
+    def character(char_id, glyph, level, strokes):
+        return {"id": char_id, "glyph": glyph, "level": level, "pinyin": "x",
+                "meanings": ["x"], "strokes": ["M"] * strokes,
+                "medians": [[[0, 0]]] * strokes}
+
+    def order(self, characters, yields, decompositions):
+        ordered = build_db.introduction_order(characters, yields, decompositions)
+        return [entry["glyph"] for entry in ordered]
+
+    def test_hsk_level_dominates_every_other_criterion(self):
+        characters = [
+            self.character("a", "女", 3, 3),
+            self.character("b", "子", 1, 3),
+        ]
+        # Même avec un rendement écrasant, un caractère HSK 3 ne passe pas devant un HSK 1.
+        self.assertEqual(["子", "女"], self.order(characters, {"a": 500, "b": 1}, {}))
+
+    def test_components_are_introduced_before_the_characters_they_compose(self):
+        characters = [
+            self.character("hao", "好", 1, 6),
+            self.character("nv", "女", 1, 3),
+            self.character("zi", "子", 1, 3),
+        ]
+        # 好 a le meilleur rendement, mais il est composé de 女 et 子 : il doit attendre.
+        decompositions = {"好": {"decomposition": "⿰女子", "radical": "女"}}
+        ordered = self.order(characters, {"hao": 99, "nv": 5, "zi": 4}, decompositions)
+        self.assertEqual("好", ordered[-1])
+        self.assertLess(ordered.index("女"), ordered.index("好"))
+        self.assertLess(ordered.index("子"), ordered.index("好"))
+
+    def test_a_higher_level_component_does_not_hold_back_a_lower_level_character(self):
+        characters = [
+            self.character("low", "低", 1, 7),
+            self.character("high", "氐", 5, 5),
+        ]
+        decompositions = {"低": {"decomposition": "⿰亻氐", "radical": "亻"}}
+        # Sinon on ferait remonter un caractère HSK 5 dans le programme HSK 1.
+        self.assertEqual(["低", "氐"], self.order(characters, {}, decompositions))
+
+    def test_yield_breaks_ties_before_stroke_count(self):
+        characters = [
+            self.character("rare", "丐", 1, 4),
+            self.character("common", "说", 1, 9),
+        ]
+        # 说 a plus de traits mais sert dans bien plus de mots : il vient d'abord.
+        self.assertEqual(["说", "丐"], self.order(characters, {"rare": 1, "common": 80}, {}))
+
+    def test_a_decomposition_cycle_still_terminates(self):
+        characters = [self.character("a", "甲", 1, 5), self.character("b", "乙", 1, 1)]
+        decompositions = {"甲": {"decomposition": "⿰乙x"}, "乙": {"decomposition": "⿰甲x"}}
+        ordered = self.order(characters, {}, decompositions)
+        self.assertEqual({"甲", "乙"}, set(ordered))
+        self.assertEqual(2, len(ordered))
+
 if __name__ == "__main__":
     unittest.main()

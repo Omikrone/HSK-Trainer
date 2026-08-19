@@ -1,0 +1,7766 @@
+{
+ "source": "makemeahanzi dictionary.txt",
+ "sha256": "744bb05d5b0742e9ee35c37791f94d56a173349b3367569e7ca11e510364d203",
+ "entries": {
+  "一": {
+   "radical": "一",
+   "decomposition": null
+  },
+  "七": {
+   "radical": "一",
+   "decomposition": "⿻一乚"
+  },
+  "万": {
+   "radical": "一",
+   "decomposition": "⿱一？"
+  },
+  "丈": {
+   "radical": "一",
+   "decomposition": "⿻一又"
+  },
+  "三": {
+   "radical": "一",
+   "decomposition": "⿱一二"
+  },
+  "上": {
+   "radical": "一",
+   "decomposition": "⿱⺊一"
+  },
+  "下": {
+   "radical": "一",
+   "decomposition": "⿱一卜"
+  },
+  "不": {
+   "radical": "一",
+   "decomposition": "⿱一？"
+  },
+  "与": {
+   "radical": "一",
+   "decomposition": "⿹？一"
+  },
+  "丑": {
+   "radical": "一",
+   "decomposition": "⿻刀二"
+  },
+  "专": {
+   "radical": "一",
+   "decomposition": "⿻？一"
+  },
+  "且": {
+   "radical": "一",
+   "decomposition": "⿱月一"
+  },
+  "世": {
+   "radical": "一",
+   "decomposition": "⿻廿？"
+  },
+  "业": {
+   "radical": "一",
+   "decomposition": "⿱？一"
+  },
+  "东": {
+   "radical": "一",
+   "decomposition": "⿻七小"
+  },
+  "丢": {
+   "radical": "一",
+   "decomposition": "⿱王厶"
+  },
+  "两": {
+   "radical": "一",
+   "decomposition": "⿱一⿻冂从"
+  },
+  "严": {
+   "radical": "一",
+   "decomposition": "⿻亚厂"
+  },
+  "丧": {
+   "radical": "十",
+   "decomposition": "⿱？亡"
+  },
+  "个": {
+   "radical": "丨",
+   "decomposition": "⿱人丨"
+  },
+  "中": {
+   "radical": "丨",
+   "decomposition": "⿻口丨"
+  },
+  "丰": {
+   "radical": "丨",
+   "decomposition": "⿻三丨"
+  },
+  "串": {
+   "radical": "丨",
+   "decomposition": "⿻⿱口口丨"
+  },
+  "临": {
+   "radical": "丨",
+   "decomposition": "⿰⿰？丨？"
+  },
+  "为": {
+   "radical": "丶",
+   "decomposition": "⿻丶⿴力丶"
+  },
+  "主": {
+   "radical": "丶",
+   "decomposition": "⿱丶王"
+  },
+  "丽": {
+   "radical": "丶",
+   "decomposition": "⿱一⿰⿵冂丶⿵冂丶"
+  },
+  "举": {
+   "radical": "丶",
+   "decomposition": "⿱兴扌"
+  },
+  "久": {
+   "radical": "丿",
+   "decomposition": "⿻勹？"
+  },
+  "么": {
+   "radical": "丿",
+   "decomposition": "⿱丿厶"
+  },
+  "义": {
+   "radical": "丿",
+   "decomposition": "⿻丶乂"
+  },
+  "之": {
+   "radical": "丿",
+   "decomposition": "⿱丶？"
+  },
+  "乌": {
+   "radical": "丿",
+   "decomposition": "⿱丿？"
+  },
+  "乎": {
+   "radical": "丿",
+   "decomposition": "⿻丿⿻？丷"
+  },
+  "乏": {
+   "radical": "丿",
+   "decomposition": "⿱丿之"
+  },
+  "乐": {
+   "radical": "丿",
+   "decomposition": "⿻⿱丿？小"
+  },
+  "乒": {
+   "radical": "丿",
+   "decomposition": "⿱丘丿"
+  },
+  "乓": {
+   "radical": "丿",
+   "decomposition": "⿱丘丶"
+  },
+  "乘": {
+   "radical": "丿",
+   "decomposition": "⿻禾北"
+  },
+  "乙": {
+   "radical": "乙",
+   "decomposition": null
+  },
+  "九": {
+   "radical": "乙",
+   "decomposition": "⿻丿乙"
+  },
+  "也": {
+   "radical": "乚",
+   "decomposition": "⿻？乚"
+  },
+  "习": {
+   "radical": "冫",
+   "decomposition": "⿹？冫"
+  },
+  "乡": {
+   "radical": "幺",
+   "decomposition": "幺"
+  },
+  "书": {
+   "radical": "丨",
+   "decomposition": "⿻？丨"
+  },
+  "买": {
+   "radical": "大",
+   "decomposition": "⿱乛头"
+  },
+  "乱": {
+   "radical": "乚",
+   "decomposition": "⿰舌乚"
+  },
+  "了": {
+   "radical": "亅",
+   "decomposition": "⿱乛亅"
+  },
+  "予": {
+   "radical": "亅",
+   "decomposition": "⿱？丁"
+  },
+  "争": {
+   "radical": "亅",
+   "decomposition": "⿱⺈⿻彐亅"
+  },
+  "事": {
+   "radical": "亅",
+   "decomposition": "⿻⿳一口彐亅"
+  },
+  "二": {
+   "radical": "二",
+   "decomposition": "⿱一一"
+  },
+  "于": {
+   "radical": "二",
+   "decomposition": "⿻二亅"
+  },
+  "亏": {
+   "radical": "二",
+   "decomposition": "⿱二？"
+  },
+  "云": {
+   "radical": "二",
+   "decomposition": "⿱二厶"
+  },
+  "互": {
+   "radical": "二",
+   "decomposition": "⿴二？"
+  },
+  "五": {
+   "radical": "二",
+   "decomposition": "⿴二？"
+  },
+  "井": {
+   "radical": "二",
+   "decomposition": "⿻二？"
+  },
+  "亚": {
+   "radical": "一",
+   "decomposition": "⿱一业"
+  },
+  "些": {
+   "radical": "二",
+   "decomposition": "⿱此二"
+  },
+  "亡": {
+   "radical": "亠",
+   "decomposition": "⿱亠？"
+  },
+  "交": {
+   "radical": "亠",
+   "decomposition": "⿱六乂"
+  },
+  "产": {
+   "radical": "亠",
+   "decomposition": "⿳亠丷厂"
+  },
+  "享": {
+   "radical": "亠",
+   "decomposition": "⿳亠口子"
+  },
+  "京": {
+   "radical": "亠",
+   "decomposition": "⿳亠口小"
+  },
+  "亮": {
+   "radical": "亠",
+   "decomposition": "⿳亠口⿱冖几"
+  },
+  "亲": {
+   "radical": "立",
+   "decomposition": "⿱立⿻一小"
+  },
+  "人": {
+   "radical": "人",
+   "decomposition": null
+  },
+  "亿": {
+   "radical": "亻",
+   "decomposition": "⿰亻乙"
+  },
+  "什": {
+   "radical": "亻",
+   "decomposition": "⿰亻十"
+  },
+  "仅": {
+   "radical": "亻",
+   "decomposition": "⿰亻又"
+  },
+  "今": {
+   "radical": "人",
+   "decomposition": "⿱人？"
+  },
+  "介": {
+   "radical": "人",
+   "decomposition": "⿱人？"
+  },
+  "仍": {
+   "radical": "亻",
+   "decomposition": "⿰亻乃"
+  },
+  "从": {
+   "radical": "人",
+   "decomposition": "⿰人人"
+  },
+  "仓": {
+   "radical": "人",
+   "decomposition": "⿱人㔾"
+  },
+  "仔": {
+   "radical": "亻",
+   "decomposition": "⿰亻子"
+  },
+  "他": {
+   "radical": "亻",
+   "decomposition": "⿰亻也"
+  },
+  "仗": {
+   "radical": "亻",
+   "decomposition": "⿰亻丈"
+  },
+  "付": {
+   "radical": "亻",
+   "decomposition": "⿰亻寸"
+  },
+  "代": {
+   "radical": "亻",
+   "decomposition": "⿰亻弋"
+  },
+  "令": {
+   "radical": "人",
+   "decomposition": "⿱人？"
+  },
+  "以": {
+   "radical": "人",
+   "decomposition": "⿰？人"
+  },
+  "仪": {
+   "radical": "亻",
+   "decomposition": "⿰亻义"
+  },
+  "们": {
+   "radical": "亻",
+   "decomposition": "⿰亻门"
+  },
+  "仰": {
+   "radical": "亻",
+   "decomposition": "⿰亻卬"
+  },
+  "件": {
+   "radical": "亻",
+   "decomposition": "⿰亻牛"
+  },
+  "价": {
+   "radical": "亻",
+   "decomposition": "⿰亻介"
+  },
+  "任": {
+   "radical": "亻",
+   "decomposition": "⿰亻壬"
+  },
+  "份": {
+   "radical": "亻",
+   "decomposition": "⿰亻分"
+  },
+  "仿": {
+   "radical": "亻",
+   "decomposition": "⿰亻方"
+  },
+  "企": {
+   "radical": "人",
+   "decomposition": "⿱人止"
+  },
+  "伍": {
+   "radical": "亻",
+   "decomposition": "⿰亻五"
+  },
+  "休": {
+   "radical": "亻",
+   "decomposition": "⿰亻木"
+  },
+  "众": {
+   "radical": "人",
+   "decomposition": "⿱人⿰人人"
+  },
+  "优": {
+   "radical": "亻",
+   "decomposition": "⿰亻尤"
+  },
+  "伙": {
+   "radical": "亻",
+   "decomposition": "⿰亻火"
+  },
+  "会": {
+   "radical": "人",
+   "decomposition": "⿱人云"
+  },
+  "伞": {
+   "radical": "人",
+   "decomposition": "⿱人？"
+  },
+  "伟": {
+   "radical": "亻",
+   "decomposition": "⿰亻韦"
+  },
+  "传": {
+   "radical": "亻",
+   "decomposition": "⿰亻专"
+  },
+  "伤": {
+   "radical": "亻",
+   "decomposition": "⿰亻⿱？力"
+  },
+  "估": {
+   "radical": "亻",
+   "decomposition": "⿰亻古"
+  },
+  "伴": {
+   "radical": "亻",
+   "decomposition": "⿰亻半"
+  },
+  "伸": {
+   "radical": "亻",
+   "decomposition": "⿰亻申"
+  },
+  "似": {
+   "radical": "亻",
+   "decomposition": "⿰亻以"
+  },
+  "但": {
+   "radical": "亻",
+   "decomposition": "⿰亻旦"
+  },
+  "位": {
+   "radical": "亻",
+   "decomposition": "⿰亻立"
+  },
+  "低": {
+   "radical": "亻",
+   "decomposition": "⿰亻氐"
+  },
+  "住": {
+   "radical": "亻",
+   "decomposition": "⿰亻主"
+  },
+  "体": {
+   "radical": "亻",
+   "decomposition": "⿰亻本"
+  },
+  "何": {
+   "radical": "亻",
+   "decomposition": "⿰亻可"
+  },
+  "余": {
+   "radical": "人",
+   "decomposition": "⿱人？"
+  },
+  "佛": {
+   "radical": "亻",
+   "decomposition": "⿰亻弗"
+  },
+  "作": {
+   "radical": "亻",
+   "decomposition": "⿰亻乍"
+  },
+  "你": {
+   "radical": "亻",
+   "decomposition": "⿰亻尔"
+  },
+  "佩": {
+   "radical": "亻",
+   "decomposition": "⿰亻⿵凡巾"
+  },
+  "佳": {
+   "radical": "亻",
+   "decomposition": "⿰亻圭"
+  },
+  "使": {
+   "radical": "亻",
+   "decomposition": "⿰亻吏"
+  },
+  "侄": {
+   "radical": "亻",
+   "decomposition": "⿰亻至"
+  },
+  "例": {
+   "radical": "亻",
+   "decomposition": "⿰亻列"
+  },
+  "供": {
+   "radical": "亻",
+   "decomposition": "⿰亻共"
+  },
+  "依": {
+   "radical": "亻",
+   "decomposition": "⿰亻衣"
+  },
+  "侧": {
+   "radical": "亻",
+   "decomposition": "⿰亻则"
+  },
+  "便": {
+   "radical": "亻",
+   "decomposition": "⿰亻更"
+  },
+  "促": {
+   "radical": "亻",
+   "decomposition": "⿰亻足"
+  },
+  "俗": {
+   "radical": "亻",
+   "decomposition": "⿰亻谷"
+  },
+  "保": {
+   "radical": "亻",
+   "decomposition": "⿰亻呆"
+  },
+  "信": {
+   "radical": "亻",
+   "decomposition": "⿰亻言"
+  },
+  "俩": {
+   "radical": "亻",
+   "decomposition": "⿰亻两"
+  },
+  "修": {
+   "radical": "亻",
+   "decomposition": "⿱攸彡"
+  },
+  "俱": {
+   "radical": "亻",
+   "decomposition": "⿰亻具"
+  },
+  "倍": {
+   "radical": "亻",
+   "decomposition": "⿰亻咅"
+  },
+  "倒": {
+   "radical": "亻",
+   "decomposition": "⿰亻到"
+  },
+  "候": {
+   "radical": "亻",
+   "decomposition": "⿰亻矦"
+  },
+  "借": {
+   "radical": "亻",
+   "decomposition": "⿰亻昔"
+  },
+  "倡": {
+   "radical": "亻",
+   "decomposition": "⿰亻昌"
+  },
+  "值": {
+   "radical": "亻",
+   "decomposition": "⿰亻直"
+  },
+  "倾": {
+   "radical": "亻",
+   "decomposition": "⿰亻顷"
+  },
+  "假": {
+   "radical": "亻",
+   "decomposition": "⿰亻叚"
+  },
+  "做": {
+   "radical": "亻",
+   "decomposition": "⿰亻故"
+  },
+  "停": {
+   "radical": "亻",
+   "decomposition": "⿰亻亭"
+  },
+  "健": {
+   "radical": "亻",
+   "decomposition": "⿰亻建"
+  },
+  "偶": {
+   "radical": "亻",
+   "decomposition": "⿰亻禺"
+  },
+  "偷": {
+   "radical": "亻",
+   "decomposition": "⿰亻俞"
+  },
+  "偿": {
+   "radical": "亻",
+   "decomposition": "⿰亻尝"
+  },
+  "傅": {
+   "radical": "亻",
+   "decomposition": "⿰亻尃"
+  },
+  "傍": {
+   "radical": "亻",
+   "decomposition": "⿰亻旁"
+  },
+  "储": {
+   "radical": "亻",
+   "decomposition": "⿰亻诸"
+  },
+  "催": {
+   "radical": "亻",
+   "decomposition": "⿰亻崔"
+  },
+  "傲": {
+   "radical": "亻",
+   "decomposition": "⿰亻敖"
+  },
+  "傻": {
+   "radical": "亻",
+   "decomposition": "⿰亻⿳囟八夂"
+  },
+  "像": {
+   "radical": "亻",
+   "decomposition": "⿰亻象"
+  },
+  "儿": {
+   "radical": "儿",
+   "decomposition": "⿰丿乚"
+  },
+  "允": {
+   "radical": "儿",
+   "decomposition": "⿱厶儿"
+  },
+  "元": {
+   "radical": "儿",
+   "decomposition": "⿱二儿"
+  },
+  "兄": {
+   "radical": "儿",
+   "decomposition": "⿱口儿"
+  },
+  "充": {
+   "radical": "儿",
+   "decomposition": "⿱亠允"
+  },
+  "先": {
+   "radical": "儿",
+   "decomposition": "⿱⿰？土儿"
+  },
+  "光": {
+   "radical": "儿",
+   "decomposition": "⿱⺌兀"
+  },
+  "克": {
+   "radical": "儿",
+   "decomposition": "⿱十兄"
+  },
+  "免": {
+   "radical": "儿",
+   "decomposition": "⿱⺈⿻口儿"
+  },
+  "兔": {
+   "radical": "儿",
+   "decomposition": "⿸免丶"
+  },
+  "入": {
+   "radical": "入",
+   "decomposition": null
+  },
+  "全": {
+   "radical": "入",
+   "decomposition": "⿱入玉"
+  },
+  "八": {
+   "radical": "八",
+   "decomposition": null
+  },
+  "公": {
+   "radical": "八",
+   "decomposition": "⿱八厶"
+  },
+  "六": {
+   "radical": "八",
+   "decomposition": "⿱亠八"
+  },
+  "兰": {
+   "radical": "丷",
+   "decomposition": "⿱丷三"
+  },
+  "共": {
+   "radical": "八",
+   "decomposition": "⿳廾一八"
+  },
+  "关": {
+   "radical": "丷",
+   "decomposition": "⿱丷天"
+  },
+  "兴": {
+   "radical": "八",
+   "decomposition": "⿳⺍一八"
+  },
+  "兵": {
+   "radical": "八",
+   "decomposition": "⿱丘八"
+  },
+  "其": {
+   "radical": "八",
+   "decomposition": "⿱甘⿱一八"
+  },
+  "具": {
+   "radical": "八",
+   "decomposition": "⿱目⿱一八"
+  },
+  "典": {
+   "radical": "八",
+   "decomposition": "⿱曲八"
+  },
+  "养": {
+   "radical": "丷",
+   "decomposition": "⿱羊儿"
+  },
+  "兼": {
+   "radical": "丷",
+   "decomposition": "⿱丷⿱彐⿰禾禾"
+  },
+  "内": {
+   "radical": "入",
+   "decomposition": "⿻冂人"
+  },
+  "册": {
+   "radical": "冂",
+   "decomposition": "⿻⿰冂冂一"
+  },
+  "再": {
+   "radical": "冂",
+   "decomposition": "⿱一冉"
+  },
+  "冒": {
+   "radical": "冂",
+   "decomposition": "⿱日目"
+  },
+  "写": {
+   "radical": "冖",
+   "decomposition": "⿱冖与"
+  },
+  "军": {
+   "radical": "车",
+   "decomposition": "⿱冖车"
+  },
+  "农": {
+   "radical": "冖",
+   "decomposition": "⿻冖？"
+  },
+  "冠": {
+   "radical": "冖",
+   "decomposition": "⿱冖⿺元寸"
+  },
+  "冬": {
+   "radical": "⺀",
+   "decomposition": "⿱夂⺀"
+  },
+  "冰": {
+   "radical": "冫",
+   "decomposition": "⿰冫水"
+  },
+  "冲": {
+   "radical": "冫",
+   "decomposition": "⿰冫中"
+  },
+  "决": {
+   "radical": "冫",
+   "decomposition": "⿰冫夬"
+  },
+  "况": {
+   "radical": "冫",
+   "decomposition": "⿰冫兄"
+  },
+  "冷": {
+   "radical": "冫",
+   "decomposition": "⿰冫令"
+  },
+  "冻": {
+   "radical": "冫",
+   "decomposition": "⿰冫东"
+  },
+  "净": {
+   "radical": "冫",
+   "decomposition": "⿰冫争"
+  },
+  "准": {
+   "radical": "冫",
+   "decomposition": "⿰冫隹"
+  },
+  "凉": {
+   "radical": "冫",
+   "decomposition": "⿰冫京"
+  },
+  "凌": {
+   "radical": "冫",
+   "decomposition": "⿰冫夌"
+  },
+  "减": {
+   "radical": "冫",
+   "decomposition": "⿰冫咸"
+  },
+  "几": {
+   "radical": "几",
+   "decomposition": "⿰丿乙"
+  },
+  "凡": {
+   "radical": "几",
+   "decomposition": "⿵几丶"
+  },
+  "凭": {
+   "radical": "几",
+   "decomposition": "⿱任几"
+  },
+  "出": {
+   "radical": "凵",
+   "decomposition": "⿱屮凵"
+  },
+  "击": {
+   "radical": "凵",
+   "decomposition": "⿱？凵"
+  },
+  "刀": {
+   "radical": "刀",
+   "decomposition": "⿹？丿"
+  },
+  "分": {
+   "radical": "刀",
+   "decomposition": "⿱八刀"
+  },
+  "切": {
+   "radical": "刀",
+   "decomposition": "⿰七刀"
+  },
+  "刊": {
+   "radical": "刂",
+   "decomposition": "⿰干刂"
+  },
+  "划": {
+   "radical": "刂",
+   "decomposition": "⿰戈刂"
+  },
+  "列": {
+   "radical": "刂",
+   "decomposition": "⿰歹刂"
+  },
+  "则": {
+   "radical": "刂",
+   "decomposition": "⿰贝刂"
+  },
+  "刚": {
+   "radical": "刂",
+   "decomposition": "⿰冈刂"
+  },
+  "创": {
+   "radical": "刂",
+   "decomposition": "⿰仓刂"
+  },
+  "初": {
+   "radical": "刀",
+   "decomposition": "⿰衤刀"
+  },
+  "删": {
+   "radical": "刂",
+   "decomposition": "⿰册刂"
+  },
+  "判": {
+   "radical": "刂",
+   "decomposition": "⿰半刂"
+  },
+  "利": {
+   "radical": "刂",
+   "decomposition": "⿰禾刂"
+  },
+  "别": {
+   "radical": "刂",
+   "decomposition": "⿰另刂"
+  },
+  "刮": {
+   "radical": "刂",
+   "decomposition": "⿰舌刂"
+  },
+  "到": {
+   "radical": "刂",
+   "decomposition": "⿰至刂"
+  },
+  "制": {
+   "radical": "刂",
+   "decomposition": "⿰⿻？巾刂"
+  },
+  "刷": {
+   "radical": "刂",
+   "decomposition": "⿰⿸尸巾刂"
+  },
+  "券": {
+   "radical": "刀",
+   "decomposition": "⿱龹刀"
+  },
+  "刹": {
+   "radical": "刂",
+   "decomposition": "⿰杀刂"
+  },
+  "刺": {
+   "radical": "刂",
+   "decomposition": "⿰朿刂"
+  },
+  "刻": {
+   "radical": "刂",
+   "decomposition": "⿰亥刂"
+  },
+  "前": {
+   "radical": "刂",
+   "decomposition": "⿱⿱丷一刖"
+  },
+  "剑": {
+   "radical": "刂",
+   "decomposition": "⿰佥刂"
+  },
+  "剧": {
+   "radical": "刂",
+   "decomposition": "⿰居刂"
+  },
+  "剩": {
+   "radical": "刂",
+   "decomposition": "⿰乘刂"
+  },
+  "剪": {
+   "radical": "刀",
+   "decomposition": "⿱前刀"
+  },
+  "副": {
+   "radical": "刂",
+   "decomposition": "⿰畐刂"
+  },
+  "割": {
+   "radical": "刂",
+   "decomposition": "⿰害刂"
+  },
+  "力": {
+   "radical": "力",
+   "decomposition": "⿻丿？"
+  },
+  "劝": {
+   "radical": "力",
+   "decomposition": "⿰又力"
+  },
+  "办": {
+   "radical": "力",
+   "decomposition": "⿻力八"
+  },
+  "功": {
+   "radical": "力",
+   "decomposition": "⿰工力"
+  },
+  "加": {
+   "radical": "力",
+   "decomposition": "⿰力口"
+  },
+  "务": {
+   "radical": "夂",
+   "decomposition": "⿱夂力"
+  },
+  "劣": {
+   "radical": "力",
+   "decomposition": "⿱少力"
+  },
+  "动": {
+   "radical": "力",
+   "decomposition": "⿰云力"
+  },
+  "助": {
+   "radical": "力",
+   "decomposition": "⿰且力"
+  },
+  "努": {
+   "radical": "力",
+   "decomposition": "⿱奴力"
+  },
+  "励": {
+   "radical": "力",
+   "decomposition": "⿰厉力"
+  },
+  "劲": {
+   "radical": "力",
+   "decomposition": "⿰？力"
+  },
+  "劳": {
+   "radical": "力",
+   "decomposition": "⿱艹⿱冖力"
+  },
+  "势": {
+   "radical": "力",
+   "decomposition": "⿱执力"
+  },
+  "勇": {
+   "radical": "力",
+   "decomposition": "⿱甬力"
+  },
+  "勉": {
+   "radical": "力",
+   "decomposition": "⿺免力"
+  },
+  "勤": {
+   "radical": "力",
+   "decomposition": "⿰堇力"
+  },
+  "勺": {
+   "radical": "勹",
+   "decomposition": "⿹勹丶"
+  },
+  "匀": {
+   "radical": "勹",
+   "decomposition": "⿻勹冫"
+  },
+  "包": {
+   "radical": "勹",
+   "decomposition": "⿹勹巳"
+  },
+  "匆": {
+   "radical": "勹",
+   "decomposition": "⿻勿丶"
+  },
+  "化": {
+   "radical": "匕",
+   "decomposition": "⿰亻匕"
+  },
+  "北": {
+   "radical": "匕",
+   "decomposition": "⿰？匕"
+  },
+  "匙": {
+   "radical": "匕",
+   "decomposition": "⿺是匕"
+  },
+  "匹": {
+   "radical": "匸",
+   "decomposition": "⿷匸儿"
+  },
+  "区": {
+   "radical": "匸",
+   "decomposition": "⿷匸乂"
+  },
+  "医": {
+   "radical": "匸",
+   "decomposition": "⿷匸矢"
+  },
+  "十": {
+   "radical": "十",
+   "decomposition": "⿻一丨"
+  },
+  "千": {
+   "radical": "十",
+   "decomposition": "⿱丿十"
+  },
+  "升": {
+   "radical": "十",
+   "decomposition": "⿻十？"
+  },
+  "午": {
+   "radical": "十",
+   "decomposition": "⿻丿干"
+  },
+  "半": {
+   "radical": "十",
+   "decomposition": "⿻丷牛"
+  },
+  "华": {
+   "radical": "十",
+   "decomposition": "⿱化十"
+  },
+  "协": {
+   "radical": "十",
+   "decomposition": "⿰十办"
+  },
+  "单": {
+   "radical": "丷",
+   "decomposition": "⿱丷？"
+  },
+  "卖": {
+   "radical": "十",
+   "decomposition": "⿱十买"
+  },
+  "南": {
+   "radical": "十",
+   "decomposition": "⿱十⿵冂⿱丷干"
+  },
+  "博": {
+   "radical": "十",
+   "decomposition": "⿰十尃"
+  },
+  "占": {
+   "radical": "⺊",
+   "decomposition": "⿱⺊口"
+  },
+  "卡": {
+   "radical": "卜",
+   "decomposition": "⿱上卜"
+  },
+  "卧": {
+   "radical": "臣",
+   "decomposition": "⿰臣卜"
+  },
+  "卫": {
+   "radical": "乛",
+   "decomposition": "⿱乛一"
+  },
+  "印": {
+   "radical": "卩",
+   "decomposition": "⿰？卩"
+  },
+  "危": {
+   "radical": "㔾",
+   "decomposition": "⿱厃㔾"
+  },
+  "即": {
+   "radical": "卩",
+   "decomposition": "⿰？卩"
+  },
+  "却": {
+   "radical": "卩",
+   "decomposition": "⿰去卩"
+  },
+  "卷": {
+   "radical": "㔾",
+   "decomposition": "⿱龹㔾"
+  },
+  "厂": {
+   "radical": "厂",
+   "decomposition": null
+  },
+  "厅": {
+   "radical": "厂",
+   "decomposition": "⿸厂丁"
+  },
+  "历": {
+   "radical": "厂",
+   "decomposition": "⿸厂力"
+  },
+  "厉": {
+   "radical": "厂",
+   "decomposition": "⿸厂万"
+  },
+  "压": {
+   "radical": "厂",
+   "decomposition": "⿸厂⿰土丶"
+  },
+  "厌": {
+   "radical": "厂",
+   "decomposition": "⿸厂犬"
+  },
+  "厕": {
+   "radical": "厂",
+   "decomposition": "⿸厂则"
+  },
+  "厘": {
+   "radical": "厂",
+   "decomposition": "⿸厂里"
+  },
+  "厚": {
+   "radical": "厂",
+   "decomposition": "⿸⿸厂日子"
+  },
+  "原": {
+   "radical": "厂",
+   "decomposition": "⿸厂泉"
+  },
+  "厢": {
+   "radical": "厂",
+   "decomposition": "⿸厂相"
+  },
+  "厦": {
+   "radical": "厂",
+   "decomposition": "⿸厂夏"
+  },
+  "厨": {
+   "radical": "厂",
+   "decomposition": "⿸厂⿰豆寸"
+  },
+  "去": {
+   "radical": "厶",
+   "decomposition": "⿱土厶"
+  },
+  "县": {
+   "radical": "厶",
+   "decomposition": "⿱且厶"
+  },
+  "参": {
+   "radical": "厶",
+   "decomposition": "⿱⿱厶大彡"
+  },
+  "又": {
+   "radical": "又",
+   "decomposition": null
+  },
+  "叉": {
+   "radical": "又",
+   "decomposition": "⿴又丶"
+  },
+  "及": {
+   "radical": "又",
+   "decomposition": "⿻？又"
+  },
+  "友": {
+   "radical": "又",
+   "decomposition": "⿸？又"
+  },
+  "双": {
+   "radical": "又",
+   "decomposition": "⿰又又"
+  },
+  "反": {
+   "radical": "又",
+   "decomposition": "⿸厂又"
+  },
+  "发": {
+   "radical": "又",
+   "decomposition": "⿸？又"
+  },
+  "叔": {
+   "radical": "又",
+   "decomposition": "⿰⿱上小又"
+  },
+  "取": {
+   "radical": "又",
+   "decomposition": "⿰耳又"
+  },
+  "受": {
+   "radical": "又",
+   "decomposition": "⿳爫冖又"
+  },
+  "变": {
+   "radical": "又",
+   "decomposition": "⿱亦又"
+  },
+  "叙": {
+   "radical": "又",
+   "decomposition": "⿰余又"
+  },
+  "口": {
+   "radical": "口",
+   "decomposition": "⿱冂一"
+  },
+  "古": {
+   "radical": "口",
+   "decomposition": "⿱十口"
+  },
+  "句": {
+   "radical": "口",
+   "decomposition": "⿹勹口"
+  },
+  "另": {
+   "radical": "口",
+   "decomposition": "⿱口力"
+  },
+  "只": {
+   "radical": "口",
+   "decomposition": "⿱口八"
+  },
+  "叫": {
+   "radical": "口",
+   "decomposition": "⿰口丩"
+  },
+  "召": {
+   "radical": "口",
+   "decomposition": "⿱刀口"
+  },
+  "可": {
+   "radical": "口",
+   "decomposition": "⿻丁口"
+  },
+  "台": {
+   "radical": "口",
+   "decomposition": "⿱厶口"
+  },
+  "史": {
+   "radical": "口",
+   "decomposition": "⿻口乂"
+  },
+  "右": {
+   "radical": "口",
+   "decomposition": "⿸？口"
+  },
+  "叶": {
+   "radical": "口",
+   "decomposition": "⿰口十"
+  },
+  "号": {
+   "radical": "口",
+   "decomposition": "⿱口丂"
+  },
+  "司": {
+   "radical": "口",
+   "decomposition": "⿹？口"
+  },
+  "吃": {
+   "radical": "口",
+   "decomposition": "⿰口乞"
+  },
+  "各": {
+   "radical": "口",
+   "decomposition": "⿱夂口"
+  },
+  "合": {
+   "radical": "口",
+   "decomposition": "⿱亼口"
+  },
+  "吉": {
+   "radical": "口",
+   "decomposition": "⿱士口"
+  },
+  "吊": {
+   "radical": "口",
+   "decomposition": "⿱口巾"
+  },
+  "同": {
+   "radical": "口",
+   "decomposition": "⿵凡口"
+  },
+  "名": {
+   "radical": "口",
+   "decomposition": "⿸夕口"
+  },
+  "后": {
+   "radical": "口",
+   "decomposition": "⿸？口"
+  },
+  "吐": {
+   "radical": "口",
+   "decomposition": "⿰口土"
+  },
+  "向": {
+   "radical": "口",
+   "decomposition": "⿵？口"
+  },
+  "吓": {
+   "radical": "口",
+   "decomposition": "⿰口下"
+  },
+  "吗": {
+   "radical": "口",
+   "decomposition": "⿰口马"
+  },
+  "吞": {
+   "radical": "口",
+   "decomposition": "⿱天口"
+  },
+  "否": {
+   "radical": "口",
+   "decomposition": "⿱不口"
+  },
+  "吧": {
+   "radical": "口",
+   "decomposition": "⿰口巴"
+  },
+  "吨": {
+   "radical": "口",
+   "decomposition": "⿰口屯"
+  },
+  "含": {
+   "radical": "口",
+   "decomposition": "⿱今口"
+  },
+  "听": {
+   "radical": "口",
+   "decomposition": "⿰口斤"
+  },
+  "启": {
+   "radical": "口",
+   "decomposition": "⿸户口"
+  },
+  "吵": {
+   "radical": "口",
+   "decomposition": "⿰口少"
+  },
+  "吸": {
+   "radical": "口",
+   "decomposition": "⿰口及"
+  },
+  "吹": {
+   "radical": "口",
+   "decomposition": "⿰口欠"
+  },
+  "呀": {
+   "radical": "口",
+   "decomposition": "⿰口牙"
+  },
+  "呆": {
+   "radical": "口",
+   "decomposition": "⿱口木"
+  },
+  "呈": {
+   "radical": "口",
+   "decomposition": "⿱口王"
+  },
+  "告": {
+   "radical": "口",
+   "decomposition": "⿱牛口"
+  },
+  "员": {
+   "radical": "口",
+   "decomposition": "⿱口贝"
+  },
+  "呢": {
+   "radical": "口",
+   "decomposition": "⿰口尼"
+  },
+  "周": {
+   "radical": "口",
+   "decomposition": "⿵冂⿱土口"
+  },
+  "味": {
+   "radical": "口",
+   "decomposition": "⿰口未"
+  },
+  "呼": {
+   "radical": "口",
+   "decomposition": "⿰口乎"
+  },
+  "命": {
+   "radical": "口",
+   "decomposition": "⿹令口"
+  },
+  "和": {
+   "radical": "口",
+   "decomposition": "⿰禾口"
+  },
+  "咖": {
+   "radical": "口",
+   "decomposition": "⿰口加"
+  },
+  "咨": {
+   "radical": "口",
+   "decomposition": "⿱次口"
+  },
+  "咬": {
+   "radical": "口",
+   "decomposition": "⿰口交"
+  },
+  "咱": {
+   "radical": "口",
+   "decomposition": "⿰口自"
+  },
+  "咳": {
+   "radical": "口",
+   "decomposition": "⿰口亥"
+  },
+  "咸": {
+   "radical": "口",
+   "decomposition": "⿵戊⿱一口"
+  },
+  "品": {
+   "radical": "口",
+   "decomposition": "⿱口⿰口口"
+  },
+  "哇": {
+   "radical": "口",
+   "decomposition": "⿰口圭"
+  },
+  "哈": {
+   "radical": "口",
+   "decomposition": "⿰口合"
+  },
+  "响": {
+   "radical": "口",
+   "decomposition": "⿰口向"
+  },
+  "哎": {
+   "radical": "口",
+   "decomposition": "⿰口艾"
+  },
+  "哥": {
+   "radical": "口",
+   "decomposition": "⿱可可"
+  },
+  "哦": {
+   "radical": "口",
+   "decomposition": "⿰口我"
+  },
+  "哪": {
+   "radical": "口",
+   "decomposition": "⿰口那"
+  },
+  "哭": {
+   "radical": "口",
+   "decomposition": "⿱⿰口口犬"
+  },
+  "哲": {
+   "radical": "口",
+   "decomposition": "⿱折口"
+  },
+  "唉": {
+   "radical": "口",
+   "decomposition": "⿰口矣"
+  },
+  "售": {
+   "radical": "口",
+   "decomposition": "⿱隹口"
+  },
+  "唯": {
+   "radical": "口",
+   "decomposition": "⿰口隹"
+  },
+  "唱": {
+   "radical": "口",
+   "decomposition": "⿰口昌"
+  },
+  "商": {
+   "radical": "口",
+   "decomposition": "⿱⿱亠丷冏"
+  },
+  "啊": {
+   "radical": "口",
+   "decomposition": "⿰口阿"
+  },
+  "啡": {
+   "radical": "口",
+   "decomposition": "⿰口非"
+  },
+  "啤": {
+   "radical": "口",
+   "decomposition": "⿰口卑"
+  },
+  "啦": {
+   "radical": "口",
+   "decomposition": "⿰口拉"
+  },
+  "喂": {
+   "radical": "口",
+   "decomposition": "⿰口畏"
+  },
+  "善": {
+   "radical": "口",
+   "decomposition": "⿱羊⿱⿱丷一口"
+  },
+  "喊": {
+   "radical": "口",
+   "decomposition": "⿰口咸"
+  },
+  "喜": {
+   "radical": "口",
+   "decomposition": "⿱壴口"
+  },
+  "喝": {
+   "radical": "口",
+   "decomposition": "⿰口曷"
+  },
+  "喷": {
+   "radical": "口",
+   "decomposition": "⿰口贲"
+  },
+  "喻": {
+   "radical": "口",
+   "decomposition": "⿰口俞"
+  },
+  "嗓": {
+   "radical": "口",
+   "decomposition": "⿰口桑"
+  },
+  "嗯": {
+   "radical": "口",
+   "decomposition": "⿰口恩"
+  },
+  "嗽": {
+   "radical": "口",
+   "decomposition": "⿰口欶"
+  },
+  "嘉": {
+   "radical": "口",
+   "decomposition": "⿱壴加"
+  },
+  "嘛": {
+   "radical": "口",
+   "decomposition": "⿰口麻"
+  },
+  "嘲": {
+   "radical": "口",
+   "decomposition": "⿰口朝"
+  },
+  "嘴": {
+   "radical": "口",
+   "decomposition": "⿰口觜"
+  },
+  "嘿": {
+   "radical": "口",
+   "decomposition": "⿰口黑"
+  },
+  "器": {
+   "radical": "口",
+   "decomposition": "⿳⿰口口犬⿰口口"
+  },
+  "噪": {
+   "radical": "口",
+   "decomposition": "⿰口喿"
+  },
+  "四": {
+   "radical": "囗",
+   "decomposition": "⿴囗儿"
+  },
+  "回": {
+   "radical": "囗",
+   "decomposition": "⿴囗口"
+  },
+  "因": {
+   "radical": "囗",
+   "decomposition": "⿴囗大"
+  },
+  "团": {
+   "radical": "囗",
+   "decomposition": "⿴囗才"
+  },
+  "园": {
+   "radical": "囗",
+   "decomposition": "⿴囗元"
+  },
+  "困": {
+   "radical": "囗",
+   "decomposition": "⿴囗木"
+  },
+  "围": {
+   "radical": "囗",
+   "decomposition": "⿴囗韦"
+  },
+  "固": {
+   "radical": "囗",
+   "decomposition": "⿴囗古"
+  },
+  "国": {
+   "radical": "囗",
+   "decomposition": "⿴囗玉"
+  },
+  "图": {
+   "radical": "囗",
+   "decomposition": "⿴囗冬"
+  },
+  "圆": {
+   "radical": "囗",
+   "decomposition": "⿴囗员"
+  },
+  "圈": {
+   "radical": "囗",
+   "decomposition": "⿴囗卷"
+  },
+  "土": {
+   "radical": "土",
+   "decomposition": "⿱十一"
+  },
+  "在": {
+   "radical": "土",
+   "decomposition": "⿸才土"
+  },
+  "地": {
+   "radical": "土",
+   "decomposition": "⿰土也"
+  },
+  "场": {
+   "radical": "土",
+   "decomposition": "⿰土勿"
+  },
+  "圾": {
+   "radical": "土",
+   "decomposition": "⿰土及"
+  },
+  "址": {
+   "radical": "土",
+   "decomposition": "⿰土止"
+  },
+  "均": {
+   "radical": "土",
+   "decomposition": "⿰土匀"
+  },
+  "坏": {
+   "radical": "土",
+   "decomposition": "⿰土不"
+  },
+  "坐": {
+   "radical": "土",
+   "decomposition": "⿻从土"
+  },
+  "块": {
+   "radical": "土",
+   "decomposition": "⿰土夬"
+  },
+  "坚": {
+   "radical": "土",
+   "decomposition": "⿱⿰？又土"
+  },
+  "坛": {
+   "radical": "土",
+   "decomposition": "⿰土云"
+  },
+  "坡": {
+   "radical": "土",
+   "decomposition": "⿰土皮"
+  },
+  "垂": {
+   "radical": "土",
+   "decomposition": "⿻⿱？士卄"
+  },
+  "垃": {
+   "radical": "土",
+   "decomposition": "⿰土立"
+  },
+  "型": {
+   "radical": "土",
+   "decomposition": "⿱刑土"
+  },
+  "埋": {
+   "radical": "土",
+   "decomposition": "⿰土里"
+  },
+  "城": {
+   "radical": "土",
+   "decomposition": "⿰土成"
+  },
+  "域": {
+   "radical": "土",
+   "decomposition": "⿰土或"
+  },
+  "培": {
+   "radical": "土",
+   "decomposition": "⿰土咅"
+  },
+  "基": {
+   "radical": "土",
+   "decomposition": "⿱其土"
+  },
+  "堂": {
+   "radical": "土",
+   "decomposition": "⿱尚土"
+  },
+  "堆": {
+   "radical": "土",
+   "decomposition": "⿰土隹"
+  },
+  "堵": {
+   "radical": "土",
+   "decomposition": "⿰土者"
+  },
+  "塑": {
+   "radical": "土",
+   "decomposition": "⿱朔土"
+  },
+  "塔": {
+   "radical": "土",
+   "decomposition": "⿰土荅"
+  },
+  "塞": {
+   "radical": "土",
+   "decomposition": "⿱宀⿱？土"
+  },
+  "填": {
+   "radical": "土",
+   "decomposition": "⿰土真"
+  },
+  "境": {
+   "radical": "土",
+   "decomposition": "⿰土竟"
+  },
+  "墙": {
+   "radical": "土",
+   "decomposition": "⿰土啬"
+  },
+  "增": {
+   "radical": "土",
+   "decomposition": "⿰土曾"
+  },
+  "壁": {
+   "radical": "土",
+   "decomposition": "⿱辟土"
+  },
+  "壤": {
+   "radical": "土",
+   "decomposition": "⿰土襄"
+  },
+  "士": {
+   "radical": "士",
+   "decomposition": null
+  },
+  "壮": {
+   "radical": "士",
+   "decomposition": "⿰丬士"
+  },
+  "声": {
+   "radical": "士",
+   "decomposition": "⿱士？"
+  },
+  "壶": {
+   "radical": "士",
+   "decomposition": "⿱士⿱冖业"
+  },
+  "处": {
+   "radical": "夂",
+   "decomposition": "⿺夂卜"
+  },
+  "备": {
+   "radical": "夂",
+   "decomposition": "⿱夂田"
+  },
+  "复": {
+   "radical": "夊",
+   "decomposition": "⿱亻⿱日夂"
+  },
+  "夏": {
+   "radical": "夊",
+   "decomposition": "⿳一自夂"
+  },
+  "夕": {
+   "radical": "夕",
+   "decomposition": "⿻勹丶"
+  },
+  "外": {
+   "radical": "夕",
+   "decomposition": "⿰夕卜"
+  },
+  "多": {
+   "radical": "夕",
+   "decomposition": "⿱夕夕"
+  },
+  "夜": {
+   "radical": "夕",
+   "decomposition": "⿱亠⿰亻夕"
+  },
+  "够": {
+   "radical": "夕",
+   "decomposition": "⿰句多"
+  },
+  "大": {
+   "radical": "大",
+   "decomposition": "⿻一人"
+  },
+  "天": {
+   "radical": "大",
+   "decomposition": "⿱一大"
+  },
+  "太": {
+   "radical": "大",
+   "decomposition": "⿵大丶"
+  },
+  "夫": {
+   "radical": "大",
+   "decomposition": "⿻一大"
+  },
+  "央": {
+   "radical": "大",
+   "decomposition": "⿻冂大"
+  },
+  "失": {
+   "radical": "大",
+   "decomposition": "⿻丿夫"
+  },
+  "头": {
+   "radical": "大",
+   "decomposition": "⿻⺀大"
+  },
+  "夸": {
+   "radical": "大",
+   "decomposition": "⿱大亏"
+  },
+  "夹": {
+   "radical": "一",
+   "decomposition": "⿻夫丷"
+  },
+  "夺": {
+   "radical": "大",
+   "decomposition": "⿱大寸"
+  },
+  "奇": {
+   "radical": "大",
+   "decomposition": "⿱大可"
+  },
+  "奈": {
+   "radical": "大",
+   "decomposition": "⿱大示"
+  },
+  "奉": {
+   "radical": "大",
+   "decomposition": "⿱⿻？大？"
+  },
+  "奋": {
+   "radical": "大",
+   "decomposition": "⿱大田"
+  },
+  "奏": {
+   "radical": "大",
+   "decomposition": "⿱？天"
+  },
+  "奔": {
+   "radical": "大",
+   "decomposition": "⿱大卉"
+  },
+  "奖": {
+   "radical": "大",
+   "decomposition": "⿱⿰丬夕大"
+  },
+  "套": {
+   "radical": "大",
+   "decomposition": "⿱大镸"
+  },
+  "女": {
+   "radical": "女",
+   "decomposition": null
+  },
+  "奶": {
+   "radical": "女",
+   "decomposition": "⿰女乃"
+  },
+  "她": {
+   "radical": "女",
+   "decomposition": "⿰女也"
+  },
+  "好": {
+   "radical": "女",
+   "decomposition": "⿰女子"
+  },
+  "如": {
+   "radical": "女",
+   "decomposition": "⿰女口"
+  },
+  "妆": {
+   "radical": "女",
+   "decomposition": "⿰丬女"
+  },
+  "妇": {
+   "radical": "女",
+   "decomposition": "⿰女彐"
+  },
+  "妈": {
+   "radical": "女",
+   "decomposition": "⿰女马"
+  },
+  "妙": {
+   "radical": "女",
+   "decomposition": "⿰女少"
+  },
+  "妨": {
+   "radical": "女",
+   "decomposition": "⿰女方"
+  },
+  "妹": {
+   "radical": "女",
+   "decomposition": "⿰女未"
+  },
+  "妻": {
+   "radical": "女",
+   "decomposition": "⿱⿻十彐女"
+  },
+  "始": {
+   "radical": "女",
+   "decomposition": "⿰女台"
+  },
+  "姐": {
+   "radical": "女",
+   "decomposition": "⿰女且"
+  },
+  "姑": {
+   "radical": "女",
+   "decomposition": "⿰女古"
+  },
+  "姓": {
+   "radical": "女",
+   "decomposition": "⿰女生"
+  },
+  "委": {
+   "radical": "女",
+   "decomposition": "⿱禾女"
+  },
+  "姥": {
+   "radical": "女",
+   "decomposition": "⿰女老"
+  },
+  "姨": {
+   "radical": "女",
+   "decomposition": "⿰女夷"
+  },
+  "姻": {
+   "radical": "女",
+   "decomposition": "⿰女因"
+  },
+  "姿": {
+   "radical": "女",
+   "decomposition": "⿱次女"
+  },
+  "威": {
+   "radical": "女",
+   "decomposition": "⿻戌女"
+  },
+  "娃": {
+   "radical": "女",
+   "decomposition": "⿰女圭"
+  },
+  "娘": {
+   "radical": "女",
+   "decomposition": "⿰女良"
+  },
+  "娱": {
+   "radical": "女",
+   "decomposition": "⿰女吴"
+  },
+  "娶": {
+   "radical": "女",
+   "decomposition": "⿱取女"
+  },
+  "婆": {
+   "radical": "女",
+   "decomposition": "⿱波女"
+  },
+  "婚": {
+   "radical": "女",
+   "decomposition": "⿰女昏"
+  },
+  "婴": {
+   "radical": "女",
+   "decomposition": "⿱⿰贝贝女"
+  },
+  "媒": {
+   "radical": "女",
+   "decomposition": "⿰女某"
+  },
+  "媳": {
+   "radical": "女",
+   "decomposition": "⿰女息"
+  },
+  "嫁": {
+   "radical": "女",
+   "decomposition": "⿰女家"
+  },
+  "嫌": {
+   "radical": "女",
+   "decomposition": "⿰女兼"
+  },
+  "子": {
+   "radical": "子",
+   "decomposition": "⿻了一"
+  },
+  "孕": {
+   "radical": "子",
+   "decomposition": "⿱乃子"
+  },
+  "字": {
+   "radical": "子",
+   "decomposition": "⿱宀子"
+  },
+  "存": {
+   "radical": "子",
+   "decomposition": "⿸才子"
+  },
+  "孙": {
+   "radical": "子",
+   "decomposition": "⿰子小"
+  },
+  "季": {
+   "radical": "子",
+   "decomposition": "⿱禾子"
+  },
+  "孤": {
+   "radical": "子",
+   "decomposition": "⿰子瓜"
+  },
+  "学": {
+   "radical": "子",
+   "decomposition": "⿱⿱⺍冖子"
+  },
+  "孩": {
+   "radical": "子",
+   "decomposition": "⿰子亥"
+  },
+  "它": {
+   "radical": "宀",
+   "decomposition": "⿱宀匕"
+  },
+  "宅": {
+   "radical": "宀",
+   "decomposition": "⿱宀乇"
+  },
+  "守": {
+   "radical": "宀",
+   "decomposition": "⿱宀寸"
+  },
+  "安": {
+   "radical": "宀",
+   "decomposition": "⿱宀女"
+  },
+  "完": {
+   "radical": "宀",
+   "decomposition": "⿱宀元"
+  },
+  "宏": {
+   "radical": "宀",
+   "decomposition": "⿱宀厷"
+  },
+  "官": {
+   "radical": "宀",
+   "decomposition": "⿱宀㠯"
+  },
+  "定": {
+   "radical": "宀",
+   "decomposition": "⿱宀疋"
+  },
+  "宜": {
+   "radical": "宀",
+   "decomposition": "⿱宀且"
+  },
+  "宝": {
+   "radical": "宀",
+   "decomposition": "⿱宀玉"
+  },
+  "实": {
+   "radical": "宀",
+   "decomposition": "⿱宀头"
+  },
+  "宠": {
+   "radical": "宀",
+   "decomposition": "⿱宀龙"
+  },
+  "审": {
+   "radical": "宀",
+   "decomposition": "⿱宀申"
+  },
+  "客": {
+   "radical": "宀",
+   "decomposition": "⿱宀各"
+  },
+  "宣": {
+   "radical": "宀",
+   "decomposition": "⿱宀亘"
+  },
+  "室": {
+   "radical": "宀",
+   "decomposition": "⿱宀至"
+  },
+  "宫": {
+   "radical": "宀",
+   "decomposition": "⿱宀吕"
+  },
+  "害": {
+   "radical": "宀",
+   "decomposition": "⿱宀⿱丰口"
+  },
+  "宴": {
+   "radical": "宀",
+   "decomposition": "⿱宀妟"
+  },
+  "宵": {
+   "radical": "宀",
+   "decomposition": "⿱宀肖"
+  },
+  "家": {
+   "radical": "宀",
+   "decomposition": "⿱宀豕"
+  },
+  "容": {
+   "radical": "宀",
+   "decomposition": "⿱宀谷"
+  },
+  "宽": {
+   "radical": "宀",
+   "decomposition": "⿱宀苋"
+  },
+  "宾": {
+   "radical": "宀",
+   "decomposition": "⿱宀兵"
+  },
+  "宿": {
+   "radical": "宀",
+   "decomposition": "⿱宀佰"
+  },
+  "寂": {
+   "radical": "宀",
+   "decomposition": "⿱宀叔"
+  },
+  "寄": {
+   "radical": "宀",
+   "decomposition": "⿱宀奇"
+  },
+  "密": {
+   "radical": "宀",
+   "decomposition": "⿱宓山"
+  },
+  "富": {
+   "radical": "宀",
+   "decomposition": "⿱宀畐"
+  },
+  "寒": {
+   "radical": "宀",
+   "decomposition": "⿱宀⿱？？"
+  },
+  "寓": {
+   "radical": "宀",
+   "decomposition": "⿱宀禺"
+  },
+  "寞": {
+   "radical": "宀",
+   "decomposition": "⿱宀莫"
+  },
+  "察": {
+   "radical": "宀",
+   "decomposition": "⿱宀祭"
+  },
+  "寸": {
+   "radical": "寸",
+   "decomposition": null
+  },
+  "对": {
+   "radical": "寸",
+   "decomposition": "⿰又寸"
+  },
+  "寻": {
+   "radical": "彐",
+   "decomposition": "⿱彐寸"
+  },
+  "导": {
+   "radical": "寸",
+   "decomposition": "⿱巳寸"
+  },
+  "寿": {
+   "radical": "寸",
+   "decomposition": "⿸丰寸"
+  },
+  "封": {
+   "radical": "寸",
+   "decomposition": "⿰圭寸"
+  },
+  "射": {
+   "radical": "寸",
+   "decomposition": "⿰身寸"
+  },
+  "将": {
+   "radical": "丬",
+   "decomposition": "⿰丬⿱夕寸"
+  },
+  "尊": {
+   "radical": "寸",
+   "decomposition": "⿱酋寸"
+  },
+  "小": {
+   "radical": "小",
+   "decomposition": "⿻亅八"
+  },
+  "少": {
+   "radical": "小",
+   "decomposition": "⿱小丿"
+  },
+  "尔": {
+   "radical": "小",
+   "decomposition": "⿱⺈小"
+  },
+  "尖": {
+   "radical": "小",
+   "decomposition": "⿱小大"
+  },
+  "尘": {
+   "radical": "小",
+   "decomposition": "⿱小土"
+  },
+  "尚": {
+   "radical": "⺌",
+   "decomposition": "⿵⿱⺌冂口"
+  },
+  "尝": {
+   "radical": "⺌",
+   "decomposition": "⿱尚云"
+  },
+  "尤": {
+   "radical": "尢",
+   "decomposition": "⿻尢丶"
+  },
+  "尬": {
+   "radical": "尢",
+   "decomposition": "⿺尢介"
+  },
+  "就": {
+   "radical": "尢",
+   "decomposition": "⿰京尤"
+  },
+  "尴": {
+   "radical": "尢",
+   "decomposition": "⿺尢监"
+  },
+  "尺": {
+   "radical": "尸",
+   "decomposition": "⿸尸乚"
+  },
+  "尽": {
+   "radical": "尸",
+   "decomposition": "⿵尺⺀"
+  },
+  "尾": {
+   "radical": "尸",
+   "decomposition": "⿸尸毛"
+  },
+  "局": {
+   "radical": "尸",
+   "decomposition": "⿵尺口"
+  },
+  "层": {
+   "radical": "尸",
+   "decomposition": "⿸尸云"
+  },
+  "居": {
+   "radical": "户",
+   "decomposition": "⿸户古"
+  },
+  "屈": {
+   "radical": "尸",
+   "decomposition": "⿸尸出"
+  },
+  "届": {
+   "radical": "尸",
+   "decomposition": "⿸尸由"
+  },
+  "屋": {
+   "radical": "尸",
+   "decomposition": "⿸尸至"
+  },
+  "屏": {
+   "radical": "户",
+   "decomposition": "⿸户并"
+  },
+  "展": {
+   "radical": "尸",
+   "decomposition": "⿸尸⿻？衣"
+  },
+  "属": {
+   "radical": "尸",
+   "decomposition": "⿸尸禹"
+  },
+  "履": {
+   "radical": "尸",
+   "decomposition": "⿸尸復"
+  },
+  "山": {
+   "radical": "山",
+   "decomposition": "⿶凵丨"
+  },
+  "岁": {
+   "radical": "山",
+   "decomposition": "⿱山夕"
+  },
+  "岗": {
+   "radical": "山",
+   "decomposition": "⿱山冈"
+  },
+  "岛": {
+   "radical": "山",
+   "decomposition": "⿹鸟山"
+  },
+  "岸": {
+   "radical": "山",
+   "decomposition": "⿱山⿸厂干"
+  },
+  "峰": {
+   "radical": "山",
+   "decomposition": "⿰山夆"
+  },
+  "崇": {
+   "radical": "山",
+   "decomposition": "⿱山宗"
+  },
+  "崭": {
+   "radical": "山",
+   "decomposition": "⿱山斩"
+  },
+  "州": {
+   "radical": "川",
+   "decomposition": "⿻川？"
+  },
+  "工": {
+   "radical": "工",
+   "decomposition": "⿱一丄"
+  },
+  "左": {
+   "radical": "工",
+   "decomposition": "⿸？工"
+  },
+  "巧": {
+   "radical": "工",
+   "decomposition": "⿰工丂"
+  },
+  "巨": {
+   "radical": "匚",
+   "decomposition": "⿷匚？"
+  },
+  "巩": {
+   "radical": "工",
+   "decomposition": "⿰工凡"
+  },
+  "差": {
+   "radical": "工",
+   "decomposition": "⿸羊工"
+  },
+  "己": {
+   "radical": "己",
+   "decomposition": "⿱？乚"
+  },
+  "已": {
+   "radical": "己",
+   "decomposition": null
+  },
+  "巴": {
+   "radical": "巳",
+   "decomposition": "⿻巳？"
+  },
+  "巾": {
+   "radical": "巾",
+   "decomposition": "⿻冂丨"
+  },
+  "币": {
+   "radical": "巾",
+   "decomposition": "⿻丿巾"
+  },
+  "市": {
+   "radical": "巾",
+   "decomposition": "⿱亠巾"
+  },
+  "布": {
+   "radical": "巾",
+   "decomposition": "⿸？巾"
+  },
+  "帅": {
+   "radical": "巾",
+   "decomposition": "⿰刂巾"
+  },
+  "帆": {
+   "radical": "巾",
+   "decomposition": "⿰巾凡"
+  },
+  "师": {
+   "radical": "巾",
+   "decomposition": "⿰刂帀"
+  },
+  "希": {
+   "radical": "巾",
+   "decomposition": "⿱乂布"
+  },
+  "帝": {
+   "radical": "巾",
+   "decomposition": "⿱立巾"
+  },
+  "带": {
+   "radical": "巾",
+   "decomposition": "⿱卅⿱冖巾"
+  },
+  "席": {
+   "radical": "巾",
+   "decomposition": "⿸广⿱廿巾"
+  },
+  "帮": {
+   "radical": "巾",
+   "decomposition": "⿱邦巾"
+  },
+  "常": {
+   "radical": "巾",
+   "decomposition": "⿱尚巾"
+  },
+  "帽": {
+   "radical": "巾",
+   "decomposition": "⿰巾冒"
+  },
+  "幅": {
+   "radical": "巾",
+   "decomposition": "⿰巾畐"
+  },
+  "幕": {
+   "radical": "巾",
+   "decomposition": "⿱莫巾"
+  },
+  "干": {
+   "radical": "十",
+   "decomposition": "⿱一十"
+  },
+  "平": {
+   "radical": "广",
+   "decomposition": "⿻干丷"
+  },
+  "年": {
+   "radical": "干",
+   "decomposition": "⿻干？"
+  },
+  "并": {
+   "radical": "干",
+   "decomposition": "⿱丷开"
+  },
+  "幸": {
+   "radical": "干",
+   "decomposition": "⿱土⿱丷干"
+  },
+  "幻": {
+   "radical": "幺",
+   "decomposition": "⿰幺？"
+  },
+  "幼": {
+   "radical": "幺",
+   "decomposition": "⿰幺力"
+  },
+  "幽": {
+   "radical": "幺",
+   "decomposition": "⿻山⿰幺幺"
+  },
+  "广": {
+   "radical": "广",
+   "decomposition": "⿱丶厂"
+  },
+  "庄": {
+   "radical": "广",
+   "decomposition": "⿸广土"
+  },
+  "庆": {
+   "radical": "广",
+   "decomposition": "⿸广大"
+  },
+  "床": {
+   "radical": "广",
+   "decomposition": "⿸广木"
+  },
+  "序": {
+   "radical": "广",
+   "decomposition": "⿸广予"
+  },
+  "库": {
+   "radical": "广",
+   "decomposition": "⿸广车"
+  },
+  "应": {
+   "radical": "广",
+   "decomposition": "⿸广⿱⺍一"
+  },
+  "底": {
+   "radical": "广",
+   "decomposition": "⿸广氐"
+  },
+  "店": {
+   "radical": "广",
+   "decomposition": "⿸广占"
+  },
+  "府": {
+   "radical": "广",
+   "decomposition": "⿸广付"
+  },
+  "庞": {
+   "radical": "广",
+   "decomposition": "⿸广龙"
+  },
+  "度": {
+   "radical": "广",
+   "decomposition": "⿸广⿱廿又"
+  },
+  "座": {
+   "radical": "广",
+   "decomposition": "⿸广坐"
+  },
+  "庭": {
+   "radical": "广",
+   "decomposition": "⿸广廷"
+  },
+  "康": {
+   "radical": "广",
+   "decomposition": "⿸广隶"
+  },
+  "廊": {
+   "radical": "广",
+   "decomposition": "⿸广郎"
+  },
+  "延": {
+   "radical": "廴",
+   "decomposition": "⿱丿㢟"
+  },
+  "建": {
+   "radical": "廴",
+   "decomposition": "⿺廴聿"
+  },
+  "开": {
+   "radical": "廾",
+   "decomposition": "⿱一廾"
+  },
+  "异": {
+   "radical": "廾",
+   "decomposition": "⿱巳廾"
+  },
+  "弃": {
+   "radical": "廾",
+   "decomposition": "⿳亠厶廾"
+  },
+  "弄": {
+   "radical": "廾",
+   "decomposition": "⿱玉廾"
+  },
+  "式": {
+   "radical": "弋",
+   "decomposition": "⿹弋工"
+  },
+  "引": {
+   "radical": "弓",
+   "decomposition": "⿰弓丨"
+  },
+  "弟": {
+   "radical": "弓",
+   "decomposition": "⿱丷⿻弓？"
+  },
+  "张": {
+   "radical": "弓",
+   "decomposition": "⿰弓长"
+  },
+  "弥": {
+   "radical": "弓",
+   "decomposition": "⿰弓尔"
+  },
+  "弯": {
+   "radical": "弓",
+   "decomposition": "⿱亦弓"
+  },
+  "弱": {
+   "radical": "弓",
+   "decomposition": "⿰⿹弓冫⿹弓冫"
+  },
+  "弹": {
+   "radical": "弓",
+   "decomposition": "⿰弓单"
+  },
+  "强": {
+   "radical": "弓",
+   "decomposition": "⿰弓虽"
+  },
+  "归": {
+   "radical": "彐",
+   "decomposition": "⿰？彐"
+  },
+  "当": {
+   "radical": "⺌",
+   "decomposition": "⿱⺌彐"
+  },
+  "录": {
+   "radical": "彐",
+   "decomposition": "⿱彐氺"
+  },
+  "形": {
+   "radical": "彡",
+   "decomposition": "⿰开彡"
+  },
+  "彩": {
+   "radical": "彡",
+   "decomposition": "⿰采彡"
+  },
+  "影": {
+   "radical": "彡",
+   "decomposition": "⿰景彡"
+  },
+  "彻": {
+   "radical": "彳",
+   "decomposition": "⿰彳切"
+  },
+  "彼": {
+   "radical": "彳",
+   "decomposition": "⿰彳皮"
+  },
+  "往": {
+   "radical": "彳",
+   "decomposition": "⿰彳⿱？王"
+  },
+  "征": {
+   "radical": "彳",
+   "decomposition": "⿰彳正"
+  },
+  "径": {
+   "radical": "彳",
+   "decomposition": "⿰彳⿱又工"
+  },
+  "待": {
+   "radical": "彳",
+   "decomposition": "⿰彳寺"
+  },
+  "很": {
+   "radical": "彳",
+   "decomposition": "⿰彳艮"
+  },
+  "律": {
+   "radical": "彳",
+   "decomposition": "⿰彳聿"
+  },
+  "徒": {
+   "radical": "彳",
+   "decomposition": "⿰彳走"
+  },
+  "得": {
+   "radical": "彳",
+   "decomposition": "⿰彳⿱旦寸"
+  },
+  "循": {
+   "radical": "彳",
+   "decomposition": "⿰彳盾"
+  },
+  "微": {
+   "radical": "彳",
+   "decomposition": "⿲彳⿱山兀攵"
+  },
+  "德": {
+   "radical": "彳",
+   "decomposition": "⿰彳⿱⿱十罒⿱一心"
+  },
+  "心": {
+   "radical": "心",
+   "decomposition": null
+  },
+  "必": {
+   "radical": "心",
+   "decomposition": "⿻心丿"
+  },
+  "忆": {
+   "radical": "忄",
+   "decomposition": "⿰忄乙"
+  },
+  "忍": {
+   "radical": "心",
+   "decomposition": "⿱刃心"
+  },
+  "志": {
+   "radical": "心",
+   "decomposition": "⿱士心"
+  },
+  "忘": {
+   "radical": "心",
+   "decomposition": "⿱亡心"
+  },
+  "忙": {
+   "radical": "忄",
+   "decomposition": "⿰忄亡"
+  },
+  "忧": {
+   "radical": "忄",
+   "decomposition": "⿰忄尤"
+  },
+  "快": {
+   "radical": "忄",
+   "decomposition": "⿰忄夬"
+  },
+  "念": {
+   "radical": "心",
+   "decomposition": "⿱今心"
+  },
+  "忽": {
+   "radical": "心",
+   "decomposition": "⿱勿心"
+  },
+  "怀": {
+   "radical": "忄",
+   "decomposition": "⿰忄不"
+  },
+  "态": {
+   "radical": "心",
+   "decomposition": "⿱太心"
+  },
+  "怎": {
+   "radical": "心",
+   "decomposition": "⿱乍心"
+  },
+  "怒": {
+   "radical": "心",
+   "decomposition": "⿱奴心"
+  },
+  "怕": {
+   "radical": "忄",
+   "decomposition": "⿰忄白"
+  },
+  "怜": {
+   "radical": "忄",
+   "decomposition": "⿰忄令"
+  },
+  "思": {
+   "radical": "心",
+   "decomposition": "⿱田心"
+  },
+  "急": {
+   "radical": "心",
+   "decomposition": "⿱刍心"
+  },
+  "性": {
+   "radical": "忄",
+   "decomposition": "⿰忄生"
+  },
+  "怨": {
+   "radical": "心",
+   "decomposition": "⿱夗心"
+  },
+  "怪": {
+   "radical": "忄",
+   "decomposition": "⿰忄圣"
+  },
+  "总": {
+   "radical": "心",
+   "decomposition": "⿳丷口心"
+  },
+  "恋": {
+   "radical": "心",
+   "decomposition": "⿱亦心"
+  },
+  "恐": {
+   "radical": "心",
+   "decomposition": "⿱巩心"
+  },
+  "恢": {
+   "radical": "忄",
+   "decomposition": "⿰忄灰"
+  },
+  "恨": {
+   "radical": "忄",
+   "decomposition": "⿰忄艮"
+  },
+  "恭": {
+   "radical": "⺗",
+   "decomposition": "⿱共⺗"
+  },
+  "息": {
+   "radical": "心",
+   "decomposition": "⿱自心"
+  },
+  "恰": {
+   "radical": "忄",
+   "decomposition": "⿰忄合"
+  },
+  "恶": {
+   "radical": "心",
+   "decomposition": "⿱亚心"
+  },
+  "恼": {
+   "radical": "忄",
+   "decomposition": "⿰忄⿱亠凶"
+  },
+  "悄": {
+   "radical": "忄",
+   "decomposition": "⿰忄肖"
+  },
+  "悉": {
+   "radical": "心",
+   "decomposition": "⿱釆心"
+  },
+  "悔": {
+   "radical": "忄",
+   "decomposition": "⿰忄每"
+  },
+  "悠": {
+   "radical": "心",
+   "decomposition": "⿱攸心"
+  },
+  "患": {
+   "radical": "心",
+   "decomposition": "⿱串心"
+  },
+  "您": {
+   "radical": "心",
+   "decomposition": "⿱你心"
+  },
+  "悲": {
+   "radical": "心",
+   "decomposition": "⿱非心"
+  },
+  "情": {
+   "radical": "忄",
+   "decomposition": "⿰忄青"
+  },
+  "惊": {
+   "radical": "忄",
+   "decomposition": "⿰忄京"
+  },
+  "惑": {
+   "radical": "心",
+   "decomposition": "⿱或心"
+  },
+  "惜": {
+   "radical": "忄",
+   "decomposition": "⿰忄昔"
+  },
+  "惠": {
+   "radical": "心",
+   "decomposition": "⿱？心"
+  },
+  "惧": {
+   "radical": "忄",
+   "decomposition": "⿰忄具"
+  },
+  "惩": {
+   "radical": "心",
+   "decomposition": "⿱征心"
+  },
+  "惯": {
+   "radical": "忄",
+   "decomposition": "⿰忄贯"
+  },
+  "想": {
+   "radical": "心",
+   "decomposition": "⿱相心"
+  },
+  "愁": {
+   "radical": "心",
+   "decomposition": "⿱秋心"
+  },
+  "愉": {
+   "radical": "忄",
+   "decomposition": "⿰忄俞"
+  },
+  "意": {
+   "radical": "心",
+   "decomposition": "⿱音心"
+  },
+  "感": {
+   "radical": "心",
+   "decomposition": "⿱咸心"
+  },
+  "愤": {
+   "radical": "忄",
+   "decomposition": "⿰忄贲"
+  },
+  "愿": {
+   "radical": "心",
+   "decomposition": "⿸原心"
+  },
+  "慎": {
+   "radical": "忄",
+   "decomposition": "⿰忄真"
+  },
+  "慕": {
+   "radical": "⺗",
+   "decomposition": "⿱莫⺗"
+  },
+  "慢": {
+   "radical": "忄",
+   "decomposition": "⿰忄曼"
+  },
+  "慧": {
+   "radical": "心",
+   "decomposition": "⿱彗心"
+  },
+  "慰": {
+   "radical": "心",
+   "decomposition": "⿱尉心"
+  },
+  "憾": {
+   "radical": "忄",
+   "decomposition": "⿰忄感"
+  },
+  "懂": {
+   "radical": "忄",
+   "decomposition": "⿰忄董"
+  },
+  "懒": {
+   "radical": "忄",
+   "decomposition": "⿰忄赖"
+  },
+  "戏": {
+   "radical": "戈",
+   "decomposition": "⿰又戈"
+  },
+  "成": {
+   "radical": "戈",
+   "decomposition": "⿰丁戈"
+  },
+  "我": {
+   "radical": "戈",
+   "decomposition": "⿰扌戈"
+  },
+  "戒": {
+   "radical": "戈",
+   "decomposition": "⿹戈廾"
+  },
+  "或": {
+   "radical": "戈",
+   "decomposition": "⿹戈⿱口一"
+  },
+  "战": {
+   "radical": "戈",
+   "decomposition": "⿰占戈"
+  },
+  "戚": {
+   "radical": "戈",
+   "decomposition": "⿵戊尗"
+  },
+  "截": {
+   "radical": "戈",
+   "decomposition": "⿻⿱十隹戈"
+  },
+  "戴": {
+   "radical": "戈",
+   "decomposition": "⿻⿱十異戈"
+  },
+  "户": {
+   "radical": "户",
+   "decomposition": "⿱丶尸"
+  },
+  "房": {
+   "radical": "户",
+   "decomposition": "⿸户方"
+  },
+  "所": {
+   "radical": "户",
+   "decomposition": "⿰户斤"
+  },
+  "扇": {
+   "radical": "户",
+   "decomposition": "⿸户羽"
+  },
+  "手": {
+   "radical": "手",
+   "decomposition": null
+  },
+  "才": {
+   "radical": "扌",
+   "decomposition": "⿻扌？"
+  },
+  "扎": {
+   "radical": "扌",
+   "decomposition": "⿰扌乚"
+  },
+  "扑": {
+   "radical": "扌",
+   "decomposition": "⿰扌卜"
+  },
+  "打": {
+   "radical": "扌",
+   "decomposition": "⿰扌丁"
+  },
+  "扔": {
+   "radical": "扌",
+   "decomposition": "⿰扌乃"
+  },
+  "托": {
+   "radical": "扌",
+   "decomposition": "⿰扌乇"
+  },
+  "扣": {
+   "radical": "扌",
+   "decomposition": "⿰扌口"
+  },
+  "执": {
+   "radical": "扌",
+   "decomposition": "⿰扌丸"
+  },
+  "扩": {
+   "radical": "扌",
+   "decomposition": "⿰扌广"
+  },
+  "扫": {
+   "radical": "扌",
+   "decomposition": "⿰扌彐"
+  },
+  "扬": {
+   "radical": "扌",
+   "decomposition": "⿰扌昜"
+  },
+  "扭": {
+   "radical": "扌",
+   "decomposition": "⿰扌丑"
+  },
+  "扮": {
+   "radical": "扌",
+   "decomposition": "⿰扌分"
+  },
+  "扰": {
+   "radical": "扌",
+   "decomposition": "⿰扌尤"
+  },
+  "扶": {
+   "radical": "扌",
+   "decomposition": "⿰扌夫"
+  },
+  "批": {
+   "radical": "扌",
+   "decomposition": "⿰扌比"
+  },
+  "找": {
+   "radical": "扌",
+   "decomposition": "⿰扌戈"
+  },
+  "承": {
+   "radical": "手",
+   "decomposition": "⿻⿻了三？"
+  },
+  "技": {
+   "radical": "扌",
+   "decomposition": "⿰扌支"
+  },
+  "抄": {
+   "radical": "扌",
+   "decomposition": "⿰扌少"
+  },
+  "把": {
+   "radical": "扌",
+   "decomposition": "⿰扌巴"
+  },
+  "抑": {
+   "radical": "扌",
+   "decomposition": "⿰扌卬"
+  },
+  "抓": {
+   "radical": "扌",
+   "decomposition": "⿰扌爪"
+  },
+  "投": {
+   "radical": "扌",
+   "decomposition": "⿰扌殳"
+  },
+  "抗": {
+   "radical": "扌",
+   "decomposition": "⿰扌亢"
+  },
+  "折": {
+   "radical": "扌",
+   "decomposition": "⿰扌斤"
+  },
+  "抛": {
+   "radical": "扌",
+   "decomposition": "⿰扌⿺九力"
+  },
+  "抢": {
+   "radical": "扌",
+   "decomposition": "⿰扌仓"
+  },
+  "护": {
+   "radical": "扌",
+   "decomposition": "⿰扌户"
+  },
+  "报": {
+   "radical": "扌",
+   "decomposition": "⿰扌⿸卩又"
+  },
+  "披": {
+   "radical": "扌",
+   "decomposition": "⿰扌皮"
+  },
+  "抬": {
+   "radical": "扌",
+   "decomposition": "⿰扌台"
+  },
+  "抱": {
+   "radical": "扌",
+   "decomposition": "⿰扌包"
+  },
+  "抵": {
+   "radical": "扌",
+   "decomposition": "⿰扌氐"
+  },
+  "押": {
+   "radical": "扌",
+   "decomposition": "⿰扌甲"
+  },
+  "抽": {
+   "radical": "扌",
+   "decomposition": "⿰扌由"
+  },
+  "担": {
+   "radical": "扌",
+   "decomposition": "⿰扌旦"
+  },
+  "拆": {
+   "radical": "扌",
+   "decomposition": "⿰扌斥"
+  },
+  "拉": {
+   "radical": "扌",
+   "decomposition": "⿰扌立"
+  },
+  "拍": {
+   "radical": "扌",
+   "decomposition": "⿰扌白"
+  },
+  "拐": {
+   "radical": "扌",
+   "decomposition": "⿰扌另"
+  },
+  "拒": {
+   "radical": "扌",
+   "decomposition": "⿰扌巨"
+  },
+  "拔": {
+   "radical": "扌",
+   "decomposition": "⿰扌犮"
+  },
+  "拖": {
+   "radical": "扌",
+   "decomposition": "⿰扌⿱亻也"
+  },
+  "招": {
+   "radical": "扌",
+   "decomposition": "⿰扌召"
+  },
+  "拜": {
+   "radical": "手",
+   "decomposition": "⿰手手"
+  },
+  "拟": {
+   "radical": "扌",
+   "decomposition": "⿰扌以"
+  },
+  "拥": {
+   "radical": "扌",
+   "decomposition": "⿰扌用"
+  },
+  "拦": {
+   "radical": "扌",
+   "decomposition": "⿰扌兰"
+  },
+  "拨": {
+   "radical": "扌",
+   "decomposition": "⿰扌发"
+  },
+  "择": {
+   "radical": "扌",
+   "decomposition": "⿰扌？"
+  },
+  "括": {
+   "radical": "扌",
+   "decomposition": "⿰扌舌"
+  },
+  "拼": {
+   "radical": "扌",
+   "decomposition": "⿰扌并"
+  },
+  "拾": {
+   "radical": "扌",
+   "decomposition": "⿰扌合"
+  },
+  "拿": {
+   "radical": "手",
+   "decomposition": "⿱合手"
+  },
+  "持": {
+   "radical": "扌",
+   "decomposition": "⿰扌寺"
+  },
+  "挂": {
+   "radical": "扌",
+   "decomposition": "⿰扌圭"
+  },
+  "指": {
+   "radical": "扌",
+   "decomposition": "⿰扌旨"
+  },
+  "按": {
+   "radical": "扌",
+   "decomposition": "⿰扌安"
+  },
+  "挑": {
+   "radical": "扌",
+   "decomposition": "⿰扌兆"
+  },
+  "挖": {
+   "radical": "扌",
+   "decomposition": "⿰扌穵"
+  },
+  "挡": {
+   "radical": "扌",
+   "decomposition": "⿰扌当"
+  },
+  "挣": {
+   "radical": "扌",
+   "decomposition": "⿰扌争"
+  },
+  "挤": {
+   "radical": "扌",
+   "decomposition": "⿰扌齐"
+  },
+  "挥": {
+   "radical": "扌",
+   "decomposition": "⿰扌军"
+  },
+  "挫": {
+   "radical": "扌",
+   "decomposition": "⿰扌坐"
+  },
+  "挺": {
+   "radical": "扌",
+   "decomposition": "⿰扌廷"
+  },
+  "捉": {
+   "radical": "扌",
+   "decomposition": "⿰扌足"
+  },
+  "捐": {
+   "radical": "扌",
+   "decomposition": "⿰扌肙"
+  },
+  "捕": {
+   "radical": "扌",
+   "decomposition": "⿰扌甫"
+  },
+  "损": {
+   "radical": "扌",
+   "decomposition": "⿰扌员"
+  },
+  "捡": {
+   "radical": "扌",
+   "decomposition": "⿰扌佥"
+  },
+  "换": {
+   "radical": "扌",
+   "decomposition": "⿰扌奂"
+  },
+  "捧": {
+   "radical": "扌",
+   "decomposition": "⿰扌奉"
+  },
+  "据": {
+   "radical": "扌",
+   "decomposition": "⿰扌居"
+  },
+  "捷": {
+   "radical": "扌",
+   "decomposition": "⿰扌疌"
+  },
+  "授": {
+   "radical": "扌",
+   "decomposition": "⿰扌受"
+  },
+  "掉": {
+   "radical": "扌",
+   "decomposition": "⿰扌卓"
+  },
+  "掌": {
+   "radical": "手",
+   "decomposition": "⿱尚手"
+  },
+  "掏": {
+   "radical": "扌",
+   "decomposition": "⿰扌匋"
+  },
+  "排": {
+   "radical": "扌",
+   "decomposition": "⿰扌非"
+  },
+  "探": {
+   "radical": "扌",
+   "decomposition": "⿰扌⿱？木"
+  },
+  "接": {
+   "radical": "扌",
+   "decomposition": "⿰扌妾"
+  },
+  "控": {
+   "radical": "扌",
+   "decomposition": "⿰扌空"
+  },
+  "推": {
+   "radical": "扌",
+   "decomposition": "⿰扌隹"
+  },
+  "措": {
+   "radical": "扌",
+   "decomposition": "⿰扌昔"
+  },
+  "描": {
+   "radical": "扌",
+   "decomposition": "⿰扌苗"
+  },
+  "提": {
+   "radical": "扌",
+   "decomposition": "⿰扌是"
+  },
+  "插": {
+   "radical": "扌",
+   "decomposition": "⿰扌臿"
+  },
+  "握": {
+   "radical": "扌",
+   "decomposition": "⿰扌屋"
+  },
+  "援": {
+   "radical": "扌",
+   "decomposition": "⿰扌爰"
+  },
+  "搜": {
+   "radical": "扌",
+   "decomposition": "⿰扌叟"
+  },
+  "搞": {
+   "radical": "扌",
+   "decomposition": "⿰扌高"
+  },
+  "搬": {
+   "radical": "扌",
+   "decomposition": "⿰扌般"
+  },
+  "搭": {
+   "radical": "扌",
+   "decomposition": "⿰扌荅"
+  },
+  "携": {
+   "radical": "扌",
+   "decomposition": "⿰扌隽"
+  },
+  "摄": {
+   "radical": "扌",
+   "decomposition": "⿰扌聂"
+  },
+  "摆": {
+   "radical": "扌",
+   "decomposition": "⿰扌罢"
+  },
+  "摇": {
+   "radical": "扌",
+   "decomposition": "⿰扌䍃"
+  },
+  "摔": {
+   "radical": "扌",
+   "decomposition": "⿰扌率"
+  },
+  "摘": {
+   "radical": "扌",
+   "decomposition": "⿰扌啇"
+  },
+  "摩": {
+   "radical": "手",
+   "decomposition": "⿸麻手"
+  },
+  "摸": {
+   "radical": "扌",
+   "decomposition": "⿰扌莫"
+  },
+  "撑": {
+   "radical": "扌",
+   "decomposition": "⿰扌掌"
+  },
+  "撒": {
+   "radical": "扌",
+   "decomposition": "⿰扌散"
+  },
+  "撞": {
+   "radical": "扌",
+   "decomposition": "⿰扌童"
+  },
+  "撤": {
+   "radical": "扌",
+   "decomposition": "⿲扌育攵"
+  },
+  "播": {
+   "radical": "扌",
+   "decomposition": "⿰扌番"
+  },
+  "擅": {
+   "radical": "扌",
+   "decomposition": "⿰扌亶"
+  },
+  "操": {
+   "radical": "扌",
+   "decomposition": "⿰扌喿"
+  },
+  "擦": {
+   "radical": "扌",
+   "decomposition": "⿰扌察"
+  },
+  "支": {
+   "radical": "支",
+   "decomposition": "⿱十又"
+  },
+  "收": {
+   "radical": "攵",
+   "decomposition": "⿰丩攵"
+  },
+  "改": {
+   "radical": "攵",
+   "decomposition": "⿰己攵"
+  },
+  "攻": {
+   "radical": "攵",
+   "decomposition": "⿰工攵"
+  },
+  "放": {
+   "radical": "攵",
+   "decomposition": "⿰方攵"
+  },
+  "政": {
+   "radical": "攵",
+   "decomposition": "⿰正攵"
+  },
+  "故": {
+   "radical": "攵",
+   "decomposition": "⿰古攵"
+  },
+  "效": {
+   "radical": "攵",
+   "decomposition": "⿰交攵"
+  },
+  "敌": {
+   "radical": "舌",
+   "decomposition": "⿰舌攵"
+  },
+  "敏": {
+   "radical": "攵",
+   "decomposition": "⿰每攵"
+  },
+  "救": {
+   "radical": "攵",
+   "decomposition": "⿰求攵"
+  },
+  "教": {
+   "radical": "攵",
+   "decomposition": "⿰孝攵"
+  },
+  "敢": {
+   "radical": "攵",
+   "decomposition": "⿰⿱？耳攵"
+  },
+  "散": {
+   "radical": "攵",
+   "decomposition": "⿰⿱？⺼攵"
+  },
+  "敬": {
+   "radical": "攵",
+   "decomposition": "⿰苟攵"
+  },
+  "数": {
+   "radical": "攵",
+   "decomposition": "⿰娄攵"
+  },
+  "敲": {
+   "radical": "攴",
+   "decomposition": "⿰高攴"
+  },
+  "整": {
+   "radical": "攵",
+   "decomposition": "⿱敕正"
+  },
+  "文": {
+   "radical": "文",
+   "decomposition": "⿱亠乂"
+  },
+  "斗": {
+   "radical": "斗",
+   "decomposition": "⿻十？"
+  },
+  "料": {
+   "radical": "斗",
+   "decomposition": "⿰米斗"
+  },
+  "斜": {
+   "radical": "斗",
+   "decomposition": "⿰余斗"
+  },
+  "斤": {
+   "radical": "斤",
+   "decomposition": "⿸厂下"
+  },
+  "断": {
+   "radical": "斤",
+   "decomposition": "⿰⿺？米斤"
+  },
+  "新": {
+   "radical": "斤",
+   "decomposition": "⿰亲斤"
+  },
+  "方": {
+   "radical": "方",
+   "decomposition": "⿱亠？"
+  },
+  "施": {
+   "radical": "方",
+   "decomposition": "⿰方㐌"
+  },
+  "旁": {
+   "radical": "方",
+   "decomposition": "⿱立方"
+  },
+  "旅": {
+   "radical": "方",
+   "decomposition": "⿰方⿱？氏"
+  },
+  "旋": {
+   "radical": "方",
+   "decomposition": "⿰方⿱？疋"
+  },
+  "族": {
+   "radical": "方",
+   "decomposition": "⿰方⿱？矢"
+  },
+  "旗": {
+   "radical": "方",
+   "decomposition": "⿰方⿱？其"
+  },
+  "无": {
+   "radical": "无",
+   "decomposition": "⿱一尢"
+  },
+  "既": {
+   "radical": "旡",
+   "decomposition": "⿰？旡"
+  },
+  "日": {
+   "radical": "日",
+   "decomposition": "⿴口一"
+  },
+  "旦": {
+   "radical": "日",
+   "decomposition": "⿱日一"
+  },
+  "旧": {
+   "radical": "日",
+   "decomposition": "⿰丨日"
+  },
+  "早": {
+   "radical": "日",
+   "decomposition": "⿱日十"
+  },
+  "旬": {
+   "radical": "日",
+   "decomposition": "⿹勹日"
+  },
+  "旱": {
+   "radical": "日",
+   "decomposition": "⿱日干"
+  },
+  "时": {
+   "radical": "日",
+   "decomposition": "⿰日寸"
+  },
+  "昂": {
+   "radical": "日",
+   "decomposition": "⿱日卬"
+  },
+  "昆": {
+   "radical": "日",
+   "decomposition": "⿱日比"
+  },
+  "明": {
+   "radical": "日",
+   "decomposition": "⿰日月"
+  },
+  "易": {
+   "radical": "日",
+   "decomposition": "⿱日勿"
+  },
+  "星": {
+   "radical": "日",
+   "decomposition": "⿱日生"
+  },
+  "映": {
+   "radical": "日",
+   "decomposition": "⿰日央"
+  },
+  "春": {
+   "radical": "日",
+   "decomposition": "⿱？日"
+  },
+  "昨": {
+   "radical": "日",
+   "decomposition": "⿰日乍"
+  },
+  "是": {
+   "radical": "日",
+   "decomposition": "⿱日疋"
+  },
+  "显": {
+   "radical": "日",
+   "decomposition": "⿱日业"
+  },
+  "晒": {
+   "radical": "日",
+   "decomposition": "⿰日西"
+  },
+  "晕": {
+   "radical": "日",
+   "decomposition": "⿱日军"
+  },
+  "晚": {
+   "radical": "日",
+   "decomposition": "⿰日免"
+  },
+  "晨": {
+   "radical": "日",
+   "decomposition": "⿱日辰"
+  },
+  "普": {
+   "radical": "日",
+   "decomposition": "⿱並日"
+  },
+  "景": {
+   "radical": "日",
+   "decomposition": "⿱日京"
+  },
+  "晰": {
+   "radical": "日",
+   "decomposition": "⿰日析"
+  },
+  "晴": {
+   "radical": "日",
+   "decomposition": "⿰日青"
+  },
+  "智": {
+   "radical": "日",
+   "decomposition": "⿱知日"
+  },
+  "晾": {
+   "radical": "日",
+   "decomposition": "⿰日京"
+  },
+  "暂": {
+   "radical": "日",
+   "decomposition": "⿱斩日"
+  },
+  "暑": {
+   "radical": "日",
+   "decomposition": "⿱日者"
+  },
+  "暖": {
+   "radical": "日",
+   "decomposition": "⿰日爰"
+  },
+  "暗": {
+   "radical": "日",
+   "decomposition": "⿰日音"
+  },
+  "暴": {
+   "radical": "日",
+   "decomposition": "⿱日⿱共水"
+  },
+  "曲": {
+   "radical": "曰",
+   "decomposition": "⿻曰⿰丨丨"
+  },
+  "更": {
+   "radical": "曰",
+   "decomposition": "⿱一⿻曰乂"
+  },
+  "曾": {
+   "radical": "曰",
+   "decomposition": "⿳丷？日"
+  },
+  "替": {
+   "radical": "曰",
+   "decomposition": "⿱⿰夫夫日"
+  },
+  "最": {
+   "radical": "曰",
+   "decomposition": "⿱日取"
+  },
+  "月": {
+   "radical": "月",
+   "decomposition": "⿵冂二"
+  },
+  "有": {
+   "radical": "月",
+   "decomposition": "⿸？月"
+  },
+  "朋": {
+   "radical": "月",
+   "decomposition": "⿰月月"
+  },
+  "服": {
+   "radical": "月",
+   "decomposition": "⿰月⿸卩又"
+  },
+  "朗": {
+   "radical": "月",
+   "decomposition": "⿰良月"
+  },
+  "望": {
+   "radical": "月",
+   "decomposition": "⿱⿰亡月王"
+  },
+  "朝": {
+   "radical": "月",
+   "decomposition": "⿰龺月"
+  },
+  "期": {
+   "radical": "月",
+   "decomposition": "⿰其月"
+  },
+  "木": {
+   "radical": "木",
+   "decomposition": "⿻十八"
+  },
+  "未": {
+   "radical": "木",
+   "decomposition": "⿻一木"
+  },
+  "末": {
+   "radical": "木",
+   "decomposition": "⿻木一"
+  },
+  "本": {
+   "radical": "木",
+   "decomposition": "⿻木一"
+  },
+  "术": {
+   "radical": "木",
+   "decomposition": "⿺木丶"
+  },
+  "朴": {
+   "radical": "木",
+   "decomposition": "⿰木卜"
+  },
+  "朵": {
+   "radical": "木",
+   "decomposition": "⿱几木"
+  },
+  "机": {
+   "radical": "木",
+   "decomposition": "⿰木几"
+  },
+  "杀": {
+   "radical": "木",
+   "decomposition": "⿱乂木"
+  },
+  "杂": {
+   "radical": "木",
+   "decomposition": "⿱九木"
+  },
+  "权": {
+   "radical": "木",
+   "decomposition": "⿰木又"
+  },
+  "李": {
+   "radical": "木",
+   "decomposition": "⿱木子"
+  },
+  "材": {
+   "radical": "木",
+   "decomposition": "⿰木才"
+  },
+  "村": {
+   "radical": "木",
+   "decomposition": "⿰木寸"
+  },
+  "束": {
+   "radical": "木",
+   "decomposition": "⿻木口"
+  },
+  "条": {
+   "radical": "木",
+   "decomposition": "⿱夂木"
+  },
+  "来": {
+   "radical": "木",
+   "decomposition": "⿻未丷"
+  },
+  "杯": {
+   "radical": "木",
+   "decomposition": "⿰木不"
+  },
+  "杰": {
+   "radical": "木",
+   "decomposition": "⿱木灬"
+  },
+  "松": {
+   "radical": "木",
+   "decomposition": "⿰木公"
+  },
+  "板": {
+   "radical": "木",
+   "decomposition": "⿰木反"
+  },
+  "极": {
+   "radical": "木",
+   "decomposition": "⿰木及"
+  },
+  "构": {
+   "radical": "木",
+   "decomposition": "⿰木勾"
+  },
+  "析": {
+   "radical": "木",
+   "decomposition": "⿰木斤"
+  },
+  "枕": {
+   "radical": "木",
+   "decomposition": "⿰木冘"
+  },
+  "林": {
+   "radical": "木",
+   "decomposition": "⿰木木"
+  },
+  "果": {
+   "radical": "木",
+   "decomposition": "⿱田木"
+  },
+  "枝": {
+   "radical": "木",
+   "decomposition": "⿰木支"
+  },
+  "枪": {
+   "radical": "木",
+   "decomposition": "⿰木仓"
+  },
+  "枯": {
+   "radical": "木",
+   "decomposition": "⿰木古"
+  },
+  "架": {
+   "radical": "木",
+   "decomposition": "⿱加木"
+  },
+  "某": {
+   "radical": "木",
+   "decomposition": "⿱甘木"
+  },
+  "染": {
+   "radical": "木",
+   "decomposition": "⿱氿木"
+  },
+  "柔": {
+   "radical": "木",
+   "decomposition": "⿱矛木"
+  },
+  "柜": {
+   "radical": "木",
+   "decomposition": "⿰木巨"
+  },
+  "查": {
+   "radical": "木",
+   "decomposition": "⿱木旦"
+  },
+  "柴": {
+   "radical": "木",
+   "decomposition": "⿱此木"
+  },
+  "柿": {
+   "radical": "木",
+   "decomposition": "⿰木市"
+  },
+  "标": {
+   "radical": "木",
+   "decomposition": "⿰木示"
+  },
+  "栋": {
+   "radical": "木",
+   "decomposition": "⿰木东"
+  },
+  "栏": {
+   "radical": "木",
+   "decomposition": "⿰木兰"
+  },
+  "树": {
+   "radical": "木",
+   "decomposition": "⿰木对"
+  },
+  "校": {
+   "radical": "木",
+   "decomposition": "⿰木交"
+  },
+  "株": {
+   "radical": "木",
+   "decomposition": "⿰木朱"
+  },
+  "样": {
+   "radical": "木",
+   "decomposition": "⿰木羊"
+  },
+  "核": {
+   "radical": "木",
+   "decomposition": "⿰木亥"
+  },
+  "根": {
+   "radical": "木",
+   "decomposition": "⿰木艮"
+  },
+  "格": {
+   "radical": "木",
+   "decomposition": "⿰木各"
+  },
+  "桃": {
+   "radical": "木",
+   "decomposition": "⿰木兆"
+  },
+  "案": {
+   "radical": "木",
+   "decomposition": "⿱安木"
+  },
+  "桌": {
+   "radical": "木",
+   "decomposition": "⿱卓木"
+  },
+  "档": {
+   "radical": "木",
+   "decomposition": "⿰木当"
+  },
+  "桥": {
+   "radical": "木",
+   "decomposition": "⿰木乔"
+  },
+  "桶": {
+   "radical": "木",
+   "decomposition": "⿰木甬"
+  },
+  "梁": {
+   "radical": "木",
+   "decomposition": "⿱⿰氵刅木"
+  },
+  "梅": {
+   "radical": "木",
+   "decomposition": "⿰木每"
+  },
+  "梦": {
+   "radical": "木",
+   "decomposition": "⿱林夕"
+  },
+  "梨": {
+   "radical": "木",
+   "decomposition": "⿱利木"
+  },
+  "梯": {
+   "radical": "木",
+   "decomposition": "⿰木弟"
+  },
+  "械": {
+   "radical": "木",
+   "decomposition": "⿰木戒"
+  },
+  "检": {
+   "radical": "木",
+   "decomposition": "⿰木佥"
+  },
+  "棉": {
+   "radical": "木",
+   "decomposition": "⿰木帛"
+  },
+  "棋": {
+   "radical": "木",
+   "decomposition": "⿰木其"
+  },
+  "棍": {
+   "radical": "木",
+   "decomposition": "⿰木昆"
+  },
+  "棒": {
+   "radical": "木",
+   "decomposition": "⿰木奉"
+  },
+  "棕": {
+   "radical": "木",
+   "decomposition": "⿰木宗"
+  },
+  "森": {
+   "radical": "木",
+   "decomposition": "⿱木⿰木木"
+  },
+  "棵": {
+   "radical": "木",
+   "decomposition": "⿰木果"
+  },
+  "椅": {
+   "radical": "木",
+   "decomposition": "⿰木奇"
+  },
+  "植": {
+   "radical": "木",
+   "decomposition": "⿰木直"
+  },
+  "椎": {
+   "radical": "木",
+   "decomposition": "⿰木隹"
+  },
+  "椒": {
+   "radical": "木",
+   "decomposition": "⿰木叔"
+  },
+  "楚": {
+   "radical": "木",
+   "decomposition": "⿱林疋"
+  },
+  "楼": {
+   "radical": "木",
+   "decomposition": "⿰木娄"
+  },
+  "概": {
+   "radical": "木",
+   "decomposition": "⿰木既"
+  },
+  "榜": {
+   "radical": "木",
+   "decomposition": "⿰木旁"
+  },
+  "模": {
+   "radical": "木",
+   "decomposition": "⿰木莫"
+  },
+  "横": {
+   "radical": "木",
+   "decomposition": "⿰木黄"
+  },
+  "橘": {
+   "radical": "木",
+   "decomposition": "⿰木矞"
+  },
+  "橙": {
+   "radical": "木",
+   "decomposition": "⿰木登"
+  },
+  "橡": {
+   "radical": "木",
+   "decomposition": "⿰木象"
+  },
+  "欠": {
+   "radical": "欠",
+   "decomposition": "⿱⺈人"
+  },
+  "次": {
+   "radical": "欠",
+   "decomposition": "⿰冫欠"
+  },
+  "欢": {
+   "radical": "欠",
+   "decomposition": "⿰又欠"
+  },
+  "欣": {
+   "radical": "欠",
+   "decomposition": "⿰斤欠"
+  },
+  "欧": {
+   "radical": "欠",
+   "decomposition": "⿰区欠"
+  },
+  "欲": {
+   "radical": "欠",
+   "decomposition": "⿰谷欠"
+  },
+  "欺": {
+   "radical": "欠",
+   "decomposition": "⿰其欠"
+  },
+  "款": {
+   "radical": "欠",
+   "decomposition": "⿰⿱士示欠"
+  },
+  "歇": {
+   "radical": "欠",
+   "decomposition": "⿰曷欠"
+  },
+  "歉": {
+   "radical": "欠",
+   "decomposition": "⿰兼欠"
+  },
+  "歌": {
+   "radical": "欠",
+   "decomposition": "⿰哥欠"
+  },
+  "止": {
+   "radical": "止",
+   "decomposition": "⿻上丨"
+  },
+  "正": {
+   "radical": "止",
+   "decomposition": "⿱一止"
+  },
+  "此": {
+   "radical": "止",
+   "decomposition": "⿰止匕"
+  },
+  "步": {
+   "radical": "止",
+   "decomposition": "⿱止？"
+  },
+  "武": {
+   "radical": "止",
+   "decomposition": "⿸一⿹弋止"
+  },
+  "歪": {
+   "radical": "止",
+   "decomposition": "⿱不正"
+  },
+  "死": {
+   "radical": "歹",
+   "decomposition": "⿸歹匕"
+  },
+  "殊": {
+   "radical": "歹",
+   "decomposition": "⿰歹朱"
+  },
+  "残": {
+   "radical": "歹",
+   "decomposition": "⿰歹戋"
+  },
+  "殖": {
+   "radical": "歹",
+   "decomposition": "⿰歹直"
+  },
+  "段": {
+   "radical": "殳",
+   "decomposition": "⿰？殳"
+  },
+  "母": {
+   "radical": "母",
+   "decomposition": null
+  },
+  "每": {
+   "radical": "母",
+   "decomposition": "⿱？母"
+  },
+  "毒": {
+   "radical": "母",
+   "decomposition": "⿱龶母"
+  },
+  "比": {
+   "radical": "比",
+   "decomposition": "⿰匕匕"
+  },
+  "毕": {
+   "radical": "比",
+   "decomposition": "⿱比十"
+  },
+  "毛": {
+   "radical": "毛",
+   "decomposition": "⿻乇一"
+  },
+  "毫": {
+   "radical": "毛",
+   "decomposition": "⿱⿳亠口冖毛"
+  },
+  "氏": {
+   "radical": "氏",
+   "decomposition": null
+  },
+  "民": {
+   "radical": "民",
+   "decomposition": "⿻巳戈"
+  },
+  "气": {
+   "radical": "气",
+   "decomposition": "⿱亻？"
+  },
+  "氛": {
+   "radical": "气",
+   "decomposition": "⿹气分"
+  },
+  "氧": {
+   "radical": "气",
+   "decomposition": "⿹气羊"
+  },
+  "水": {
+   "radical": "水",
+   "decomposition": "⿻亅？"
+  },
+  "永": {
+   "radical": "水",
+   "decomposition": "⿱？水"
+  },
+  "汁": {
+   "radical": "氵",
+   "decomposition": "⿰氵十"
+  },
+  "求": {
+   "radical": "氺",
+   "decomposition": "⿻一氺"
+  },
+  "汇": {
+   "radical": "氵",
+   "decomposition": "⿰氵匚"
+  },
+  "汉": {
+   "radical": "氵",
+   "decomposition": "⿰氵又"
+  },
+  "汗": {
+   "radical": "氵",
+   "decomposition": "⿰氵干"
+  },
+  "江": {
+   "radical": "氵",
+   "decomposition": "⿰氵工"
+  },
+  "池": {
+   "radical": "氵",
+   "decomposition": "⿰氵也"
+  },
+  "污": {
+   "radical": "氵",
+   "decomposition": "⿰氵亏"
+  },
+  "汤": {
+   "radical": "氵",
+   "decomposition": "⿰氵昜"
+  },
+  "汰": {
+   "radical": "氵",
+   "decomposition": "⿰氵太"
+  },
+  "汽": {
+   "radical": "氵",
+   "decomposition": "⿰氵气"
+  },
+  "沃": {
+   "radical": "氵",
+   "decomposition": "⿰氵夭"
+  },
+  "沉": {
+   "radical": "氵",
+   "decomposition": "⿰氵冗"
+  },
+  "沙": {
+   "radical": "氵",
+   "decomposition": "⿰氵少"
+  },
+  "沟": {
+   "radical": "氵",
+   "decomposition": "⿰氵勾"
+  },
+  "没": {
+   "radical": "氵",
+   "decomposition": "⿰氵殳"
+  },
+  "河": {
+   "radical": "氵",
+   "decomposition": "⿰氵可"
+  },
+  "油": {
+   "radical": "氵",
+   "decomposition": "⿰氵由"
+  },
+  "治": {
+   "radical": "氵",
+   "decomposition": "⿰氵台"
+  },
+  "沿": {
+   "radical": "氵",
+   "decomposition": "⿰氵⿱几口"
+  },
+  "泉": {
+   "radical": "水",
+   "decomposition": "⿱白水"
+  },
+  "法": {
+   "radical": "氵",
+   "decomposition": "⿰氵去"
+  },
+  "泛": {
+   "radical": "氵",
+   "decomposition": "⿰氵乏"
+  },
+  "泡": {
+   "radical": "氵",
+   "decomposition": "⿰氵包"
+  },
+  "泥": {
+   "radical": "氵",
+   "decomposition": "⿰氵尼"
+  },
+  "注": {
+   "radical": "氵",
+   "decomposition": "⿰氵主"
+  },
+  "泪": {
+   "radical": "氵",
+   "decomposition": "⿰氵目"
+  },
+  "泳": {
+   "radical": "氵",
+   "decomposition": "⿰氵永"
+  },
+  "泼": {
+   "radical": "氵",
+   "decomposition": "⿰氵发"
+  },
+  "洁": {
+   "radical": "氵",
+   "decomposition": "⿰氵吉"
+  },
+  "洋": {
+   "radical": "氵",
+   "decomposition": "⿰氵羊"
+  },
+  "洒": {
+   "radical": "氵",
+   "decomposition": "⿰氵西"
+  },
+  "洗": {
+   "radical": "氵",
+   "decomposition": "⿰氵先"
+  },
+  "洞": {
+   "radical": "氵",
+   "decomposition": "⿰氵同"
+  },
+  "洪": {
+   "radical": "氵",
+   "decomposition": "⿰氵共"
+  },
+  "洲": {
+   "radical": "氵",
+   "decomposition": "⿰氵州"
+  },
+  "活": {
+   "radical": "氵",
+   "decomposition": "⿰氵舌"
+  },
+  "派": {
+   "radical": "氵",
+   "decomposition": "⿰氵⿸？氏"
+  },
+  "流": {
+   "radical": "氵",
+   "decomposition": "⿰氵㐬"
+  },
+  "浅": {
+   "radical": "氵",
+   "decomposition": "⿰氵戋"
+  },
+  "浆": {
+   "radical": "水",
+   "decomposition": "⿱⿰丬夕水"
+  },
+  "浇": {
+   "radical": "氵",
+   "decomposition": "⿰氵尧"
+  },
+  "测": {
+   "radical": "氵",
+   "decomposition": "⿰氵则"
+  },
+  "济": {
+   "radical": "氵",
+   "decomposition": "⿰氵齐"
+  },
+  "浏": {
+   "radical": "氵",
+   "decomposition": "⿰氵刘"
+  },
+  "浓": {
+   "radical": "氵",
+   "decomposition": "⿰氵农"
+  },
+  "浪": {
+   "radical": "氵",
+   "decomposition": "⿰氵良"
+  },
+  "浮": {
+   "radical": "氵",
+   "decomposition": "⿰氵孚"
+  },
+  "浴": {
+   "radical": "氵",
+   "decomposition": "⿰氵谷"
+  },
+  "海": {
+   "radical": "氵",
+   "decomposition": "⿰氵每"
+  },
+  "消": {
+   "radical": "氵",
+   "decomposition": "⿰氵肖"
+  },
+  "涉": {
+   "radical": "氵",
+   "decomposition": "⿰氵步"
+  },
+  "涌": {
+   "radical": "氵",
+   "decomposition": "⿰氵甬"
+  },
+  "润": {
+   "radical": "氵",
+   "decomposition": "⿰氵闰"
+  },
+  "涨": {
+   "radical": "氵",
+   "decomposition": "⿰氵张"
+  },
+  "液": {
+   "radical": "氵",
+   "decomposition": "⿰氵夜"
+  },
+  "涵": {
+   "radical": "氵",
+   "decomposition": "⿰氵函"
+  },
+  "淋": {
+   "radical": "氵",
+   "decomposition": "⿰氵林"
+  },
+  "淘": {
+   "radical": "氵",
+   "decomposition": "⿰氵匋"
+  },
+  "淡": {
+   "radical": "氵",
+   "decomposition": "⿰氵炎"
+  },
+  "深": {
+   "radical": "氵",
+   "decomposition": "⿰氵罙"
+  },
+  "混": {
+   "radical": "氵",
+   "decomposition": "⿰氵昆"
+  },
+  "淹": {
+   "radical": "氵",
+   "decomposition": "⿰氵奄"
+  },
+  "添": {
+   "radical": "氵",
+   "decomposition": "⿰氵忝"
+  },
+  "清": {
+   "radical": "氵",
+   "decomposition": "⿰氵青"
+  },
+  "渐": {
+   "radical": "氵",
+   "decomposition": "⿰氵斩"
+  },
+  "渠": {
+   "radical": "氵",
+   "decomposition": "⿱洰木"
+  },
+  "渡": {
+   "radical": "氵",
+   "decomposition": "⿰氵度"
+  },
+  "温": {
+   "radical": "氵",
+   "decomposition": "⿰氵昷"
+  },
+  "港": {
+   "radical": "氵",
+   "decomposition": "⿰氵巷"
+  },
+  "渴": {
+   "radical": "氵",
+   "decomposition": "⿰氵曷"
+  },
+  "游": {
+   "radical": "氵",
+   "decomposition": "⿰氵斿"
+  },
+  "湖": {
+   "radical": "氵",
+   "decomposition": "⿰氵胡"
+  },
+  "湿": {
+   "radical": "氵",
+   "decomposition": "⿰氵显"
+  },
+  "源": {
+   "radical": "氵",
+   "decomposition": "⿰氵原"
+  },
+  "滑": {
+   "radical": "氵",
+   "decomposition": "⿰氵骨"
+  },
+  "滚": {
+   "radical": "氵",
+   "decomposition": "⿰氵衮"
+  },
+  "满": {
+   "radical": "氵",
+   "decomposition": "⿰氵⿱艹两"
+  },
+  "滴": {
+   "radical": "氵",
+   "decomposition": "⿰氵啇"
+  },
+  "漂": {
+   "radical": "氵",
+   "decomposition": "⿰氵票"
+  },
+  "漏": {
+   "radical": "氵",
+   "decomposition": "⿰氵屚"
+  },
+  "演": {
+   "radical": "氵",
+   "decomposition": "⿰氵寅"
+  },
+  "漠": {
+   "radical": "氵",
+   "decomposition": "⿰氵莫"
+  },
+  "漫": {
+   "radical": "氵",
+   "decomposition": "⿰氵曼"
+  },
+  "漱": {
+   "radical": "氵",
+   "decomposition": "⿰氵欶"
+  },
+  "潜": {
+   "radical": "氵",
+   "decomposition": "⿰氵替"
+  },
+  "潮": {
+   "radical": "氵",
+   "decomposition": "⿰氵朝"
+  },
+  "澡": {
+   "radical": "氵",
+   "decomposition": "⿰氵喿"
+  },
+  "激": {
+   "radical": "氵",
+   "decomposition": "⿰氵敫"
+  },
+  "火": {
+   "radical": "火",
+   "decomposition": "⿻丷人"
+  },
+  "灭": {
+   "radical": "火",
+   "decomposition": "⿱一火"
+  },
+  "灯": {
+   "radical": "火",
+   "decomposition": "⿰火丁"
+  },
+  "灰": {
+   "radical": "火",
+   "decomposition": "⿸？火"
+  },
+  "灵": {
+   "radical": "彐",
+   "decomposition": "⿱彐火"
+  },
+  "灾": {
+   "radical": "火",
+   "decomposition": "⿱宀火"
+  },
+  "炎": {
+   "radical": "火",
+   "decomposition": "⿱火火"
+  },
+  "炒": {
+   "radical": "火",
+   "decomposition": "⿰火少"
+  },
+  "炸": {
+   "radical": "火",
+   "decomposition": "⿰火乍"
+  },
+  "点": {
+   "radical": "灬",
+   "decomposition": "⿱占灬"
+  },
+  "炼": {
+   "radical": "火",
+   "decomposition": "⿰火柬"
+  },
+  "烂": {
+   "radical": "火",
+   "decomposition": "⿰火兰"
+  },
+  "烈": {
+   "radical": "灬",
+   "decomposition": "⿱列灬"
+  },
+  "烟": {
+   "radical": "火",
+   "decomposition": "⿰火因"
+  },
+  "烤": {
+   "radical": "火",
+   "decomposition": "⿰火考"
+  },
+  "烦": {
+   "radical": "火",
+   "decomposition": "⿰火页"
+  },
+  "烧": {
+   "radical": "火",
+   "decomposition": "⿰火尧"
+  },
+  "烫": {
+   "radical": "火",
+   "decomposition": "⿱汤火"
+  },
+  "热": {
+   "radical": "灬",
+   "decomposition": "⿱执灬"
+  },
+  "焦": {
+   "radical": "灬",
+   "decomposition": "⿱隹灬"
+  },
+  "然": {
+   "radical": "灬",
+   "decomposition": "⿱肰灬"
+  },
+  "煤": {
+   "radical": "火",
+   "decomposition": "⿰火某"
+  },
+  "照": {
+   "radical": "灬",
+   "decomposition": "⿱昭灬"
+  },
+  "煮": {
+   "radical": "灬",
+   "decomposition": "⿱者灬"
+  },
+  "熊": {
+   "radical": "灬",
+   "decomposition": "⿱能灬"
+  },
+  "熟": {
+   "radical": "灬",
+   "decomposition": "⿱孰灬"
+  },
+  "熬": {
+   "radical": "灬",
+   "decomposition": "⿱敖灬"
+  },
+  "燃": {
+   "radical": "火",
+   "decomposition": "⿰火然"
+  },
+  "燥": {
+   "radical": "火",
+   "decomposition": "⿰火喿"
+  },
+  "爆": {
+   "radical": "火",
+   "decomposition": "⿰火暴"
+  },
+  "爬": {
+   "radical": "爪",
+   "decomposition": "⿺爪巴"
+  },
+  "爱": {
+   "radical": "爫",
+   "decomposition": "⿱⿱爫冖友"
+  },
+  "父": {
+   "radical": "父",
+   "decomposition": "⿱八乂"
+  },
+  "爷": {
+   "radical": "父",
+   "decomposition": "⿱父卩"
+  },
+  "爸": {
+   "radical": "父",
+   "decomposition": "⿱父巴"
+  },
+  "片": {
+   "radical": "片",
+   "decomposition": "⿸？？"
+  },
+  "版": {
+   "radical": "片",
+   "decomposition": "⿰片反"
+  },
+  "牌": {
+   "radical": "片",
+   "decomposition": "⿰片卑"
+  },
+  "牙": {
+   "radical": "牙",
+   "decomposition": null
+  },
+  "牛": {
+   "radical": "牛",
+   "decomposition": null
+  },
+  "牢": {
+   "radical": "牛",
+   "decomposition": "⿱宀牛"
+  },
+  "物": {
+   "radical": "牛",
+   "decomposition": "⿰牛勿"
+  },
+  "牵": {
+   "radical": "大",
+   "decomposition": "⿱大⿱冖牛"
+  },
+  "特": {
+   "radical": "牛",
+   "decomposition": "⿰牛寺"
+  },
+  "犯": {
+   "radical": "犭",
+   "decomposition": "⿰犭㔾"
+  },
+  "状": {
+   "radical": "犬",
+   "decomposition": "⿰丬犬"
+  },
+  "犹": {
+   "radical": "犭",
+   "decomposition": "⿰犭尤"
+  },
+  "狂": {
+   "radical": "犭",
+   "decomposition": "⿰犭王"
+  },
+  "狗": {
+   "radical": "犭",
+   "decomposition": "⿰犭句"
+  },
+  "狠": {
+   "radical": "犭",
+   "decomposition": "⿰犭艮"
+  },
+  "独": {
+   "radical": "犭",
+   "decomposition": "⿰犭虫"
+  },
+  "狮": {
+   "radical": "犭",
+   "decomposition": "⿰犭师"
+  },
+  "狼": {
+   "radical": "犭",
+   "decomposition": "⿰犭良"
+  },
+  "猜": {
+   "radical": "犭",
+   "decomposition": "⿰犭青"
+  },
+  "猪": {
+   "radical": "犭",
+   "decomposition": "⿰犭者"
+  },
+  "猫": {
+   "radical": "犭",
+   "decomposition": "⿰犭苗"
+  },
+  "献": {
+   "radical": "犬",
+   "decomposition": "⿰南犬"
+  },
+  "猴": {
+   "radical": "犭",
+   "decomposition": "⿰犭侯"
+  },
+  "率": {
+   "radical": "玄",
+   "decomposition": "⿱亠⿱⿻幺？十"
+  },
+  "玉": {
+   "radical": "玉",
+   "decomposition": "⿻王丶"
+  },
+  "王": {
+   "radical": "王",
+   "decomposition": "⿱一土"
+  },
+  "玩": {
+   "radical": "王",
+   "decomposition": "⿰王元"
+  },
+  "玫": {
+   "radical": "王",
+   "decomposition": "⿰王攵"
+  },
+  "环": {
+   "radical": "王",
+   "decomposition": "⿰王不"
+  },
+  "现": {
+   "radical": "王",
+   "decomposition": "⿰王见"
+  },
+  "玻": {
+   "radical": "王",
+   "decomposition": "⿰王皮"
+  },
+  "珍": {
+   "radical": "王",
+   "decomposition": "⿰王⿱人彡"
+  },
+  "珠": {
+   "radical": "王",
+   "decomposition": "⿰王朱"
+  },
+  "班": {
+   "radical": "王",
+   "decomposition": "⿲王刂王"
+  },
+  "球": {
+   "radical": "王",
+   "decomposition": "⿰王求"
+  },
+  "理": {
+   "radical": "王",
+   "decomposition": "⿰王里"
+  },
+  "琴": {
+   "radical": "王",
+   "decomposition": "⿱玨今"
+  },
+  "瑰": {
+   "radical": "王",
+   "decomposition": "⿰王鬼"
+  },
+  "璃": {
+   "radical": "王",
+   "decomposition": "⿰王离"
+  },
+  "瓜": {
+   "radical": "瓜",
+   "decomposition": "⿵？厶"
+  },
+  "瓶": {
+   "radical": "瓦",
+   "decomposition": "⿰并瓦"
+  },
+  "瓷": {
+   "radical": "瓦",
+   "decomposition": "⿱次瓦"
+  },
+  "甚": {
+   "radical": "甘",
+   "decomposition": "⿱甘匹"
+  },
+  "甜": {
+   "radical": "甘",
+   "decomposition": "⿰舌甘"
+  },
+  "生": {
+   "radical": "生",
+   "decomposition": "⿻一土"
+  },
+  "甥": {
+   "radical": "生",
+   "decomposition": "⿰生男"
+  },
+  "用": {
+   "radical": "用",
+   "decomposition": "⿵冂？"
+  },
+  "田": {
+   "radical": "田",
+   "decomposition": "⿵冂土"
+  },
+  "由": {
+   "radical": "田",
+   "decomposition": "田"
+  },
+  "甲": {
+   "radical": "田",
+   "decomposition": "⿻冂？"
+  },
+  "申": {
+   "radical": "田",
+   "decomposition": "⿻日丨"
+  },
+  "电": {
+   "radical": "曰",
+   "decomposition": "⿻曰乚"
+  },
+  "男": {
+   "radical": "田",
+   "decomposition": "⿱田力"
+  },
+  "画": {
+   "radical": "田",
+   "decomposition": "⿱一⿶凵田"
+  },
+  "畅": {
+   "radical": "日",
+   "decomposition": "⿰申昜"
+  },
+  "界": {
+   "radical": "田",
+   "decomposition": "⿱田介"
+  },
+  "留": {
+   "radical": "田",
+   "decomposition": "⿱卯田"
+  },
+  "略": {
+   "radical": "田",
+   "decomposition": "⿰田各"
+  },
+  "番": {
+   "radical": "田",
+   "decomposition": "⿱⿱？米田"
+  },
+  "疑": {
+   "radical": "疋",
+   "decomposition": "⿰⿱匕矢⿱？疋"
+  },
+  "疗": {
+   "radical": "疒",
+   "decomposition": "⿸疒了"
+  },
+  "疫": {
+   "radical": "疒",
+   "decomposition": "⿸疒殳"
+  },
+  "疯": {
+   "radical": "疒",
+   "decomposition": "⿸疒风"
+  },
+  "疲": {
+   "radical": "疒",
+   "decomposition": "⿸疒皮"
+  },
+  "疼": {
+   "radical": "疒",
+   "decomposition": "⿸疒冬"
+  },
+  "疾": {
+   "radical": "疒",
+   "decomposition": "⿸疒矢"
+  },
+  "病": {
+   "radical": "疒",
+   "decomposition": "⿸疒丙"
+  },
+  "症": {
+   "radical": "疒",
+   "decomposition": "⿸疒正"
+  },
+  "痒": {
+   "radical": "疒",
+   "decomposition": "⿸疒羊"
+  },
+  "痕": {
+   "radical": "疒",
+   "decomposition": "⿸疒艮"
+  },
+  "痛": {
+   "radical": "疒",
+   "decomposition": "⿸疒甬"
+  },
+  "瘦": {
+   "radical": "疒",
+   "decomposition": "⿸疒叟"
+  },
+  "登": {
+   "radical": "癶",
+   "decomposition": "⿱癶豆"
+  },
+  "白": {
+   "radical": "白",
+   "decomposition": "⿻？日"
+  },
+  "百": {
+   "radical": "白",
+   "decomposition": "⿱一白"
+  },
+  "的": {
+   "radical": "白",
+   "decomposition": "⿰白勺"
+  },
+  "皇": {
+   "radical": "白",
+   "decomposition": "⿱白王"
+  },
+  "皮": {
+   "radical": "皮",
+   "decomposition": "⿸？攴"
+  },
+  "盆": {
+   "radical": "皿",
+   "decomposition": "⿱分皿"
+  },
+  "益": {
+   "radical": "皿",
+   "decomposition": "⿱水皿"
+  },
+  "盐": {
+   "radical": "皿",
+   "decomposition": "⿱圤皿"
+  },
+  "监": {
+   "radical": "皿",
+   "decomposition": "⿱？皿"
+  },
+  "盒": {
+   "radical": "皿",
+   "decomposition": "⿱合皿"
+  },
+  "盖": {
+   "radical": "皿",
+   "decomposition": "⿱羊皿"
+  },
+  "盘": {
+   "radical": "皿",
+   "decomposition": "⿱舟皿"
+  },
+  "盛": {
+   "radical": "皿",
+   "decomposition": "⿱成皿"
+  },
+  "目": {
+   "radical": "目",
+   "decomposition": "⿴口二"
+  },
+  "盲": {
+   "radical": "目",
+   "decomposition": "⿱亡目"
+  },
+  "直": {
+   "radical": "目",
+   "decomposition": "⿳十目一"
+  },
+  "相": {
+   "radical": "目",
+   "decomposition": "⿰木目"
+  },
+  "盼": {
+   "radical": "目",
+   "decomposition": "⿰目分"
+  },
+  "盾": {
+   "radical": "目",
+   "decomposition": "⿸厂⿱十目"
+  },
+  "省": {
+   "radical": "目",
+   "decomposition": "⿱少目"
+  },
+  "眉": {
+   "radical": "目",
+   "decomposition": "⿸尸目"
+  },
+  "看": {
+   "radical": "目",
+   "decomposition": "⿱手目"
+  },
+  "真": {
+   "radical": "目",
+   "decomposition": "⿱直几"
+  },
+  "眠": {
+   "radical": "目",
+   "decomposition": "⿰目民"
+  },
+  "眼": {
+   "radical": "目",
+   "decomposition": "⿰目艮"
+  },
+  "着": {
+   "radical": "目",
+   "decomposition": "⿸羊目"
+  },
+  "睁": {
+   "radical": "目",
+   "decomposition": "⿰目争"
+  },
+  "睛": {
+   "radical": "目",
+   "decomposition": "⿰目青"
+  },
+  "睡": {
+   "radical": "目",
+   "decomposition": "⿰目垂"
+  },
+  "督": {
+   "radical": "目",
+   "decomposition": "⿱叔目"
+  },
+  "瞧": {
+   "radical": "目",
+   "decomposition": "⿰目焦"
+  },
+  "瞬": {
+   "radical": "目",
+   "decomposition": "⿰目舜"
+  },
+  "矛": {
+   "radical": "矛",
+   "decomposition": null
+  },
+  "知": {
+   "radical": "矢",
+   "decomposition": "⿰矢口"
+  },
+  "矩": {
+   "radical": "矢",
+   "decomposition": "⿰矢巨"
+  },
+  "短": {
+   "radical": "矢",
+   "decomposition": "⿰矢豆"
+  },
+  "矮": {
+   "radical": "矢",
+   "decomposition": "⿰矢委"
+  },
+  "石": {
+   "radical": "石",
+   "decomposition": "⿸厂口"
+  },
+  "矿": {
+   "radical": "石",
+   "decomposition": "⿰石广"
+  },
+  "码": {
+   "radical": "石",
+   "decomposition": "⿰石马"
+  },
+  "砍": {
+   "radical": "石",
+   "decomposition": "⿰石欠"
+  },
+  "研": {
+   "radical": "石",
+   "decomposition": "⿰石开"
+  },
+  "砖": {
+   "radical": "石",
+   "decomposition": "⿰石专"
+  },
+  "破": {
+   "radical": "石",
+   "decomposition": "⿰石皮"
+  },
+  "础": {
+   "radical": "石",
+   "decomposition": "⿰石出"
+  },
+  "硕": {
+   "radical": "石",
+   "decomposition": "⿰石页"
+  },
+  "硬": {
+   "radical": "石",
+   "decomposition": "⿰石更"
+  },
+  "确": {
+   "radical": "石",
+   "decomposition": "⿰石角"
+  },
+  "碌": {
+   "radical": "石",
+   "decomposition": "⿰石录"
+  },
+  "碍": {
+   "radical": "石",
+   "decomposition": "⿰石㝵"
+  },
+  "碎": {
+   "radical": "石",
+   "decomposition": "⿰石卒"
+  },
+  "碗": {
+   "radical": "石",
+   "decomposition": "⿰石宛"
+  },
+  "碰": {
+   "radical": "石",
+   "decomposition": "⿰石並"
+  },
+  "碳": {
+   "radical": "石",
+   "decomposition": "⿰石炭"
+  },
+  "示": {
+   "radical": "示",
+   "decomposition": "⿱二小"
+  },
+  "礼": {
+   "radical": "礻",
+   "decomposition": "⿰礻乚"
+  },
+  "社": {
+   "radical": "礻",
+   "decomposition": "⿰礻土"
+  },
+  "祖": {
+   "radical": "礻",
+   "decomposition": "⿰礻且"
+  },
+  "祝": {
+   "radical": "礻",
+   "decomposition": "⿰礻兄"
+  },
+  "神": {
+   "radical": "礻",
+   "decomposition": "⿰礻申"
+  },
+  "祥": {
+   "radical": "礻",
+   "decomposition": "⿰礻羊"
+  },
+  "票": {
+   "radical": "示",
+   "decomposition": "⿱覀示"
+  },
+  "祸": {
+   "radical": "礻",
+   "decomposition": "⿰礻呙"
+  },
+  "禁": {
+   "radical": "示",
+   "decomposition": "⿱林示"
+  },
+  "福": {
+   "radical": "礻",
+   "decomposition": "⿰礻畐"
+  },
+  "离": {
+   "radical": "禸",
+   "decomposition": "⿱⿱亠凶禸"
+  },
+  "秀": {
+   "radical": "禾",
+   "decomposition": "⿱禾乃"
+  },
+  "私": {
+   "radical": "禾",
+   "decomposition": "⿰禾厶"
+  },
+  "秋": {
+   "radical": "禾",
+   "decomposition": "⿰禾火"
+  },
+  "种": {
+   "radical": "禾",
+   "decomposition": "⿰禾中"
+  },
+  "科": {
+   "radical": "禾",
+   "decomposition": "⿰禾斗"
+  },
+  "秒": {
+   "radical": "禾",
+   "decomposition": "⿰禾少"
+  },
+  "秘": {
+   "radical": "禾",
+   "decomposition": "⿰禾必"
+  },
+  "租": {
+   "radical": "禾",
+   "decomposition": "⿰禾且"
+  },
+  "秩": {
+   "radical": "禾",
+   "decomposition": "⿰禾失"
+  },
+  "积": {
+   "radical": "禾",
+   "decomposition": "⿰禾只"
+  },
+  "称": {
+   "radical": "禾",
+   "decomposition": "⿰禾尔"
+  },
+  "移": {
+   "radical": "禾",
+   "decomposition": "⿰禾多"
+  },
+  "程": {
+   "radical": "禾",
+   "decomposition": "⿰禾呈"
+  },
+  "稍": {
+   "radical": "禾",
+   "decomposition": "⿰禾肖"
+  },
+  "税": {
+   "radical": "禾",
+   "decomposition": "⿰禾兑"
+  },
+  "稳": {
+   "radical": "禾",
+   "decomposition": "⿰禾急"
+  },
+  "稻": {
+   "radical": "禾",
+   "decomposition": "⿰禾舀"
+  },
+  "稼": {
+   "radical": "禾",
+   "decomposition": "⿰禾家"
+  },
+  "稿": {
+   "radical": "禾",
+   "decomposition": "⿰禾高"
+  },
+  "究": {
+   "radical": "穴",
+   "decomposition": "⿱穴九"
+  },
+  "穷": {
+   "radical": "穴",
+   "decomposition": "⿱穴力"
+  },
+  "空": {
+   "radical": "穴",
+   "decomposition": "⿱穴工"
+  },
+  "穿": {
+   "radical": "穴",
+   "decomposition": "⿱穴牙"
+  },
+  "突": {
+   "radical": "穴",
+   "decomposition": "⿱穴犬"
+  },
+  "窄": {
+   "radical": "穴",
+   "decomposition": "⿱穴乍"
+  },
+  "窗": {
+   "radical": "穴",
+   "decomposition": "⿱穴囱"
+  },
+  "立": {
+   "radical": "立",
+   "decomposition": "⿳亠丷一"
+  },
+  "竖": {
+   "radical": "立",
+   "decomposition": "⿱⿰刂又立"
+  },
+  "站": {
+   "radical": "立",
+   "decomposition": "⿰立占"
+  },
+  "竞": {
+   "radical": "立",
+   "decomposition": "⿱立兄"
+  },
+  "竟": {
+   "radical": "立",
+   "decomposition": "⿱音儿"
+  },
+  "章": {
+   "radical": "立",
+   "decomposition": "⿱音十"
+  },
+  "童": {
+   "radical": "立",
+   "decomposition": "⿱立里"
+  },
+  "端": {
+   "radical": "立",
+   "decomposition": "⿰立耑"
+  },
+  "竹": {
+   "radical": "竹",
+   "decomposition": "⿰？？"
+  },
+  "笑": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮夭"
+  },
+  "笔": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮毛"
+  },
+  "符": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮付"
+  },
+  "笨": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮本"
+  },
+  "第": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮弟"
+  },
+  "笼": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮龙"
+  },
+  "等": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮寺"
+  },
+  "筑": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮巩"
+  },
+  "筒": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮同"
+  },
+  "答": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮合"
+  },
+  "策": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮朿"
+  },
+  "筛": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮师"
+  },
+  "筷": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮快"
+  },
+  "筹": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮寿"
+  },
+  "签": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮佥"
+  },
+  "简": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮间"
+  },
+  "算": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮具"
+  },
+  "管": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮官"
+  },
+  "箭": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮前"
+  },
+  "箱": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮相"
+  },
+  "篇": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮扁"
+  },
+  "篮": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮监"
+  },
+  "籍": {
+   "radical": "⺮",
+   "decomposition": "⿱⺮耤"
+  },
+  "米": {
+   "radical": "米",
+   "decomposition": "⿻丷木"
+  },
+  "类": {
+   "radical": "大",
+   "decomposition": "⿱米大"
+  },
+  "粉": {
+   "radical": "米",
+   "decomposition": "⿰米分"
+  },
+  "粒": {
+   "radical": "米",
+   "decomposition": "⿰米立"
+  },
+  "粗": {
+   "radical": "米",
+   "decomposition": "⿰米且"
+  },
+  "粘": {
+   "radical": "米",
+   "decomposition": "⿰米占"
+  },
+  "粥": {
+   "radical": "米",
+   "decomposition": "⿲弓米弓"
+  },
+  "粮": {
+   "radical": "米",
+   "decomposition": "⿰米良"
+  },
+  "粽": {
+   "radical": "米",
+   "decomposition": "⿰米宗"
+  },
+  "精": {
+   "radical": "米",
+   "decomposition": "⿰米青"
+  },
+  "糊": {
+   "radical": "米",
+   "decomposition": "⿰米胡"
+  },
+  "糕": {
+   "radical": "米",
+   "decomposition": "⿰米羔"
+  },
+  "糖": {
+   "radical": "米",
+   "decomposition": "⿰米唐"
+  },
+  "糟": {
+   "radical": "米",
+   "decomposition": "⿰米曹"
+  },
+  "系": {
+   "radical": "糸",
+   "decomposition": "⿱丿糸"
+  },
+  "素": {
+   "radical": "糸",
+   "decomposition": "⿱龶糸"
+  },
+  "索": {
+   "radical": "糸",
+   "decomposition": "⿱⿱十冖糸"
+  },
+  "紧": {
+   "radical": "糸",
+   "decomposition": "⿱⿰？又糸"
+  },
+  "紫": {
+   "radical": "糸",
+   "decomposition": "⿱此糸"
+  },
+  "累": {
+   "radical": "糸",
+   "decomposition": "⿱田糸"
+  },
+  "繁": {
+   "radical": "糸",
+   "decomposition": "⿱敏糸"
+  },
+  "纠": {
+   "radical": "纟",
+   "decomposition": "⿰纟丩"
+  },
+  "红": {
+   "radical": "纟",
+   "decomposition": "⿰纟工"
+  },
+  "约": {
+   "radical": "纟",
+   "decomposition": "⿰纟勺"
+  },
+  "级": {
+   "radical": "纟",
+   "decomposition": "⿰纟及"
+  },
+  "纪": {
+   "radical": "纟",
+   "decomposition": "⿰纟己"
+  },
+  "纯": {
+   "radical": "纟",
+   "decomposition": "⿰纟屯"
+  },
+  "纳": {
+   "radical": "纟",
+   "decomposition": "⿰纟内"
+  },
+  "纷": {
+   "radical": "纟",
+   "decomposition": "⿰纟分"
+  },
+  "纸": {
+   "radical": "纟",
+   "decomposition": "⿰纟氏"
+  },
+  "线": {
+   "radical": "纟",
+   "decomposition": "⿰纟戋"
+  },
+  "练": {
+   "radical": "纟",
+   "decomposition": "⿰纟柬"
+  },
+  "组": {
+   "radical": "纟",
+   "decomposition": "⿰纟且"
+  },
+  "细": {
+   "radical": "纟",
+   "decomposition": "⿰纟田"
+  },
+  "织": {
+   "radical": "纟",
+   "decomposition": "⿰纟只"
+  },
+  "终": {
+   "radical": "纟",
+   "decomposition": "⿰纟冬"
+  },
+  "绍": {
+   "radical": "纟",
+   "decomposition": "⿰纟召"
+  },
+  "经": {
+   "radical": "纟",
+   "decomposition": "⿰纟⿱？工"
+  },
+  "绒": {
+   "radical": "纟",
+   "decomposition": "⿰纟戎"
+  },
+  "结": {
+   "radical": "纟",
+   "decomposition": "⿰纟吉"
+  },
+  "绕": {
+   "radical": "纟",
+   "decomposition": "⿰纟尧"
+  },
+  "绘": {
+   "radical": "纟",
+   "decomposition": "⿰纟会"
+  },
+  "给": {
+   "radical": "纟",
+   "decomposition": "⿰纟合"
+  },
+  "络": {
+   "radical": "纟",
+   "decomposition": "⿰纟各"
+  },
+  "绝": {
+   "radical": "纟",
+   "decomposition": "⿰纟色"
+  },
+  "统": {
+   "radical": "纟",
+   "decomposition": "⿰纟充"
+  },
+  "继": {
+   "radical": "纟",
+   "decomposition": "⿰纟⿺？米"
+  },
+  "绩": {
+   "radical": "纟",
+   "decomposition": "⿰纟责"
+  },
+  "绪": {
+   "radical": "纟",
+   "decomposition": "⿰纟者"
+  },
+  "续": {
+   "radical": "纟",
+   "decomposition": "⿰纟卖"
+  },
+  "维": {
+   "radical": "纟",
+   "decomposition": "⿰纟隹"
+  },
+  "综": {
+   "radical": "纟",
+   "decomposition": "⿰纟宗"
+  },
+  "绿": {
+   "radical": "纟",
+   "decomposition": "⿰纟录"
+  },
+  "缓": {
+   "radical": "纟",
+   "decomposition": "⿰纟爰"
+  },
+  "编": {
+   "radical": "纟",
+   "decomposition": "⿰纟扁"
+  },
+  "缩": {
+   "radical": "纟",
+   "decomposition": "⿰纟宿"
+  },
+  "缺": {
+   "radical": "缶",
+   "decomposition": "⿰缶夬"
+  },
+  "罐": {
+   "radical": "缶",
+   "decomposition": "⿰缶雚"
+  },
+  "网": {
+   "radical": "网",
+   "decomposition": "⿵冂⿰乂乂"
+  },
+  "罕": {
+   "radical": "⺳",
+   "decomposition": "⿱⺳干"
+  },
+  "罚": {
+   "radical": "罒",
+   "decomposition": "⿱罒⿰讠刂"
+  },
+  "罪": {
+   "radical": "罒",
+   "decomposition": "⿱罒非"
+  },
+  "置": {
+   "radical": "罒",
+   "decomposition": "⿱罒直"
+  },
+  "羊": {
+   "radical": "羊",
+   "decomposition": "⿱丷？"
+  },
+  "美": {
+   "radical": "羊",
+   "decomposition": "⿱羊大"
+  },
+  "羞": {
+   "radical": "羊",
+   "decomposition": "⿸羊丑"
+  },
+  "羡": {
+   "radical": "羊",
+   "decomposition": "⿱羊次"
+  },
+  "群": {
+   "radical": "羊",
+   "decomposition": "⿰君羊"
+  },
+  "羽": {
+   "radical": "羽",
+   "decomposition": "⿰习习"
+  },
+  "翅": {
+   "radical": "羽",
+   "decomposition": "⿺支羽"
+  },
+  "翻": {
+   "radical": "羽",
+   "decomposition": "⿰番羽"
+  },
+  "老": {
+   "radical": "老",
+   "decomposition": "⿱耂匕"
+  },
+  "考": {
+   "radical": "耂",
+   "decomposition": "⿸耂丂"
+  },
+  "者": {
+   "radical": "耂",
+   "decomposition": "⿸耂日"
+  },
+  "而": {
+   "radical": "而",
+   "decomposition": null
+  },
+  "耐": {
+   "radical": "而",
+   "decomposition": "⿰而寸"
+  },
+  "耗": {
+   "radical": "耒",
+   "decomposition": "⿰耒毛"
+  },
+  "耳": {
+   "radical": "耳",
+   "decomposition": "⿻？二"
+  },
+  "耽": {
+   "radical": "耳",
+   "decomposition": "⿰耳冘"
+  },
+  "聊": {
+   "radical": "耳",
+   "decomposition": "⿰耳卯"
+  },
+  "职": {
+   "radical": "耳",
+   "decomposition": "⿰耳只"
+  },
+  "联": {
+   "radical": "耳",
+   "decomposition": "⿰耳关"
+  },
+  "聘": {
+   "radical": "耳",
+   "decomposition": "⿰耳甹"
+  },
+  "聚": {
+   "radical": "耳",
+   "decomposition": "⿱取乑"
+  },
+  "聪": {
+   "radical": "耳",
+   "decomposition": "⿰耳总"
+  },
+  "肃": {
+   "radical": "肀",
+   "decomposition": "⿱肀？"
+  },
+  "肉": {
+   "radical": "肉",
+   "decomposition": "⿻冂仌"
+  },
+  "肌": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼几"
+  },
+  "肖": {
+   "radical": "⺼",
+   "decomposition": "⿱⺌⺼"
+  },
+  "肚": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼土"
+  },
+  "肝": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼干"
+  },
+  "肠": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼昜"
+  },
+  "股": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼殳"
+  },
+  "肤": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼夫"
+  },
+  "肥": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼巴"
+  },
+  "肩": {
+   "radical": "⺼",
+   "decomposition": "⿸户⺼"
+  },
+  "肪": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼方"
+  },
+  "肯": {
+   "radical": "⺼",
+   "decomposition": "⿱止⺼"
+  },
+  "育": {
+   "radical": "⺼",
+   "decomposition": "⿱⿱亠厶⺼"
+  },
+  "肺": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼巿"
+  },
+  "肿": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼中"
+  },
+  "胁": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼办"
+  },
+  "胃": {
+   "radical": "⺼",
+   "decomposition": "⿱田⺼"
+  },
+  "胆": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼旦"
+  },
+  "背": {
+   "radical": "⺼",
+   "decomposition": "⿱北⺼"
+  },
+  "胖": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼半"
+  },
+  "胜": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼生"
+  },
+  "胞": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼包"
+  },
+  "胡": {
+   "radical": "⺼",
+   "decomposition": "⿰古⺼"
+  },
+  "胳": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼各"
+  },
+  "胶": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼交"
+  },
+  "胸": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼匈"
+  },
+  "能": {
+   "radical": "⺼",
+   "decomposition": "⿰⿱厶⺼⿱匕匕"
+  },
+  "脂": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼旨"
+  },
+  "脆": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼危"
+  },
+  "脏": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼庄"
+  },
+  "脑": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼⿱亠凶"
+  },
+  "脖": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼孛"
+  },
+  "脚": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼却"
+  },
+  "脱": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼兑"
+  },
+  "脸": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼佥"
+  },
+  "脾": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼卑"
+  },
+  "腐": {
+   "radical": "肉",
+   "decomposition": "⿸广⿱付肉"
+  },
+  "腔": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼空"
+  },
+  "腰": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼要"
+  },
+  "腿": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼退"
+  },
+  "膀": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼旁"
+  },
+  "膊": {
+   "radical": "⺼",
+   "decomposition": "⿰⺼尃"
+  },
+  "膏": {
+   "radical": "⺼",
+   "decomposition": "⿱高⺼"
+  },
+  "臂": {
+   "radical": "⺼",
+   "decomposition": "⿱辟⺼"
+  },
+  "臣": {
+   "radical": "臣",
+   "decomposition": "⿷匚⿻⿱丨丨？"
+  },
+  "自": {
+   "radical": "自",
+   "decomposition": "⿻目？"
+  },
+  "臭": {
+   "radical": "自",
+   "decomposition": "⿱自犬"
+  },
+  "至": {
+   "radical": "至",
+   "decomposition": "⿱⿱一厶土"
+  },
+  "致": {
+   "radical": "至",
+   "decomposition": "⿰至攵"
+  },
+  "舅": {
+   "radical": "臼",
+   "decomposition": "⿱臼男"
+  },
+  "舌": {
+   "radical": "舌",
+   "decomposition": "⿱千口"
+  },
+  "舍": {
+   "radical": "舌",
+   "decomposition": "⿱人舌"
+  },
+  "舒": {
+   "radical": "舌",
+   "decomposition": "⿰舍予"
+  },
+  "舞": {
+   "radical": "舛",
+   "decomposition": "⿱無舛"
+  },
+  "航": {
+   "radical": "舟",
+   "decomposition": "⿰舟亢"
+  },
+  "般": {
+   "radical": "舟",
+   "decomposition": "⿰舟殳"
+  },
+  "船": {
+   "radical": "舟",
+   "decomposition": "⿰舟⿱几口"
+  },
+  "艘": {
+   "radical": "舟",
+   "decomposition": "⿰舟叟"
+  },
+  "良": {
+   "radical": "艮",
+   "decomposition": "⿱丶艮"
+  },
+  "艰": {
+   "radical": "又",
+   "decomposition": "⿰又艮"
+  },
+  "色": {
+   "radical": "色",
+   "decomposition": "⿱⺈巴"
+  },
+  "艳": {
+   "radical": "色",
+   "decomposition": "⿰丰色"
+  },
+  "艺": {
+   "radical": "艹",
+   "decomposition": "⿱艹乙"
+  },
+  "节": {
+   "radical": "艹",
+   "decomposition": "⿱艹？"
+  },
+  "花": {
+   "radical": "艹",
+   "decomposition": "⿱艹化"
+  },
+  "苦": {
+   "radical": "艹",
+   "decomposition": "⿱艹古"
+  },
+  "英": {
+   "radical": "艹",
+   "decomposition": "⿱艹央"
+  },
+  "苹": {
+   "radical": "艹",
+   "decomposition": "⿱艹平"
+  },
+  "范": {
+   "radical": "艹",
+   "decomposition": "⿱艹氾"
+  },
+  "茄": {
+   "radical": "艹",
+   "decomposition": "⿱艹加"
+  },
+  "茶": {
+   "radical": "艹",
+   "decomposition": "⿱艹⿱人木"
+  },
+  "草": {
+   "radical": "艹",
+   "decomposition": "⿱艹早"
+  },
+  "荐": {
+   "radical": "艹",
+   "decomposition": "⿱艹存"
+  },
+  "荣": {
+   "radical": "艹",
+   "decomposition": "⿱艹⿱冖木"
+  },
+  "药": {
+   "radical": "艹",
+   "decomposition": "⿱艹约"
+  },
+  "获": {
+   "radical": "艹",
+   "decomposition": "⿱艹犾"
+  },
+  "菊": {
+   "radical": "艹",
+   "decomposition": "⿱艹匊"
+  },
+  "菌": {
+   "radical": "艹",
+   "decomposition": "⿱艹囷"
+  },
+  "菜": {
+   "radical": "艹",
+   "decomposition": "⿱艹采"
+  },
+  "萄": {
+   "radical": "艹",
+   "decomposition": "⿱艹匋"
+  },
+  "营": {
+   "radical": "艹",
+   "decomposition": "⿱艹⿱冖吕"
+  },
+  "落": {
+   "radical": "艹",
+   "decomposition": "⿱艹洛"
+  },
+  "著": {
+   "radical": "艹",
+   "decomposition": "⿱艹者"
+  },
+  "葡": {
+   "radical": "艹",
+   "decomposition": "⿱艹匍"
+  },
+  "蓄": {
+   "radical": "艹",
+   "decomposition": "⿱艹畜"
+  },
+  "蓝": {
+   "radical": "艹",
+   "decomposition": "⿱艹监"
+  },
+  "蔬": {
+   "radical": "艹",
+   "decomposition": "⿱艹疏"
+  },
+  "蕉": {
+   "radical": "艹",
+   "decomposition": "⿱艹焦"
+  },
+  "薄": {
+   "radical": "艹",
+   "decomposition": "⿱艹溥"
+  },
+  "薪": {
+   "radical": "艹",
+   "decomposition": "⿱艹新"
+  },
+  "薯": {
+   "radical": "艹",
+   "decomposition": "⿱艹署"
+  },
+  "藏": {
+   "radical": "艹",
+   "decomposition": "⿱艹臧"
+  },
+  "虎": {
+   "radical": "虎",
+   "decomposition": "⿸虍几"
+  },
+  "虑": {
+   "radical": "心",
+   "decomposition": "⿸虍心"
+  },
+  "虚": {
+   "radical": "虍",
+   "decomposition": "⿸虍业"
+  },
+  "虫": {
+   "radical": "虫",
+   "decomposition": "⿱中？"
+  },
+  "虹": {
+   "radical": "虫",
+   "decomposition": "⿰虫工"
+  },
+  "虽": {
+   "radical": "虫",
+   "decomposition": "⿱口虫"
+  },
+  "蚁": {
+   "radical": "虫",
+   "decomposition": "⿰虫义"
+  },
+  "蚂": {
+   "radical": "虫",
+   "decomposition": "⿰虫马"
+  },
+  "蛇": {
+   "radical": "虫",
+   "decomposition": "⿰虫它"
+  },
+  "蛋": {
+   "radical": "虫",
+   "decomposition": "⿱疋虫"
+  },
+  "蜂": {
+   "radical": "虫",
+   "decomposition": "⿰虫夆"
+  },
+  "蜜": {
+   "radical": "虫",
+   "decomposition": "⿱宓虫"
+  },
+  "蝴": {
+   "radical": "虫",
+   "decomposition": "⿰虫胡"
+  },
+  "蝶": {
+   "radical": "虫",
+   "decomposition": "⿰虫枼"
+  },
+  "融": {
+   "radical": "鬲",
+   "decomposition": "⿰鬲虫"
+  },
+  "血": {
+   "radical": "血",
+   "decomposition": "⿱丿皿"
+  },
+  "行": {
+   "radical": "行",
+   "decomposition": "⿰彳亍"
+  },
+  "街": {
+   "radical": "行",
+   "decomposition": "⿻行圭"
+  },
+  "衡": {
+   "radical": "行",
+   "decomposition": "⿻行⿱角大"
+  },
+  "衣": {
+   "radical": "衣",
+   "decomposition": "⿱亠？"
+  },
+  "补": {
+   "radical": "衤",
+   "decomposition": "⿰衤卜"
+  },
+  "表": {
+   "radical": "衣",
+   "decomposition": "⿱毛衣"
+  },
+  "衫": {
+   "radical": "衤",
+   "decomposition": "⿰衤彡"
+  },
+  "衬": {
+   "radical": "衤",
+   "decomposition": "⿰衤寸"
+  },
+  "衰": {
+   "radical": "衣",
+   "decomposition": "⿻衣⿻口一"
+  },
+  "袋": {
+   "radical": "衣",
+   "decomposition": "⿱代衣"
+  },
+  "袖": {
+   "radical": "衤",
+   "decomposition": "⿰衤由"
+  },
+  "袜": {
+   "radical": "衤",
+   "decomposition": "⿰衤末"
+  },
+  "被": {
+   "radical": "衤",
+   "decomposition": "⿰衤皮"
+  },
+  "裁": {
+   "radical": "衣",
+   "decomposition": "⿹⿱十戈衣"
+  },
+  "装": {
+   "radical": "衣",
+   "decomposition": "⿱壮衣"
+  },
+  "裕": {
+   "radical": "衤",
+   "decomposition": "⿰衤谷"
+  },
+  "裙": {
+   "radical": "衤",
+   "decomposition": "⿰衤君"
+  },
+  "裤": {
+   "radical": "衤",
+   "decomposition": "⿰衤库"
+  },
+  "裹": {
+   "radical": "衣",
+   "decomposition": "⿻衣果"
+  },
+  "西": {
+   "radical": "西",
+   "decomposition": "⿻兀囗"
+  },
+  "要": {
+   "radical": "覀",
+   "decomposition": "⿱覀女"
+  },
+  "覆": {
+   "radical": "覀",
+   "decomposition": "⿱覀復"
+  },
+  "见": {
+   "radical": "见",
+   "decomposition": "⿵冂儿"
+  },
+  "观": {
+   "radical": "见",
+   "decomposition": "⿰又见"
+  },
+  "规": {
+   "radical": "见",
+   "decomposition": "⿰夫见"
+  },
+  "视": {
+   "radical": "见",
+   "decomposition": "⿰礻见"
+  },
+  "览": {
+   "radical": "见",
+   "decomposition": "⿱？见"
+  },
+  "觉": {
+   "radical": "见",
+   "decomposition": "⿳⺍冖见"
+  },
+  "角": {
+   "radical": "角",
+   "decomposition": "⿱⺈用"
+  },
+  "解": {
+   "radical": "角",
+   "decomposition": "⿰角⿱刀牛"
+  },
+  "触": {
+   "radical": "角",
+   "decomposition": "⿰角虫"
+  },
+  "言": {
+   "radical": "言",
+   "decomposition": "⿱亠⿱二口"
+  },
+  "誉": {
+   "radical": "言",
+   "decomposition": "⿱兴言"
+  },
+  "警": {
+   "radical": "言",
+   "decomposition": "⿱敬言"
+  },
+  "计": {
+   "radical": "讠",
+   "decomposition": "⿰讠十"
+  },
+  "订": {
+   "radical": "讠",
+   "decomposition": "⿰讠丁"
+  },
+  "认": {
+   "radical": "讠",
+   "decomposition": "⿰讠人"
+  },
+  "讨": {
+   "radical": "讠",
+   "decomposition": "⿰讠寸"
+  },
+  "让": {
+   "radical": "讠",
+   "decomposition": "⿰讠上"
+  },
+  "训": {
+   "radical": "讠",
+   "decomposition": "⿰讠川"
+  },
+  "议": {
+   "radical": "讠",
+   "decomposition": "⿰讠义"
+  },
+  "讯": {
+   "radical": "讠",
+   "decomposition": "⿰讠卂"
+  },
+  "记": {
+   "radical": "讠",
+   "decomposition": "⿰讠己"
+  },
+  "讲": {
+   "radical": "讠",
+   "decomposition": "⿰讠井"
+  },
+  "讶": {
+   "radical": "讠",
+   "decomposition": "⿰讠牙"
+  },
+  "许": {
+   "radical": "讠",
+   "decomposition": "⿰讠午"
+  },
+  "论": {
+   "radical": "讠",
+   "decomposition": "⿰讠仑"
+  },
+  "设": {
+   "radical": "讠",
+   "decomposition": "⿰讠殳"
+  },
+  "访": {
+   "radical": "讠",
+   "decomposition": "⿰讠方"
+  },
+  "证": {
+   "radical": "讠",
+   "decomposition": "⿰讠正"
+  },
+  "评": {
+   "radical": "讠",
+   "decomposition": "⿰讠平"
+  },
+  "识": {
+   "radical": "讠",
+   "decomposition": "⿰讠只"
+  },
+  "诉": {
+   "radical": "讠",
+   "decomposition": "⿰讠斥"
+  },
+  "诊": {
+   "radical": "讠",
+   "decomposition": "⿰讠㐱"
+  },
+  "词": {
+   "radical": "讠",
+   "decomposition": "⿰讠司"
+  },
+  "译": {
+   "radical": "讠",
+   "decomposition": "⿰讠？"
+  },
+  "试": {
+   "radical": "讠",
+   "decomposition": "⿰讠式"
+  },
+  "诗": {
+   "radical": "讠",
+   "decomposition": "⿰讠寺"
+  },
+  "诚": {
+   "radical": "讠",
+   "decomposition": "⿰讠成"
+  },
+  "话": {
+   "radical": "讠",
+   "decomposition": "⿰讠舌"
+  },
+  "诞": {
+   "radical": "讠",
+   "decomposition": "⿰讠延"
+  },
+  "询": {
+   "radical": "讠",
+   "decomposition": "⿰讠旬"
+  },
+  "该": {
+   "radical": "讠",
+   "decomposition": "⿰讠亥"
+  },
+  "详": {
+   "radical": "讠",
+   "decomposition": "⿰讠羊"
+  },
+  "语": {
+   "radical": "讠",
+   "decomposition": "⿰讠吾"
+  },
+  "误": {
+   "radical": "讠",
+   "decomposition": "⿰讠吴"
+  },
+  "说": {
+   "radical": "讠",
+   "decomposition": "⿰讠兑"
+  },
+  "请": {
+   "radical": "讠",
+   "decomposition": "⿰讠青"
+  },
+  "诸": {
+   "radical": "讠",
+   "decomposition": "⿰讠者"
+  },
+  "诺": {
+   "radical": "讠",
+   "decomposition": "⿰讠若"
+  },
+  "读": {
+   "radical": "讠",
+   "decomposition": "⿰讠卖"
+  },
+  "课": {
+   "radical": "讠",
+   "decomposition": "⿰讠果"
+  },
+  "谁": {
+   "radical": "讠",
+   "decomposition": "⿰讠隹"
+  },
+  "调": {
+   "radical": "讠",
+   "decomposition": "⿰讠周"
+  },
+  "谅": {
+   "radical": "讠",
+   "decomposition": "⿰讠京"
+  },
+  "谈": {
+   "radical": "讠",
+   "decomposition": "⿰讠炎"
+  },
+  "谊": {
+   "radical": "讠",
+   "decomposition": "⿰讠宜"
+  },
+  "谐": {
+   "radical": "讠",
+   "decomposition": "⿰讠皆"
+  },
+  "谓": {
+   "radical": "讠",
+   "decomposition": "⿰讠胃"
+  },
+  "谢": {
+   "radical": "讠",
+   "decomposition": "⿰讠射"
+  },
+  "谦": {
+   "radical": "讠",
+   "decomposition": "⿰讠兼"
+  },
+  "谨": {
+   "radical": "讠",
+   "decomposition": "⿰讠堇"
+  },
+  "豆": {
+   "radical": "豆",
+   "decomposition": "⿳一口⿱丷一"
+  },
+  "象": {
+   "radical": "豕",
+   "decomposition": "⿳⺈口豕"
+  },
+  "豪": {
+   "radical": "豕",
+   "decomposition": "⿱高豕"
+  },
+  "豫": {
+   "radical": "豕",
+   "decomposition": "⿰予象"
+  },
+  "貌": {
+   "radical": "豸",
+   "decomposition": "⿰豸皃"
+  },
+  "贝": {
+   "radical": "贝",
+   "decomposition": "⿵冂人"
+  },
+  "负": {
+   "radical": "贝",
+   "decomposition": "⿱⺈贝"
+  },
+  "贡": {
+   "radical": "贝",
+   "decomposition": "⿱工贝"
+  },
+  "财": {
+   "radical": "贝",
+   "decomposition": "⿰贝才"
+  },
+  "责": {
+   "radical": "贝",
+   "decomposition": "⿱龶贝"
+  },
+  "败": {
+   "radical": "贝",
+   "decomposition": "⿰贝攵"
+  },
+  "账": {
+   "radical": "贝",
+   "decomposition": "⿰贝长"
+  },
+  "货": {
+   "radical": "贝",
+   "decomposition": "⿱化贝"
+  },
+  "质": {
+   "radical": "厂",
+   "decomposition": "⿸厂⿱十贝"
+  },
+  "贫": {
+   "radical": "贝",
+   "decomposition": "⿱分贝"
+  },
+  "购": {
+   "radical": "贝",
+   "decomposition": "⿰贝勾"
+  },
+  "贯": {
+   "radical": "贝",
+   "decomposition": "⿱毌贝"
+  },
+  "贴": {
+   "radical": "贝",
+   "decomposition": "⿰贝占"
+  },
+  "贵": {
+   "radical": "贝",
+   "decomposition": "⿱⿱中一贝"
+  },
+  "贷": {
+   "radical": "贝",
+   "decomposition": "⿱代贝"
+  },
+  "贸": {
+   "radical": "贝",
+   "decomposition": "⿱卯贝"
+  },
+  "费": {
+   "radical": "贝",
+   "decomposition": "⿱弗贝"
+  },
+  "贺": {
+   "radical": "贝",
+   "decomposition": "⿱加贝"
+  },
+  "资": {
+   "radical": "贝",
+   "decomposition": "⿱次贝"
+  },
+  "赋": {
+   "radical": "贝",
+   "decomposition": "⿰贝武"
+  },
+  "赏": {
+   "radical": "贝",
+   "decomposition": "⿱尚贝"
+  },
+  "赔": {
+   "radical": "贝",
+   "decomposition": "⿰贝咅"
+  },
+  "赖": {
+   "radical": "贝",
+   "decomposition": "⿰剌贝"
+  },
+  "赚": {
+   "radical": "贝",
+   "decomposition": "⿰贝兼"
+  },
+  "赛": {
+   "radical": "贝",
+   "decomposition": "⿱宀⿱？贝"
+  },
+  "赞": {
+   "radical": "贝",
+   "decomposition": "⿱兟贝"
+  },
+  "赠": {
+   "radical": "贝",
+   "decomposition": "⿰贝曾"
+  },
+  "赢": {
+   "radical": "贝",
+   "decomposition": "⿱吂⿲⺼贝？"
+  },
+  "走": {
+   "radical": "走",
+   "decomposition": "⿱土止"
+  },
+  "赶": {
+   "radical": "走",
+   "decomposition": "⿺走干"
+  },
+  "起": {
+   "radical": "走",
+   "decomposition": "⿺走己"
+  },
+  "趁": {
+   "radical": "走",
+   "decomposition": "⿺走㐱"
+  },
+  "超": {
+   "radical": "走",
+   "decomposition": "⿺走召"
+  },
+  "越": {
+   "radical": "走",
+   "decomposition": "⿺走戉"
+  },
+  "趋": {
+   "radical": "走",
+   "decomposition": "⿺走刍"
+  },
+  "趟": {
+   "radical": "走",
+   "decomposition": "⿺走尚"
+  },
+  "趣": {
+   "radical": "走",
+   "decomposition": "⿺走取"
+  },
+  "足": {
+   "radical": "足",
+   "decomposition": "⿱口？"
+  },
+  "跃": {
+   "radical": "足",
+   "decomposition": "⿰足夭"
+  },
+  "跌": {
+   "radical": "足",
+   "decomposition": "⿰足失"
+  },
+  "跑": {
+   "radical": "足",
+   "decomposition": "⿰足包"
+  },
+  "距": {
+   "radical": "足",
+   "decomposition": "⿰足巨"
+  },
+  "跟": {
+   "radical": "足",
+   "decomposition": "⿰足艮"
+  },
+  "跪": {
+   "radical": "足",
+   "decomposition": "⿰足危"
+  },
+  "路": {
+   "radical": "足",
+   "decomposition": "⿰足各"
+  },
+  "跳": {
+   "radical": "足",
+   "decomposition": "⿰足兆"
+  },
+  "践": {
+   "radical": "足",
+   "decomposition": "⿰足戋"
+  },
+  "踏": {
+   "radical": "足",
+   "decomposition": "⿰足沓"
+  },
+  "踢": {
+   "radical": "足",
+   "decomposition": "⿰足易"
+  },
+  "踩": {
+   "radical": "足",
+   "decomposition": "⿰足采"
+  },
+  "踪": {
+   "radical": "足",
+   "decomposition": "⿰足宗"
+  },
+  "蹈": {
+   "radical": "足",
+   "decomposition": "⿰足舀"
+  },
+  "蹲": {
+   "radical": "足",
+   "decomposition": "⿰足尊"
+  },
+  "身": {
+   "radical": "身",
+   "decomposition": null
+  },
+  "躲": {
+   "radical": "身",
+   "decomposition": "⿰身朵"
+  },
+  "躺": {
+   "radical": "身",
+   "decomposition": "⿰身尚"
+  },
+  "车": {
+   "radical": "车",
+   "decomposition": "⿻七十"
+  },
+  "轨": {
+   "radical": "车",
+   "decomposition": "⿰车九"
+  },
+  "转": {
+   "radical": "车",
+   "decomposition": "⿰车专"
+  },
+  "轮": {
+   "radical": "车",
+   "decomposition": "⿰车仑"
+  },
+  "软": {
+   "radical": "车",
+   "decomposition": "⿰车欠"
+  },
+  "轻": {
+   "radical": "车",
+   "decomposition": "⿰车⿱又工"
+  },
+  "载": {
+   "radical": "戈",
+   "decomposition": "⿹哉车"
+  },
+  "较": {
+   "radical": "车",
+   "decomposition": "⿰车交"
+  },
+  "辅": {
+   "radical": "车",
+   "decomposition": "⿰车甫"
+  },
+  "辆": {
+   "radical": "车",
+   "decomposition": "⿰车两"
+  },
+  "辈": {
+   "radical": "非",
+   "decomposition": "⿱非车"
+  },
+  "辑": {
+   "radical": "车",
+   "decomposition": "⿰车咠"
+  },
+  "输": {
+   "radical": "车",
+   "decomposition": "⿰车俞"
+  },
+  "辛": {
+   "radical": "辛",
+   "decomposition": "⿱立十"
+  },
+  "辞": {
+   "radical": "舌",
+   "decomposition": "⿰舌辛"
+  },
+  "辣": {
+   "radical": "辛",
+   "decomposition": "⿰辛束"
+  },
+  "边": {
+   "radical": "辶",
+   "decomposition": "⿺辶力"
+  },
+  "达": {
+   "radical": "辶",
+   "decomposition": "⿺辶大"
+  },
+  "迅": {
+   "radical": "辶",
+   "decomposition": "⿺辶卂"
+  },
+  "过": {
+   "radical": "辶",
+   "decomposition": "⿺辶寸"
+  },
+  "迈": {
+   "radical": "辶",
+   "decomposition": "⿺辶万"
+  },
+  "迎": {
+   "radical": "辶",
+   "decomposition": "⿺辶卬"
+  },
+  "运": {
+   "radical": "辶",
+   "decomposition": "⿺辶云"
+  },
+  "近": {
+   "radical": "辶",
+   "decomposition": "⿺辶斤"
+  },
+  "返": {
+   "radical": "辶",
+   "decomposition": "⿺辶反"
+  },
+  "还": {
+   "radical": "辶",
+   "decomposition": "⿺辶不"
+  },
+  "这": {
+   "radical": "辶",
+   "decomposition": "⿺辶文"
+  },
+  "进": {
+   "radical": "辶",
+   "decomposition": "⿺辶井"
+  },
+  "远": {
+   "radical": "辶",
+   "decomposition": "⿺辶元"
+  },
+  "违": {
+   "radical": "辶",
+   "decomposition": "⿺辶韦"
+  },
+  "连": {
+   "radical": "辶",
+   "decomposition": "⿺辶车"
+  },
+  "迟": {
+   "radical": "辶",
+   "decomposition": "⿺辶尺"
+  },
+  "迫": {
+   "radical": "辶",
+   "decomposition": "⿺辶白"
+  },
+  "述": {
+   "radical": "辶",
+   "decomposition": "⿺辶术"
+  },
+  "迷": {
+   "radical": "辶",
+   "decomposition": "⿺辶米"
+  },
+  "迹": {
+   "radical": "辶",
+   "decomposition": "⿺辶亦"
+  },
+  "追": {
+   "radical": "辶",
+   "decomposition": "⿺辶⿱丿㠯"
+  },
+  "退": {
+   "radical": "辶",
+   "decomposition": "⿺辶艮"
+  },
+  "送": {
+   "radical": "辶",
+   "decomposition": "⿺辶关"
+  },
+  "适": {
+   "radical": "辶",
+   "decomposition": "⿺辶舌"
+  },
+  "逃": {
+   "radical": "辶",
+   "decomposition": "⿺辶兆"
+  },
+  "选": {
+   "radical": "辶",
+   "decomposition": "⿺辶先"
+  },
+  "透": {
+   "radical": "辶",
+   "decomposition": "⿺辶秀"
+  },
+  "逐": {
+   "radical": "辶",
+   "decomposition": "⿺辶豕"
+  },
+  "递": {
+   "radical": "辶",
+   "decomposition": "⿺辶弟"
+  },
+  "途": {
+   "radical": "辶",
+   "decomposition": "⿺辶余"
+  },
+  "逗": {
+   "radical": "辶",
+   "decomposition": "⿺辶豆"
+  },
+  "通": {
+   "radical": "辶",
+   "decomposition": "⿺辶甬"
+  },
+  "逛": {
+   "radical": "辶",
+   "decomposition": "⿺辶狂"
+  },
+  "速": {
+   "radical": "辶",
+   "decomposition": "⿺辶束"
+  },
+  "造": {
+   "radical": "辶",
+   "decomposition": "⿺辶告"
+  },
+  "逻": {
+   "radical": "辶",
+   "decomposition": "⿺辶罗"
+  },
+  "逼": {
+   "radical": "辶",
+   "decomposition": "⿺辶畐"
+  },
+  "遇": {
+   "radical": "辶",
+   "decomposition": "⿺辶禺"
+  },
+  "遍": {
+   "radical": "辶",
+   "decomposition": "⿺辶扁"
+  },
+  "道": {
+   "radical": "辶",
+   "decomposition": "⿺辶首"
+  },
+  "遗": {
+   "radical": "辶",
+   "decomposition": "⿺辶贵"
+  },
+  "遥": {
+   "radical": "辶",
+   "decomposition": "⿺辶䍃"
+  },
+  "遭": {
+   "radical": "辶",
+   "decomposition": "⿺辶曹"
+  },
+  "遵": {
+   "radical": "辶",
+   "decomposition": "⿺辶尊"
+  },
+  "避": {
+   "radical": "辶",
+   "decomposition": "⿺辶辟"
+  },
+  "邀": {
+   "radical": "辶",
+   "decomposition": "⿺辶敫"
+  },
+  "那": {
+   "radical": "阝",
+   "decomposition": "⿰⿹？？阝"
+  },
+  "邮": {
+   "radical": "阝",
+   "decomposition": "⿰由阝"
+  },
+  "邻": {
+   "radical": "阝",
+   "decomposition": "⿰令阝"
+  },
+  "郊": {
+   "radical": "阝",
+   "decomposition": "⿰交阝"
+  },
+  "郎": {
+   "radical": "阝",
+   "decomposition": "⿰良阝"
+  },
+  "部": {
+   "radical": "阝",
+   "decomposition": "⿰咅阝"
+  },
+  "都": {
+   "radical": "阝",
+   "decomposition": "⿰者阝"
+  },
+  "配": {
+   "radical": "酉",
+   "decomposition": "⿰酉己"
+  },
+  "酒": {
+   "radical": "酉",
+   "decomposition": "⿰氵酉"
+  },
+  "酱": {
+   "radical": "酉",
+   "decomposition": "⿱⿰丬夕酉"
+  },
+  "酷": {
+   "radical": "酉",
+   "decomposition": "⿰酉告"
+  },
+  "酸": {
+   "radical": "酉",
+   "decomposition": "⿰酉夋"
+  },
+  "醉": {
+   "radical": "酉",
+   "decomposition": "⿰酉卒"
+  },
+  "醋": {
+   "radical": "酉",
+   "decomposition": "⿰酉昔"
+  },
+  "醒": {
+   "radical": "酉",
+   "decomposition": "⿰酉星"
+  },
+  "采": {
+   "radical": "釆",
+   "decomposition": "⿱爫木"
+  },
+  "释": {
+   "radical": "釆",
+   "decomposition": "⿰釆？"
+  },
+  "里": {
+   "radical": "里",
+   "decomposition": "⿱田土"
+  },
+  "重": {
+   "radical": "里",
+   "decomposition": "⿻千里"
+  },
+  "野": {
+   "radical": "里",
+   "decomposition": "⿰里予"
+  },
+  "量": {
+   "radical": "里",
+   "decomposition": "⿱旦里"
+  },
+  "金": {
+   "radical": "金",
+   "decomposition": "⿱人⿻王丷"
+  },
+  "鉴": {
+   "radical": "金",
+   "decomposition": "⿱？金"
+  },
+  "针": {
+   "radical": "钅",
+   "decomposition": "⿰钅十"
+  },
+  "钓": {
+   "radical": "钅",
+   "decomposition": "⿰钅勺"
+  },
+  "钟": {
+   "radical": "钅",
+   "decomposition": "⿰钅中"
+  },
+  "钢": {
+   "radical": "钅",
+   "decomposition": "⿰钅冈"
+  },
+  "钥": {
+   "radical": "钅",
+   "decomposition": "⿰钅月"
+  },
+  "钱": {
+   "radical": "钅",
+   "decomposition": "⿰钅戋"
+  },
+  "钻": {
+   "radical": "钅",
+   "decomposition": "⿰钅占"
+  },
+  "铁": {
+   "radical": "钅",
+   "decomposition": "⿰钅失"
+  },
+  "铃": {
+   "radical": "钅",
+   "decomposition": "⿰钅令"
+  },
+  "铅": {
+   "radical": "钅",
+   "decomposition": "⿰钅⿱几口"
+  },
+  "铜": {
+   "radical": "钅",
+   "decomposition": "⿰钅同"
+  },
+  "银": {
+   "radical": "钅",
+   "decomposition": "⿰钅艮"
+  },
+  "铺": {
+   "radical": "钅",
+   "decomposition": "⿰钅甫"
+  },
+  "链": {
+   "radical": "钅",
+   "decomposition": "⿰钅连"
+  },
+  "销": {
+   "radical": "钅",
+   "decomposition": "⿰钅肖"
+  },
+  "锁": {
+   "radical": "钅",
+   "decomposition": "⿰钅⿱⺌贝"
+  },
+  "锅": {
+   "radical": "钅",
+   "decomposition": "⿰钅呙"
+  },
+  "错": {
+   "radical": "钅",
+   "decomposition": "⿰钅昔"
+  },
+  "键": {
+   "radical": "钅",
+   "decomposition": "⿰钅建"
+  },
+  "锻": {
+   "radical": "钅",
+   "decomposition": "⿰钅段"
+  },
+  "镇": {
+   "radical": "钅",
+   "decomposition": "⿰钅真"
+  },
+  "镜": {
+   "radical": "钅",
+   "decomposition": "⿰钅竟"
+  },
+  "长": {
+   "radical": "长",
+   "decomposition": "⿻？一"
+  },
+  "门": {
+   "radical": "门",
+   "decomposition": "⿰⿱丶丨？"
+  },
+  "闪": {
+   "radical": "门",
+   "decomposition": "⿵门人"
+  },
+  "闭": {
+   "radical": "门",
+   "decomposition": "⿵门才"
+  },
+  "问": {
+   "radical": "门",
+   "decomposition": "⿵门口"
+  },
+  "闯": {
+   "radical": "门",
+   "decomposition": "⿵门马"
+  },
+  "闲": {
+   "radical": "门",
+   "decomposition": "⿵门木"
+  },
+  "间": {
+   "radical": "门",
+   "decomposition": "⿵门日"
+  },
+  "闹": {
+   "radical": "门",
+   "decomposition": "⿵门市"
+  },
+  "闻": {
+   "radical": "门",
+   "decomposition": "⿵门耳"
+  },
+  "阅": {
+   "radical": "门",
+   "decomposition": "⿵门兑"
+  },
+  "阔": {
+   "radical": "门",
+   "decomposition": "⿵门活"
+  },
+  "队": {
+   "radical": "阝",
+   "decomposition": "⿰阝人"
+  },
+  "防": {
+   "radical": "阝",
+   "decomposition": "⿰阝方"
+  },
+  "阳": {
+   "radical": "阝",
+   "decomposition": "⿰阝日"
+  },
+  "阴": {
+   "radical": "阝",
+   "decomposition": "⿰阝月"
+  },
+  "阵": {
+   "radical": "阝",
+   "decomposition": "⿰阝车"
+  },
+  "阶": {
+   "radical": "阝",
+   "decomposition": "⿰阝介"
+  },
+  "阻": {
+   "radical": "阝",
+   "decomposition": "⿰阝且"
+  },
+  "阿": {
+   "radical": "阝",
+   "decomposition": "⿰阝可"
+  },
+  "附": {
+   "radical": "阝",
+   "decomposition": "⿰阝付"
+  },
+  "际": {
+   "radical": "阝",
+   "decomposition": "⿰阝示"
+  },
+  "陆": {
+   "radical": "阝",
+   "decomposition": "⿰阝击"
+  },
+  "陌": {
+   "radical": "阝",
+   "decomposition": "⿰阝百"
+  },
+  "降": {
+   "radical": "阝",
+   "decomposition": "⿰阝夅"
+  },
+  "限": {
+   "radical": "阝",
+   "decomposition": "⿰阝艮"
+  },
+  "院": {
+   "radical": "阝",
+   "decomposition": "⿰阝完"
+  },
+  "除": {
+   "radical": "阝",
+   "decomposition": "⿰阝余"
+  },
+  "险": {
+   "radical": "阝",
+   "decomposition": "⿰阝佥"
+  },
+  "陪": {
+   "radical": "阝",
+   "decomposition": "⿰阝咅"
+  },
+  "陷": {
+   "radical": "阝",
+   "decomposition": "⿰阝臽"
+  },
+  "随": {
+   "radical": "阝",
+   "decomposition": "⿰阝迶"
+  },
+  "隐": {
+   "radical": "阝",
+   "decomposition": "⿰阝急"
+  },
+  "隔": {
+   "radical": "阝",
+   "decomposition": "⿰阝鬲"
+  },
+  "障": {
+   "radical": "阝",
+   "decomposition": "⿰阝章"
+  },
+  "难": {
+   "radical": "又",
+   "decomposition": "⿰又隹"
+  },
+  "雄": {
+   "radical": "隹",
+   "decomposition": "⿰厷隹"
+  },
+  "集": {
+   "radical": "隹",
+   "decomposition": "⿱隹木"
+  },
+  "雨": {
+   "radical": "雨",
+   "decomposition": "⿻帀？"
+  },
+  "雪": {
+   "radical": "雨",
+   "decomposition": "⿱雨彐"
+  },
+  "零": {
+   "radical": "雨",
+   "decomposition": "⿱雨令"
+  },
+  "雷": {
+   "radical": "雨",
+   "decomposition": "⿱雨田"
+  },
+  "雾": {
+   "radical": "雨",
+   "decomposition": "⿱雨务"
+  },
+  "需": {
+   "radical": "雨",
+   "decomposition": "⿱雨而"
+  },
+  "震": {
+   "radical": "雨",
+   "decomposition": "⿱雨辰"
+  },
+  "露": {
+   "radical": "雨",
+   "decomposition": "⿱雨路"
+  },
+  "青": {
+   "radical": "青",
+   "decomposition": "⿱龶月"
+  },
+  "静": {
+   "radical": "青",
+   "decomposition": "⿰青争"
+  },
+  "非": {
+   "radical": "非",
+   "decomposition": "⿰？？"
+  },
+  "靠": {
+   "radical": "非",
+   "decomposition": "⿱告非"
+  },
+  "面": {
+   "radical": "面",
+   "decomposition": "⿱？？"
+  },
+  "革": {
+   "radical": "革",
+   "decomposition": "⿱廿？"
+  },
+  "鞋": {
+   "radical": "革",
+   "decomposition": "⿰革圭"
+  },
+  "音": {
+   "radical": "音",
+   "decomposition": "⿱立日"
+  },
+  "页": {
+   "radical": "页",
+   "decomposition": "⿱？贝"
+  },
+  "顶": {
+   "radical": "页",
+   "decomposition": "⿰丁页"
+  },
+  "项": {
+   "radical": "页",
+   "decomposition": "⿰工页"
+  },
+  "顺": {
+   "radical": "页",
+   "decomposition": "⿰川页"
+  },
+  "须": {
+   "radical": "彡",
+   "decomposition": "⿰彡页"
+  },
+  "顽": {
+   "radical": "页",
+   "decomposition": "⿰元页"
+  },
+  "顾": {
+   "radical": "页",
+   "decomposition": "⿰厄页"
+  },
+  "顿": {
+   "radical": "页",
+   "decomposition": "⿰屯页"
+  },
+  "预": {
+   "radical": "页",
+   "decomposition": "⿰予页"
+  },
+  "领": {
+   "radical": "页",
+   "decomposition": "⿰令页"
+  },
+  "颈": {
+   "radical": "页",
+   "decomposition": "⿰？页"
+  },
+  "频": {
+   "radical": "页",
+   "decomposition": "⿰步页"
+  },
+  "颖": {
+   "radical": "页",
+   "decomposition": "⿰⿱匕禾页"
+  },
+  "颗": {
+   "radical": "页",
+   "decomposition": "⿰果页"
+  },
+  "题": {
+   "radical": "页",
+   "decomposition": "⿺是页"
+  },
+  "颜": {
+   "radical": "页",
+   "decomposition": "⿰彦页"
+  },
+  "额": {
+   "radical": "页",
+   "decomposition": "⿰客页"
+  },
+  "风": {
+   "radical": "风",
+   "decomposition": "⿵几乂"
+  },
+  "飘": {
+   "radical": "风",
+   "decomposition": "⿰票风"
+  },
+  "飞": {
+   "radical": "飞",
+   "decomposition": "⿻？？"
+  },
+  "食": {
+   "radical": "食",
+   "decomposition": "⿱人良"
+  },
+  "餐": {
+   "radical": "食",
+   "decomposition": "⿱⿰歺又食"
+  },
+  "饥": {
+   "radical": "饣",
+   "decomposition": "⿰饣几"
+  },
+  "饭": {
+   "radical": "饣",
+   "decomposition": "⿰饣反"
+  },
+  "饮": {
+   "radical": "饣",
+   "decomposition": "⿰饣欠"
+  },
+  "饰": {
+   "radical": "饣",
+   "decomposition": "⿰饣⿱？巾"
+  },
+  "饱": {
+   "radical": "饣",
+   "decomposition": "⿰饣包"
+  },
+  "饺": {
+   "radical": "饣",
+   "decomposition": "⿰饣交"
+  },
+  "饼": {
+   "radical": "饣",
+   "decomposition": "⿰饣并"
+  },
+  "饿": {
+   "radical": "饣",
+   "decomposition": "⿰饣我"
+  },
+  "馆": {
+   "radical": "饣",
+   "decomposition": "⿰饣官"
+  },
+  "馈": {
+   "radical": "饣",
+   "decomposition": "⿰饣贵"
+  },
+  "馒": {
+   "radical": "饣",
+   "decomposition": "⿰饣曼"
+  },
+  "首": {
+   "radical": "首",
+   "decomposition": "⿱丷自"
+  },
+  "香": {
+   "radical": "香",
+   "decomposition": "⿱禾日"
+  },
+  "马": {
+   "radical": "马",
+   "decomposition": "⿹？一"
+  },
+  "驶": {
+   "radical": "马",
+   "decomposition": "⿰马史"
+  },
+  "驾": {
+   "radical": "马",
+   "decomposition": "⿱加马"
+  },
+  "骂": {
+   "radical": "口",
+   "decomposition": "⿱⿰口口马"
+  },
+  "骄": {
+   "radical": "马",
+   "decomposition": "⿰马乔"
+  },
+  "验": {
+   "radical": "马",
+   "decomposition": "⿰马佥"
+  },
+  "骑": {
+   "radical": "马",
+   "decomposition": "⿰马奇"
+  },
+  "骗": {
+   "radical": "马",
+   "decomposition": "⿰马扁"
+  },
+  "骤": {
+   "radical": "马",
+   "decomposition": "⿰马聚"
+  },
+  "骨": {
+   "radical": "骨",
+   "decomposition": "⿵冎⺼"
+  },
+  "高": {
+   "radical": "高",
+   "decomposition": "⿳亠口冋"
+  },
+  "魅": {
+   "radical": "鬼",
+   "decomposition": "⿺鬼未"
+  },
+  "鱼": {
+   "radical": "鱼",
+   "decomposition": "⿱⿱⺈田一"
+  },
+  "鲜": {
+   "radical": "鱼",
+   "decomposition": "⿰鱼羊"
+  },
+  "鲨": {
+   "radical": "鱼",
+   "decomposition": "⿱沙鱼"
+  },
+  "鸟": {
+   "radical": "鸟",
+   "decomposition": null
+  },
+  "鸡": {
+   "radical": "鸟",
+   "decomposition": "⿰又鸟"
+  },
+  "鸭": {
+   "radical": "鸟",
+   "decomposition": "⿰甲鸟"
+  },
+  "麦": {
+   "radical": "麦",
+   "decomposition": "⿱龶夂"
+  },
+  "麻": {
+   "radical": "麻",
+   "decomposition": "⿸广林"
+  },
+  "黄": {
+   "radical": "黄",
+   "decomposition": "⿱？⿱由八"
+  },
+  "黑": {
+   "radical": "黑",
+   "decomposition": "⿱？灬"
+  },
+  "默": {
+   "radical": "黑",
+   "decomposition": "⿰黑犬"
+  },
+  "鼓": {
+   "radical": "鼓",
+   "decomposition": "⿰壴支"
+  },
+  "鼠": {
+   "radical": "鼠",
+   "decomposition": "⿱臼？"
+  },
+  "鼻": {
+   "radical": "鼻",
+   "decomposition": "⿱自畀"
+  },
+  "齐": {
+   "radical": "齐",
+   "decomposition": "⿱文？"
+  },
+  "齿": {
+   "radical": "齿",
+   "decomposition": "⿱止⿶凵人"
+  },
+  "龄": {
+   "radical": "齿",
+   "decomposition": "⿰齿令"
+  },
+  "龙": {
+   "radical": "龙",
+   "decomposition": "⿻尤丿"
+  },
+  "龟": {
+   "radical": "龟",
+   "decomposition": "⿱⺈电"
+  }
+ }
+}

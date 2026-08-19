@@ -36,13 +36,15 @@ val buildCatalogDb by tasks.registering(Exec::class) {
     val script = rootProject.file("tools/build_db.py")
     val catalog = rootProject.file("data/catalog-v1.json")
     val schema = file("schemas/fr.hanzicoach.data.catalog.CatalogDatabase/1.json")
+    val decompositions = rootProject.file("data/decompositions.json")
     val output = file("src/main/assets/catalog.db")
-    inputs.files(script, catalog, schema)
+    inputs.files(script, catalog, schema, decompositions)
     outputs.file(output)
     commandLine(
         "python3", script.absolutePath,
         "--catalog", catalog.absolutePath,
         "--schema", schema.absolutePath,
+        "--decompositions", decompositions.absolutePath,
         "--output", output.absolutePath
     )
 }
