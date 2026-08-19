@@ -30,6 +30,7 @@ import fr.hanzicoach.ui.characters.CharacterGridScreen
 import fr.hanzicoach.ui.characters.CharacterSheet
 import fr.hanzicoach.ui.onboarding.OnboardingScreen
 import fr.hanzicoach.ui.progress.ProgressScreen
+import fr.hanzicoach.ui.session.SessionMode
 import fr.hanzicoach.ui.session.SessionScreen
 import fr.hanzicoach.ui.today.TodayScreen
 import fr.hanzicoach.ui.today.TodayViewModel
@@ -70,8 +71,11 @@ fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
     val settings by rootViewModel.settings.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.TODAY) }
     // La séance occupe tout l'écran, barre de navigation comprise : rien ne doit distraire
-    // pendant les quinze minutes d'étude.
-    var inSession by rememberSaveable { mutableStateOf(false) }
+    // pendant les quinze minutes d'étude. Non nul = une séance est en cours, et laquelle.
+    var session by rememberSaveable { mutableStateOf<SessionMode?>(null) }
+    // Compte les lancements : chacun doit donner une séance neuve, jamais la reprise de la
+    // précédente. C'est ce qui permet d'en enchaîner plusieurs dans la même journée.
+    var sessionRun by rememberSaveable { mutableIntStateOf(0) }
     var openedCharacter by rememberSaveable { mutableStateOf<String?>(null) }
     // Permet de relancer le triage depuis l'application, sans repasser par l'installation.
     var retriage by rememberSaveable { mutableStateOf(false) }
@@ -104,18 +108,22 @@ fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
 
                 stage == Stage.TRIAGE -> TriageScreen(onDone = { retriage = false })
 
-                inSession -> {
+                session != null -> {
                     val todayViewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory)
-                    SessionScreen(onFinished = {
-                        inSession = false
-                        todayViewModel.refresh()
-                    })
+                    SessionScreen(
+                        onFinished = {
+                            session = null
+                            todayViewModel.refresh()
+                        },
+                        mode = session!!,
+                        runId = sessionRun
+                    )
                 }
 
                 else -> MainScaffold(
                     tab = tab,
                     onTabChange = { tab = it },
-                    onStartSession = { inSession = true },
+                    onStartSession = { sessionRun++; session = it },
                     onOpenCharacter = { openedCharacter = it },
                     openedCharacter = openedCharacter,
                     onDismissSheet = { openedCharacter = null }
@@ -129,7 +137,7 @@ fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
 private fun MainScaffold(
     tab: Tab,
     onTabChange: (Tab) -> Unit,
-    onStartSession: () -> Unit,
+    onStartSession: (SessionMode) -> Unit,
     onOpenCharacter: (String) -> Unit,
     openedCharacter: String?,
     onDismissSheet: () -> Unit

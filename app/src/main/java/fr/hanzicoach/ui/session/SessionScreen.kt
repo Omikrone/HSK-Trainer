@@ -38,7 +38,17 @@ private enum class DiscoveryStage { TRACE, FREE }
 @Composable
 fun SessionScreen(
     onFinished: () -> Unit,
-    viewModel: SessionViewModel = viewModel(factory = SessionViewModel.Factory)
+    mode: SessionMode = SessionMode.DAILY,
+    /**
+     * Numéro du lancement. Le ViewModel vit dans le magasin de l'activité, donc sans clé propre
+     * à chaque lancement, la deuxième séance de la journée rouvrirait la première : son plan
+     * épuisé, son résumé déjà affiché, et plus rien à faire.
+     */
+    runId: Int = 0,
+    viewModel: SessionViewModel = viewModel(
+        key = "${'$'}{mode.name}#${'$'}runId",
+        factory = SessionViewModel.factory(mode)
+    )
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
@@ -64,14 +74,14 @@ fun SessionScreen(
             when {
                 state.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                 state.finished -> SessionSummary(state, onFinished)
-                state.loaded != null -> CardContent(state.loaded!!, state.index, viewModel)
+                state.loaded != null -> CardContent(state.loaded!!, state.index, state.mode, viewModel)
             }
         }
     }
 }
 
 @Composable
-private fun CardContent(loaded: LoadedCard, index: Int, viewModel: SessionViewModel) {
+private fun CardContent(loaded: LoadedCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
     // Réinitialisé à chaque carte : la clé porte le rang dans la séance, pas seulement
     // l'identité du caractère. Un rattrapage raté deux fois de suite reviendrait autrement avec
     // exactement la même clé, donc avec son tracé déjà complet et son bouton « Continuer ».
@@ -144,6 +154,7 @@ private fun CardContent(loaded: LoadedCard, index: Int, viewModel: SessionViewMo
                 Conclusion(
                     loaded = loaded,
                     viewModel = viewModel,
+                    practice = mode.isPractice,
                     failedChecks = failedChecks,
                     hintsUsed = if (modelGiven && !revealed) 1 else 0,
                     revealed = revealed
@@ -204,6 +215,7 @@ private fun PhaseLabel(card: fr.hanzicoach.domain.Card) {
         Phase.VERIFICATION -> "À confirmer" to MaterialTheme.colorScheme.tertiaryContainer
         Phase.REVIEW -> "Révision" to MaterialTheme.colorScheme.secondaryContainer
         Phase.RECOVERY -> "On y revient" to MaterialTheme.colorScheme.errorContainer
+        Phase.PRACTICE -> "Révision libre" to MaterialTheme.colorScheme.surfaceVariant
     }
     AssistChip(onClick = {}, label = { Text(label) }, colors = AssistChipDefaults.assistChipColors(containerColor = container))
 }
@@ -312,6 +324,8 @@ private fun VerdictMessage(verdict: StrokeVerdict?, progress: StrokeProgress) {
 private fun Conclusion(
     loaded: LoadedCard,
     viewModel: SessionViewModel,
+    /** Révision libre : la carte se corrige comme les autres, mais ne planifie rien. */
+    practice: Boolean,
     /** Vérifications ratées sur le caractère entier : ce que la carte a coûté d'essais. */
     failedChecks: Int,
     hintsUsed: Int,
@@ -326,7 +340,7 @@ private fun Conclusion(
         Rating.GOOD -> "Caractère juste, du premier coup." to MaterialTheme.colorScheme.secondary
         Rating.EASY -> "Sans la moindre hésitation." to MaterialTheme.colorScheme.secondary
     }
-    val days = viewModel.previewDays(rating)
+    val days = if (practice) 0L else viewModel.previewDays(rating)
 
     Column(
         Modifier.fillMaxWidth(),
@@ -335,7 +349,12 @@ private fun Conclusion(
     ) {
         Text(message, color = color, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         Text(
-            if (days >= 30) "Prochaine révision dans ${days / 30} mois" else "Prochaine révision dans $days j",
+            when {
+                // En révision libre, annoncer une échéance serait mentir : rien n'est replanifié.
+                practice -> "Entraînement : votre calendrier de révision reste inchangé"
+                days >= 30 -> "Prochaine révision dans ${days / 30} mois"
+                else -> "Prochaine révision dans $days j"
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -357,13 +376,27 @@ private fun SessionSummary(state: SessionUiState, onFinished: () -> Unit) = Colu
     Icon(Icons.Outlined.Celebration, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
     Spacer(Modifier.height(12.dp))
     Text(
-        if (state.answered == 0) "Rien à réviser aujourd'hui" else "Séance terminée",
+        when {
+            state.answered > 0 && state.mode.isPractice -> "Révision libre terminée"
+            state.answered > 0 -> "Séance terminée"
+            state.mode.isPractice -> "Aucun caractère à réviser"
+            else -> "Rien à réviser aujourd'hui"
+        },
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold
     )
     if (state.answered > 0) {
         Spacer(Modifier.height(8.dp))
         Text("${state.correct} sur ${state.answered} retrouvés · ${state.secondsSpent / 60} min")
+        if (state.mode.isPractice) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Entraînement libre : rien de tout cela n'a modifié votre progression.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
     }
     Spacer(Modifier.height(24.dp))
     Button(onFinished) { Text("Retour") }

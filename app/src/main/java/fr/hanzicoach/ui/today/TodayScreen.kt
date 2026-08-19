@@ -4,8 +4,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,6 +29,7 @@ import fr.hanzicoach.domain.DailySessionPlanner
 import fr.hanzicoach.domain.LevelProgression
 import fr.hanzicoach.domain.LevelStatus
 import fr.hanzicoach.domain.Phase
+import fr.hanzicoach.ui.session.SessionMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,10 +43,23 @@ data class TodayUiState(
     val reviewCount: Int = 0,
     val verificationCount: Int = 0,
     val estimatedMinutes: Int = 0,
+    /** Cartes de la séance du jour déjà répondues, révision libre exclue. */
+    val answeredToday: Int = 0,
+    /** Caractères déjà rencontrés : ce que la révision libre peut rejouer. */
+    val knownCount: Int = 0,
     /** Niveau HSK en cours et son avancement : il n'est pas choisi, il se franchit. */
     val level: LevelStatus = LevelStatus(1, 0, 0)
 ) {
     val hasWork: Boolean get() = newCount + reviewCount + verificationCount > 0
+
+    /**
+     * La séance du jour est faite. À distinguer d'une journée sans rien à faire : dans un cas on
+     * a travaillé, dans l'autre le programme n'avait rien à proposer.
+     */
+    val doneForToday: Boolean get() = !hasWork && answeredToday > 0
+
+    /** La révision libre a besoin d'un stock : sans caractère connu, elle n'a rien à montrer. */
+    val canPractise: Boolean get() = knownCount > 0
 }
 
 class TodayViewModel(
@@ -71,6 +87,8 @@ class TodayViewModel(
                 reviewCount = plan.countIn(Phase.REVIEW),
                 verificationCount = plan.countIn(Phase.VERIFICATION),
                 estimatedMinutes = (plan.estimatedSeconds + 59) / 60,
+                answeredToday = learning.answeredToday(input.now),
+                knownCount = learning.knownCharacterCount(),
                 level = learning.levelStatus(input.targetLevel)
             )
         }
@@ -88,7 +106,7 @@ class TodayViewModel(
 
 @Composable
 fun TodayScreen(
-    onStartSession: () -> Unit,
+    onStartSession: (SessionMode) -> Unit,
     viewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory)
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -112,15 +130,51 @@ fun TodayScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        ElevatedCard(
-            Modifier.fillMaxWidth(),
-            colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        ) {
-            Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Icon(Icons.Outlined.LocalFireDepartment, null, Modifier.size(30.dp), tint = MaterialTheme.colorScheme.primary)
-                Text("Séance du jour", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    if (state.hasWork) buildString {
+        DailySessionCard(state, onStart = { onStartSession(SessionMode.DAILY) })
+
+        FreeReviewCard(state, onStart = { onStartSession(SessionMode.PRACTICE) })
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Metric(state.newCount.toString(), "Nouveaux", Modifier.weight(1f))
+            Metric(state.reviewCount.toString(), "À revoir", Modifier.weight(1f))
+            Metric(state.verificationCount.toString(), "À confirmer", Modifier.weight(1f))
+        }
+    }
+}
+
+/**
+ * La séance du jour, dans l'un de ses trois états : à faire, terminée, ou sans objet.
+ *
+ * Terminée, la carte change de couleur et perd son bouton plutôt que d'afficher un « Commencer »
+ * grisé : la journée s'est bien passée, ce n'est pas un blocage. Ce qui reste possible se trouve
+ * juste en dessous, dans la révision libre.
+ */
+@Composable
+private fun DailySessionCard(state: TodayUiState, onStart: () -> Unit) {
+    val done = state.doneForToday
+    val container =
+        if (done) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer
+    val onContainer =
+        if (done) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
+
+    ElevatedCard(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.elevatedCardColors(containerColor = container)
+    ) {
+        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Icon(
+                if (done) Icons.Outlined.CheckCircle else Icons.Outlined.LocalFireDepartment,
+                null,
+                Modifier.size(30.dp),
+                tint = if (done) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+            )
+            Text(
+                if (done) "Séance terminée" else "Séance du jour",
+                style = MaterialTheme.typography.titleLarge
+            )
+            Text(
+                when {
+                    state.hasWork -> buildString {
                         val parts = buildList {
                             if (state.newCount > 0) add("${state.newCount} nouveau${if (state.newCount > 1) "x" else ""}")
                             if (state.reviewCount > 0) add("${state.reviewCount} révision${if (state.reviewCount > 1) "s" else ""}")
@@ -128,25 +182,54 @@ fun TodayScreen(
                         }
                         append(parts.joinToString(" · "))
                         append("  ·  ~${state.estimatedMinutes} min")
-                    } else "Tout est à jour. Revenez demain.",
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-                Button(
-                    onClick = onStartSession,
-                    enabled = state.hasWork,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
-                ) {
+                    }
+                    done -> "${state.answeredToday} carte${if (state.answeredToday > 1) "s" else ""} " +
+                        "travaillée${if (state.answeredToday > 1) "s" else ""} aujourd'hui. " +
+                        "Le programme reprend demain."
+                    else -> "Tout est à jour. Revenez demain."
+                },
+                color = onContainer
+            )
+            // Le bouton disparaît quand il n'y a plus rien à faire : un bouton grisé donne
+            // l'impression d'une porte fermée, alors que la journée est simplement finie.
+            if (state.hasWork) {
+                Button(onStart, Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
                     Icon(Icons.Outlined.PlayArrow, null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Commencer")
+                    Text(if (state.answeredToday > 0) "Reprendre" else "Commencer")
                 }
             }
         }
+    }
+}
 
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric(state.newCount.toString(), "Nouveaux", Modifier.weight(1f))
-            Metric(state.reviewCount.toString(), "À revoir", Modifier.weight(1f))
-            Metric(state.verificationCount.toString(), "À confirmer", Modifier.weight(1f))
+/**
+ * La révision libre : autant de séances qu'on veut, sur ce qu'on connaît déjà.
+ *
+ * Elle est délibérément présentée comme secondaire — carte sobre, bouton contour — parce qu'elle
+ * ne fait pas avancer le programme. Le dire explicitement évite qu'on la prenne pour un raccourci
+ * vers le niveau suivant.
+ */
+@Composable
+private fun FreeReviewCard(state: TodayUiState, onStart: () -> Unit) = OutlinedCard(Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Révision libre", style = MaterialTheme.typography.titleMedium)
+        Text(
+            if (state.canPractise)
+                "Reprenez les caractères déjà rencontrés, les plus difficiles d'abord. " +
+                    "Sans effet sur votre progression ni sur vos échéances."
+            else "Aucun caractère à reprendre pour l'instant : commencez par une séance.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        OutlinedButton(
+            onClick = onStart,
+            enabled = state.canPractise,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
+        ) {
+            Icon(Icons.Outlined.Refresh, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Réviser librement")
         }
     }
 }

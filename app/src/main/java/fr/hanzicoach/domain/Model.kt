@@ -5,8 +5,15 @@ import java.time.Instant
 /** Les trois compétences travaillées sur un caractère. */
 enum class Skill { RECOGNITION, WRITING, TONE }
 
-/** Phase de la séance quotidienne dont provient une carte. */
-enum class Phase { VERIFICATION, DISCOVERY, REVIEW, RECOVERY }
+/**
+ * Phase de la séance dont provient une carte.
+ *
+ * `PRACTICE` est à part : c'est la révision libre, qui rejoue des caractères déjà connus une fois
+ * la séance du jour terminée. Elle est journalisée comme le reste — l'activité du jour reste
+ * juste — mais elle ne touche ni les états FSRS ni la validation d'un niveau : s'entraîner autant
+ * qu'on veut ne doit pas faire avancer l'acquisition plus vite que l'oubli ne l'exige.
+ */
+enum class Phase { VERIFICATION, DISCOVERY, REVIEW, RECOVERY, PRACTICE }
 
 /** Ce que l'utilisateur a déclaré au triage initial. */
 enum class Claim { RECOGNISED, WRITTEN }

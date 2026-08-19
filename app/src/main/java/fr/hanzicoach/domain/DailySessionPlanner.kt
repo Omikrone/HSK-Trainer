@@ -108,6 +108,50 @@ class DailySessionPlanner(
     }
 
     /**
+     * Compose une séance de révision libre : uniquement des caractères déjà rencontrés, les plus
+     * fragiles d'abord.
+     *
+     * Elle existe pour qu'une journée ne se termine pas sur une porte fermée. La séance du jour
+     * est bornée par ce que l'oubli réclame, et c'est très bien ainsi ; mais quelqu'un qui veut
+     * travailler une heure de plus ne doit pas avoir à attendre demain. D'où deux règles :
+     *
+     * - **Rien de neuf.** Aucune carte de découverte, aucune vérification de triage. On ne
+     *   rejoue que ce qui a déjà un état, donc ce qui a déjà été vu au moins une fois.
+     * - **Les difficultés d'abord.** L'ordre suit un score de fragilité — rechutes, difficulté
+     *   FSRS, probabilité de rappel actuelle — plutôt que l'échéance, qui ne veut plus rien dire
+     *   hors du calendrier de révision.
+     *
+     * Une seule carte par caractère : les trois compétences partagent ici le même exercice
+     * d'écriture, et se les voir enchaîner sur le même caractère n'apprendrait rien de plus.
+     */
+    fun freeReview(input: PlannerInput): SessionPlan {
+        val byCharacter = input.states
+            .groupBy { it.charId }
+            .mapValues { (_, states) -> states.maxOf { fragility(it, input.now) } }
+        val cards = mutableListOf<Card>()
+        var remaining = input.budgetSeconds
+        for ((charId, _) in byCharacter.entries.sortedByDescending { it.value }) {
+            if (remaining < COST_WRITING) break
+            cards += Card(charId, Skill.WRITING, Phase.PRACTICE, COST_WRITING)
+            remaining -= COST_WRITING
+        }
+        return SessionPlan(cards)
+    }
+
+    /**
+     * À quel point ce couple (caractère, compétence) est mal en point : plus le score est haut,
+     * plus la révision libre a intérêt à le proposer tôt.
+     *
+     * Les rechutes pèsent le plus lourd — ce sont des oublis constatés, pas des estimations —,
+     * puis vient l'écart de rappel actuel, et enfin la difficulté FSRS, qui départage les
+     * caractères sur lesquels rien n'a encore mal tourné.
+     */
+    private fun fragility(state: LearningState, now: Instant): Double =
+        state.lapses * LAPSE_WEIGHT +
+            (1.0 - state.recallProbability(now)) +
+            (state.difficulty / 10.0)
+
+    /**
      * Reconstruit la file d'attente après une réponse ratée : la carte revient en fin de séance
      * plutôt que d'être perdue pour la journée. C'est le principe des « learning steps ».
      */
@@ -163,6 +207,9 @@ class DailySessionPlanner(
 
         /** Tracer de mémoire : l'exercice le plus coûteux. */
         const val COST_WRITING = 25
+
+        /** Une rechute vaut, dans le tri de la révision libre, plus qu'un rappel incertain. */
+        const val LAPSE_WEIGHT = 2.0
 
         const val COST_DISCOVERY_BASE = 20
         const val COST_PER_STROKE = 3

@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
 enum class Skill { RECOGNITION, WRITING, TONE }
 
 /** Phase de la séance d'où provient une réponse (voir DailySessionPlanner). */
-enum class Phase { VERIFICATION, DISCOVERY, REVIEW, RECOVERY }
+enum class Phase { VERIFICATION, DISCOVERY, REVIEW, RECOVERY, PRACTICE }
 
 /** Ce que l'utilisateur a déclaré connaître au triage initial. */
 enum class Claim { RECOGNISED, WRITTEN }
@@ -96,15 +96,31 @@ interface ProgressDao {
     suspend fun introducedSince(dayStart: Long): Int
 
     /**
+     * Cartes de la séance du jour déjà répondues. La révision libre en est exclue : c'est elle
+     * qui permet d'enchaîner les séances, elle ne peut donc pas servir à décider que la séance
+     * du jour est faite.
+     */
+    @Query("SELECT COUNT(*) FROM review_events WHERE reviewedAt >= :dayStart AND phase <> 'PRACTICE'")
+    suspend fun answeredSince(dayStart: Long): Int
+
+    /** Caractères déjà rencontrés, seuls candidats possibles à la révision libre. */
+    @Query("SELECT COUNT(DISTINCT charId) FROM learning_states")
+    suspend fun knownCharacterCount(): Int
+
+    /**
      * Caractères d'un niveau validés : retrouvés au moins une fois dans l'application, et dont
      * l'état n'est pas retombé sous le seuil. La réussite passée est exigée en plus de la
      * stabilité courante, sinon une déclaration de triage — qui amorce un état sans qu'aucune
      * réponse n'ait été donnée — suffirait à faire passer au niveau suivant.
+     *
+     * Les réussites en révision libre ne comptent pas : cette séance-là ne fait pas progresser
+     * l'acquisition, elle entretient ce qui est déjà acquis.
      */
     @Query(
         """SELECT COUNT(DISTINCT s.charId) FROM learning_states s
            WHERE s.level = :level AND s.stabilityDays >= :minStability
-             AND EXISTS (SELECT 1 FROM review_events e WHERE e.charId = s.charId AND e.success = 1)"""
+             AND EXISTS (SELECT 1 FROM review_events e
+                         WHERE e.charId = s.charId AND e.success = 1 AND e.phase <> 'PRACTICE')"""
     )
     suspend fun countValidatedForLevel(level: Int, minStability: Double): Int
 

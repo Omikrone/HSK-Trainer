@@ -160,6 +160,49 @@ class DailySessionPlannerTest {
         val plan = planner.plan(input(states = (1..100).map { dueState(it) }))
         assertTrue(plan.estimatedSeconds > budget * 0.8)
     }
+
+    @Test
+    fun `free review only replays characters already met`() {
+        // Le catalogue déborde de nouveautés : la révision libre n'en prend aucune.
+        val plan = planner.freeReview(
+            input(states = (1..5).map { dueState(it) }, neverSeen = (100..150).map { ref(it) })
+        )
+        assertTrue(plan.cards.all { it.phase == Phase.PRACTICE })
+        assertEquals((1..5).map { "char-$it" }.toSet(), plan.cards.map { it.charId }.toSet())
+    }
+
+    @Test
+    fun `free review proposes each character once whatever its skills`() {
+        val states = Skill.entries.map { dueState(1, skill = it) } + dueState(2)
+        val plan = planner.freeReview(input(states = states))
+        assertEquals(2, plan.cards.size)
+        assertEquals(2, plan.cards.map { it.charId }.distinct().size)
+    }
+
+    @Test
+    fun `free review starts with the characters that resist`() {
+        val easy = dueState(1).copy(difficulty = 2.0, stabilityDays = 40.0)
+        val hard = dueState(2).copy(difficulty = 9.0, lapses = 4)
+        val plan = planner.freeReview(input(states = listOf(easy, hard)))
+        assertEquals("char-2", plan.cards.first().charId)
+    }
+
+    @Test
+    fun `free review stays inside the session budget`() {
+        val plan = planner.freeReview(input(states = (1..500).map { dueState(it) }))
+        assertTrue(plan.estimatedSeconds <= budget)
+        assertTrue(plan.cards.isNotEmpty())
+    }
+
+    @Test
+    fun `free review ignores due dates, it is not the daily session`() {
+        // Rien n'est dû : la séance du jour serait vide, la révision libre non.
+        val fresh = (1..5).map {
+            dueState(it).copy(dueAt = now.plus(30, ChronoUnit.DAYS), stabilityDays = 60.0)
+        }
+        assertEquals(0, planner.plan(input(states = fresh)).countIn(Phase.REVIEW))
+        assertEquals(5, planner.freeReview(input(states = fresh)).cards.size)
+    }
 }
 
 /** Le scénario qui casserait l'application : un triage massif à l'installation. */

@@ -137,6 +137,36 @@ class LearningRepository(
         }
     }
 
+    /**
+     * Journalise une carte de révision libre, sans rien changer à la mémorisation.
+     *
+     * Aucun état FSRS n'est écrit : ni échéance repoussée, ni stabilité augmentée, ni rechute
+     * comptée. L'utilisateur peut donc rejouer un caractère autant de fois qu'il veut sans
+     * fausser son propre calendrier de révision — c'est précisément ce que la révision libre
+     * promet. Seul l'événement est conservé, pour que le journal d'activité reste fidèle.
+     */
+    suspend fun recordPractice(card: Card, rating: Rating, attempt: Attempt, now: Instant) {
+        progress.record(
+            ReviewEventEntity(
+                charId = card.charId,
+                skill = card.skill.name,
+                phase = Phase.PRACTICE.name,
+                rating = rating.name,
+                success = rating != Rating.AGAIN,
+                durationMillis = attempt.elapsedMillis,
+                hintsUsed = attempt.hintsUsed,
+                wrongStrokes = attempt.wrongStrokes,
+                reviewedAt = now.toEpochMilli()
+            )
+        )
+    }
+
+    /** Cartes de la séance du jour déjà répondues : c'est ce qui distingue « terminée » de « rien à faire ». */
+    suspend fun answeredToday(now: Instant): Int = progress.answeredSince(startOfToday(now))
+
+    /** Nombre de caractères déjà rencontrés, donc rejouables en révision libre. */
+    suspend fun knownCharacterCount(): Int = progress.knownCharacterCount()
+
     /** Enregistre les déclarations du triage sous forme d'états FSRS étalés. */
     suspend fun applyTriage(declarations: List<Declaration>, now: Instant, verificationsPerDay: Int = 30) {
         if (declarations.isEmpty()) return

@@ -28,7 +28,22 @@ data class LoadedCard(
     val examples: List<String> = emptyList()
 )
 
+/**
+ * Ce qu'on est venu faire. La séance du jour construit l'acquisition et l'enregistre ; la
+ * révision libre ne fait que rejouer, sans écrire un seul état FSRS.
+ */
+enum class SessionMode {
+    /** La séance composée par le planificateur : découverte, vérification, révision. */
+    DAILY,
+
+    /** Reprise libre des caractères déjà connus, les plus fragiles d'abord. */
+    PRACTICE;
+
+    val isPractice: Boolean get() = this == PRACTICE
+}
+
 data class SessionUiState(
+    val mode: SessionMode = SessionMode.DAILY,
     val loading: Boolean = true,
     val plan: SessionPlan = SessionPlan(emptyList()),
     val index: Int = 0,
@@ -46,10 +61,11 @@ class SessionViewModel(
     private val catalog: CatalogDao,
     private val learning: LearningRepository,
     private val settingsRepository: SettingsRepository,
+    private val mode: SessionMode = SessionMode.DAILY,
     private val planner: DailySessionPlanner = DailySessionPlanner()
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(SessionUiState())
+    private val _state = MutableStateFlow(SessionUiState(mode = mode))
     val state: StateFlow<SessionUiState> = _state.asStateFlow()
 
     private var cardStartedAt: Long = System.currentTimeMillis()
@@ -57,8 +73,9 @@ class SessionViewModel(
     init {
         viewModelScope.launch {
             val settings = settingsRepository.settings.first()
-            val plan = planner.plan(learning.plannerInput(settings, Instant.now()))
-            _state.value = SessionUiState(loading = false, plan = plan, finished = plan.cards.isEmpty())
+            val input = learning.plannerInput(settings, Instant.now())
+            val plan = if (mode.isPractice) planner.freeReview(input) else planner.plan(input)
+            _state.value = SessionUiState(mode = mode, loading = false, plan = plan, finished = plan.cards.isEmpty())
             loadCurrent()
         }
     }
@@ -92,22 +109,27 @@ class SessionViewModel(
         val elapsed = System.currentTimeMillis() - cardStartedAt
         viewModelScope.launch {
             val settings = settingsRepository.settings.first()
-            learning.record(
-                card = loaded.card,
-                rating = rating,
-                attempt = Attempt(
-                    strokeCount = loaded.detail.strokeCount,
-                    // Le journal compte les erreurs de la carte : en écriture de mémoire, ce
-                    // sont les vérifications ratées.
-                    wrongStrokes = failedChecks,
-                    hintsUsed = hintsUsed,
-                    elapsedMillis = elapsed,
-                    failedChecks = failedChecks
-                ),
-                level = loaded.detail.level,
-                retention = settings.retention,
-                now = Instant.now()
+            val attempt = Attempt(
+                strokeCount = loaded.detail.strokeCount,
+                // Le journal compte les erreurs de la carte : en écriture de mémoire, ce
+                // sont les vérifications ratées.
+                wrongStrokes = failedChecks,
+                hintsUsed = hintsUsed,
+                elapsedMillis = elapsed,
+                failedChecks = failedChecks
             )
+            if (mode.isPractice) {
+                learning.recordPractice(loaded.card, rating, attempt, Instant.now())
+            } else {
+                learning.record(
+                    card = loaded.card,
+                    rating = rating,
+                    attempt = attempt,
+                    level = loaded.detail.level,
+                    retention = settings.retention,
+                    now = Instant.now()
+                )
+            }
             // Une carte oubliée revient en fin de séance plutôt que d'être perdue pour la journée.
             val plan = if (rating == Rating.AGAIN) planner.requeueFailed(current.plan, loaded.card) else current.plan
             _state.value = current.copy(
@@ -151,10 +173,10 @@ class SessionViewModel(
     }
 
     companion object {
-        val Factory: ViewModelProvider.Factory = viewModelFactory {
+        fun factory(mode: SessionMode): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as HanziCoachApp).container
-                SessionViewModel(container.catalog, container.learning, container.settings)
+                SessionViewModel(container.catalog, container.learning, container.settings, mode)
             }
         }
     }
