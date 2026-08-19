@@ -2,16 +2,11 @@ package fr.hanzicoach.data
 
 import android.content.Context
 import androidx.room.withTransaction
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import javax.inject.Inject
-import javax.inject.Singleton
-
-@Singleton
-class CatalogBootstrap @Inject constructor(
-    @ApplicationContext private val context: Context,
+class CatalogBootstrap(
+    private val context: Context,
     private val database: HanziDatabase,
     private val catalog: CatalogDao
 ) {

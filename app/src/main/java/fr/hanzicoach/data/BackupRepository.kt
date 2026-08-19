@@ -4,13 +4,9 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
-import javax.inject.Inject
-import javax.inject.Singleton
 
 data class ImportReport(val restoredStates: Int, val restoredEvents: Int, val ignoredIds: Set<String>)
-
-@Singleton
-class BackupRepository @Inject constructor(
+class BackupRepository(
     private val database: HanziDatabase,
     private val catalog: CatalogDao,
     private val progress: ProgressDao,

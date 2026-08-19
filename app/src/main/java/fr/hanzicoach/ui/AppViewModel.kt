@@ -1,16 +1,19 @@
 package fr.hanzicoach.ui
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import fr.hanzicoach.HanziCoachApp
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
-import dagger.hilt.android.lifecycle.HiltViewModel
 import fr.hanzicoach.data.*
 import fr.hanzicoach.domain.*
 import fr.hanzicoach.reminder.ReminderScheduler
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.time.Instant
-import javax.inject.Inject
 
 data class AppUiState(
     val loading: Boolean = true,
@@ -24,9 +27,8 @@ data class AppUiState(
     val backupMessage: String? = null
 )
 
-@HiltViewModel
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class AppViewModel @Inject constructor(
+class AppViewModel(
     private val savedState: SavedStateHandle,
     private val catalog: CatalogRepository,
     private val progress: ProgressRepository,
@@ -140,12 +142,30 @@ class AppViewModel @Inject constructor(
         progress.record(ReviewEventEntity(itemId = question.item.id, skill = question.skill.name, exercise = "DAILY_SESSION", answer = answer, initialSuccess = success, finalSuccess = success || corrected, durationMillis = elapsedMillis, hints = hints, errorType = if (success) null else "ANSWER", reviewedAt = now.toEpochMilli()))
     }
 
-    private companion object {
-        const val SESSION_IDS = "active_session_ids"
-        const val SESSION_SKILLS = "active_session_skills"
-        const val SESSION_ORIGINS = "active_session_origins"
-        const val SESSION_DURATION = "active_session_duration"
-        const val SESSION_INDEX = "active_session_index"
+    companion object {
+        /** Fabrique le ViewModel depuis le conteneur de l'application (plus de Hilt). */
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val container = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as HanziCoachApp).container
+                AppViewModel(
+                    createSavedStateHandle(),
+                    container.catalog,
+                    container.progress,
+                    container.statistics,
+                    container.sessions,
+                    container.settings,
+                    container.reminders,
+                    container.backup,
+                    container.catalogBootstrap
+                )
+            }
+        }
+
+        private const val SESSION_IDS = "active_session_ids"
+        private const val SESSION_SKILLS = "active_session_skills"
+        private const val SESSION_ORIGINS = "active_session_origins"
+        private const val SESSION_DURATION = "active_session_duration"
+        private const val SESSION_INDEX = "active_session_index"
     }
 }
 

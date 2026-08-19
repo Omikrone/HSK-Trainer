@@ -23,7 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.*
@@ -38,7 +38,7 @@ private enum class DiagnosticKind { RECOGNITION, VOCABULARY, PINYIN, WRITING }
 private data class DiagnosticTask(val id: String, val prompt: String, val expected: List<String>, val kind: DiagnosticKind, val level: Int)
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun HanziCoachRoot(vm: AppViewModel = hiltViewModel()) {
+@Composable fun HanziCoachRoot(vm: AppViewModel = viewModel(factory = AppViewModel.Factory)) {
     val ui by vm.state.collectAsStateWithLifecycle(); val nav = rememberNavController()
     HanziCoachTheme(ui.settings.darkTheme) {
         if (ui.loading) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
