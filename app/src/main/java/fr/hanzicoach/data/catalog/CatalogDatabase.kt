@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.Flow
  * décompositions ajoutées) puisse remplacer purement et simplement le fichier sans risquer
  * la progression de l'utilisateur.
  */
-@Entity(tableName = "characters", indices = [Index("level"), Index("introOrder")])
+@Entity(tableName = "characters", indices = [Index("level", "introOrder"), Index("introOrder")])
 data class CharacterEntity(
     @PrimaryKey val id: String,
     val glyph: String,

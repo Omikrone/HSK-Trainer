@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "ce3665bb0067be97d031e441e91375f1",
+    "identityHash": "1b675e5ef9eafdd845e82a6e2004f108",
     "entities": [
       {
         "tableName": "characters",
@@ -69,13 +69,14 @@
         },
         "indices": [
           {
-            "name": "index_characters_level",
+            "name": "index_characters_level_introOrder",
             "unique": false,
             "columnNames": [
-              "level"
+              "level",
+              "introOrder"
             ],
             "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_characters_level` ON `${TABLE_NAME}` (`level`)"
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_characters_level_introOrder` ON `${TABLE_NAME}` (`level`, `introOrder`)"
           },
           {
             "name": "index_characters_introOrder",
@@ -225,7 +226,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ce3665bb0067be97d031e441e91375f1')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1b675e5ef9eafdd845e82a6e2004f108')"
     ]
   }
 }

@@ -29,8 +29,13 @@ kotlin { jvmToolchain(17) }
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 /**
- * Régénère le catalogue précompilé avant chaque build. La base n'est donc pas versionnée : seule
- * sa source JSON l'est, ce qui garde le dépôt lisible et rend la génération reproductible.
+ * Régénère le catalogue précompilé. La base n'est pas versionnée : seule sa source JSON l'est,
+ * ce qui garde le dépôt lisible et rend la génération reproductible.
+ *
+ * L'ordonnancement est critique. Room refuse d'ouvrir une base dont l'empreinte de schéma ne
+ * correspond pas à celle compilée dans l'APK, et cette empreinte n'est écrite par KSP qu'à la
+ * compilation. Générer la base avant KSP la construirait donc à partir du schéma précédent :
+ * l'application planterait au démarrage dès la première modification du schéma.
  */
 val buildCatalogDb by tasks.registering(Exec::class) {
     val script = rootProject.file("tools/build_db.py")
@@ -49,7 +54,11 @@ val buildCatalogDb by tasks.registering(Exec::class) {
     )
 }
 
-tasks.named("preBuild") { dependsOn(buildCatalogDb) }
+// Après KSP, pour lire le schéma fraîchement exporté...
+buildCatalogDb { dependsOn(tasks.matching { it.name.matches(Regex("ksp.*Kotlin")) }) }
+
+// ...et avant l'empaquetage des assets, pour que la base à jour entre dans l'APK.
+tasks.matching { it.name.matches(Regex("merge.*Assets")) }.configureEach { dependsOn(buildCatalogDb) }
 
 
 

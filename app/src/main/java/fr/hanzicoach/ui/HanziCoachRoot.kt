@@ -17,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.compose.viewModel
+import fr.hanzicoach.ui.characters.CharacterGridScreen
+import fr.hanzicoach.ui.characters.CharacterSheet
 import fr.hanzicoach.ui.session.SessionScreen
 import fr.hanzicoach.ui.today.TodayScreen
 import fr.hanzicoach.ui.today.TodayViewModel
@@ -34,6 +36,7 @@ fun HanziCoachRoot() {
     // La séance occupe tout l'écran, barre de navigation comprise : rien ne doit distraire
     // pendant les quinze minutes d'étude.
     var inSession by rememberSaveable { mutableStateOf(false) }
+    var openedCharacter by rememberSaveable { mutableStateOf<String?>(null) }
 
     HanziCoachTheme {
         if (inSession) {
@@ -62,8 +65,11 @@ fun HanziCoachRoot() {
             Box(Modifier.fillMaxSize().padding(padding)) {
                 when (tab) {
                     Tab.TODAY -> TodayScreen(onStartSession = { inSession = true })
-                    Tab.CHARACTERS -> Placeholder("Grille HSK")
+                    Tab.CHARACTERS -> CharacterGridScreen(onOpenCharacter = { openedCharacter = it })
                     Tab.PROGRESS -> Placeholder("Progression")
+                }
+                openedCharacter?.let { charId ->
+                    CharacterSheet(charId = charId, onDismiss = { openedCharacter = null })
                 }
             }
         }
