@@ -15,6 +15,26 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    signingConfigs {
+        // Application personnelle : la release est signée avec la clé de debug pour que
+        // l'artefact de CI soit directement installable, sans secret dans le dépôt.
+        getByName("debug") {
+            storeFile = file(System.getProperty("user.home") + "/.android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName("debug")
+            // R8 en mode complet : sans minification, l'APK traîne tout Compose et Room
+            // non utilisés. shrinkResources élague en plus les ressources orphelines.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+    }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -29,38 +49,51 @@ kotlin { jvmToolchain(17) }
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 /**
- * Régénère le catalogue précompilé. La base n'est pas versionnée : seule sa source JSON l'est,
- * ce qui garde le dépôt lisible et rend la génération reproductible.
+ * Génère le catalogue précompilé dans un répertoire de build déclaré à AGP comme source
+ * d'assets. Écrire directement dans `src/main/assets` créait une dépendance implicite que
+ * Gradle refuse : les tâches de lint lisent ce répertoire sans savoir qu'une tâche le remplit.
  *
- * L'ordonnancement est critique. Room refuse d'ouvrir une base dont l'empreinte de schéma ne
- * correspond pas à celle compilée dans l'APK, et cette empreinte n'est écrite par KSP qu'à la
- * compilation. Générer la base avant KSP la construirait donc à partir du schéma précédent :
- * l'application planterait au démarrage dès la première modification du schéma.
+ * L'ordonnancement vis-à-vis de KSP reste critique. Room refuse d'ouvrir une base dont
+ * l'empreinte de schéma ne correspond pas à celle compilée dans l'APK, et cette empreinte n'est
+ * écrite qu'à la compilation : générer la base avant KSP la construirait à partir du schéma
+ * précédent, et l'application planterait au démarrage.
  */
-val buildCatalogDb by tasks.registering(Exec::class) {
-    val script = rootProject.file("tools/build_db.py")
-    val catalog = rootProject.file("data/catalog-v1.json")
-    val schema = file("schemas/fr.hanzicoach.data.catalog.CatalogDatabase/1.json")
-    val decompositions = rootProject.file("data/decompositions.json")
-    val output = file("src/main/assets/catalog.db")
-    inputs.files(script, catalog, schema, decompositions)
-    outputs.file(output)
-    commandLine(
-        "python3", script.absolutePath,
-        "--catalog", catalog.absolutePath,
-        "--schema", schema.absolutePath,
-        "--decompositions", decompositions.absolutePath,
-        "--output", output.absolutePath
-    )
+abstract class BuildCatalogDb : DefaultTask() {
+    @get:InputFile abstract val script: RegularFileProperty
+    @get:InputFile abstract val catalog: RegularFileProperty
+    @get:InputFile abstract val schema: RegularFileProperty
+    @get:InputFile abstract val decompositions: RegularFileProperty
+    @get:OutputDirectory abstract val outputDirectory: DirectoryProperty
+    @get:Inject abstract val execOperations: ExecOperations
+
+    @TaskAction
+    fun generate() {
+        execOperations.exec {
+            commandLine(
+                "python3", script.get().asFile.absolutePath,
+                "--catalog", catalog.get().asFile.absolutePath,
+                "--schema", schema.get().asFile.absolutePath,
+                "--decompositions", decompositions.get().asFile.absolutePath,
+                "--output", outputDirectory.get().file("catalog.db").asFile.absolutePath
+            )
+        }
+    }
 }
 
-// Après KSP, pour lire le schéma fraîchement exporté...
-buildCatalogDb { dependsOn(tasks.matching { it.name.matches(Regex("ksp.*Kotlin")) }) }
+val buildCatalogDb = tasks.register<BuildCatalogDb>("buildCatalogDb") {
+    script.set(rootProject.layout.projectDirectory.file("tools/build_db.py"))
+    catalog.set(rootProject.layout.projectDirectory.file("data/catalog-v1.json"))
+    schema.set(layout.projectDirectory.file("schemas/fr.hanzicoach.data.catalog.CatalogDatabase/1.json"))
+    decompositions.set(rootProject.layout.projectDirectory.file("data/decompositions.json"))
+    outputDirectory.set(layout.buildDirectory.dir("generated/catalog"))
+    dependsOn(tasks.matching { it.name.matches(Regex("ksp.*Kotlin")) })
+}
 
-// ...et avant l'empaquetage des assets, pour que la base à jour entre dans l'APK.
-tasks.matching { it.name.matches(Regex("merge.*Assets")) }.configureEach { dependsOn(buildCatalogDb) }
-
-
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(buildCatalogDb, BuildCatalogDb::outputDirectory)
+    }
+}
 
 dependencies {
     implementation(platform(libs.compose.bom))

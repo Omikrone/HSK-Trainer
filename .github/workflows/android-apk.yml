@@ -3,7 +3,8 @@ name: APK Android
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, refonte-caracteres]
+  pull_request:
 
 permissions:
   contents: read
@@ -11,7 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     steps:
       - name: Récupérer le dépôt
@@ -27,13 +28,38 @@ jobs:
       - name: Préparer Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Construire et tester
+      - name: Tester l'outillage du catalogue
+        run: python3 -m unittest discover -s tools -p 'test_*.py' --verbose
+
+      - name: Tests unitaires et APK de debug
         run: ./gradlew testDebugUnitTest assembleDebug
 
-      - name: Publier l’APK sans créer de Release
+      # Room refuse d'ouvrir une base dont l'empreinte de schéma diffère de celle compilée dans
+      # l'APK : le décalage ne se verrait qu'au démarrage sur l'appareil. On le vérifie ici.
+      - name: Vérifier la cohérence du catalogue précompilé
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, sqlite3, sys
+          schema = json.loads(pathlib.Path(
+              "app/schemas/fr.hanzicoach.data.catalog.CatalogDatabase/1.json"
+          ).read_text())["database"]
+          db = next(pathlib.Path("app/build/generated/catalog").glob("catalog.db"))
+          with sqlite3.connect(db) as c:
+              stored = c.execute("SELECT identity_hash FROM room_master_table WHERE id = 42").fetchone()
+          if not stored or stored[0] != schema["identityHash"]:
+              sys.exit(f"empreinte divergente : base={stored} schéma={schema['identityHash']}")
+          print("empreinte cohérente :", schema["identityHash"])
+          PY
+
+      - name: APK de release minifié
+        run: ./gradlew assembleRelease
+
+      - name: Publier les APK
         uses: actions/upload-artifact@v4
         with:
-          name: hanzi-coach-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: hanzi-coach-apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
