@@ -137,6 +137,21 @@ class GradeEstimatorTest {
     }
 
     @Test
+    fun `one failed check on a whole character is only hard whatever its length`() {
+        // Un essai raté n'est pas un oubli : c'est ce que la relecture du modèle sert à corriger.
+        val short = Attempt(strokeCount = 2, wrongStrokes = 1, hintsUsed = 0, elapsedMillis = 8_000, failedChecks = 1)
+        val long = Attempt(strokeCount = 20, wrongStrokes = 1, hintsUsed = 0, elapsedMillis = 40_000, failedChecks = 1)
+        assertEquals(Rating.HARD, GradeEstimator.estimate(short))
+        assertEquals(Rating.HARD, GradeEstimator.estimate(long))
+    }
+
+    @Test
+    fun `three failed checks mean the character was not recalled`() {
+        val attempt = Attempt(strokeCount = 12, wrongStrokes = 3, hintsUsed = 1, elapsedMillis = 60_000, failedChecks = 3)
+        assertEquals(Rating.AGAIN, GradeEstimator.estimate(attempt))
+    }
+
+    @Test
     fun `hints count against the grade even when every stroke lands`() {
         val attempt = Attempt(strokeCount = 10, wrongStrokes = 0, hintsUsed = 1, elapsedMillis = 5_000)
         assertEquals(Rating.HARD, GradeEstimator.estimate(attempt))

@@ -7,7 +7,9 @@ data class Attempt(
     val hintsUsed: Int,
     val elapsedMillis: Long,
     /** L'utilisateur a renoncé et demandé la réponse. */
-    val revealed: Boolean = false
+    val revealed: Boolean = false,
+    /** Vérifications ratées du caractère entier, quand il a été écrit de mémoire. */
+    val failedChecks: Int = 0
 )
 
 /**
@@ -26,8 +28,18 @@ object GradeEstimator {
     /** En deçà, le rappel a été immédiat. */
     private const val FAST_MILLIS_PER_STROKE = 900L
 
+    /** Au-delà, le caractère n'a pas été retrouvé : il a fini par être recopié. */
+    private const val FAILED_CHECKS_FOR_AGAIN = 3
+
     fun estimate(attempt: Attempt): Rating {
         if (attempt.revealed) return Rating.AGAIN
+
+        // Une vérification ratée porte sur le caractère entier, pas sur un trait : elle ne se
+        // rapporte donc pas à un nombre de traits, et se juge en valeur absolue. Trois essais
+        // manqués disent la même chose qu'un caractère non retrouvé, qu'il fasse deux traits
+        // ou vingt.
+        if (attempt.failedChecks >= FAILED_CHECKS_FOR_AGAIN) return Rating.AGAIN
+        if (attempt.failedChecks > 0) return Rating.HARD
         if (attempt.hintsUsed > 0 || attempt.wrongStrokes > 0) {
             // Un caractère de vingt traits tolère plus d'hésitations qu'un caractère de deux :
             // on raisonne en proportion, pas en valeur absolue.

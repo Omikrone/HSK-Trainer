@@ -39,18 +39,19 @@ enum class GuideMode {
     ANIMATE,
 
     /** Modèle en filigrane sous le doigt : on repasse dessus. */
-    TRACE,
-
-    /** Rien : on écrit de mémoire. */
-    BLANK
+    TRACE
 }
 
-/** Progression du tracé en cours, remontée à l'écran qui pilote la carte. */
+/**
+ * Progression du tracé guidé, remontée à l'écran qui pilote la carte.
+ *
+ * Rien ici ne sert à noter la carte : le tracé guidé est le temps de l'apprentissage, et les
+ * hésitations qu'on y fait n'ont pas à peser sur la révision. La note vient de ce qui suit,
+ * quand le caractère est écrit de mémoire.
+ */
 data class StrokeProgress(
     val strokeIndex: Int,
     val total: Int,
-    val wrongStrokes: Int,
-    val hintsUsed: Int,
     val lastVerdict: StrokeVerdict? = null
 ) {
     val isComplete: Boolean get() = strokeIndex >= total
@@ -60,7 +61,10 @@ data class StrokeProgress(
 private data class SettlingStroke(val index: Int, val from: List<Point>, val to: List<Point>)
 
 /**
- * Carré d'écriture : modèle, saisie et validation trait par trait.
+ * Carré d'écriture guidé : modèle, saisie et validation trait par trait.
+ *
+ * C'est le canevas de l'apprentissage, celui où l'on suit le modèle. Écrire de mémoire se fait
+ * sur [FreeWriteCanvas], qui n'interrompt pas le geste.
  *
  * La validation se fait au lever du doigt, pas à la fin du caractère. Un trait juste ne reste
  * pas tel qu'il a été tracé — sinon l'écran accumulerait les approximations de l'utilisateur et
@@ -91,8 +95,6 @@ fun StrokeCanvas(
     val haptics = LocalHapticFeedback.current
 
     var completed by remember(mediansJson, attemptKey) { mutableIntStateOf(0) }
-    var wrongStrokes by remember(mediansJson, attemptKey) { mutableIntStateOf(0) }
-    var hintsUsed by remember(mediansJson, attemptKey) { mutableIntStateOf(0) }
     var verdict by remember(mediansJson, attemptKey) { mutableStateOf<StrokeVerdict?>(null) }
     var settling by remember(mediansJson, attemptKey) { mutableStateOf<SettlingStroke?>(null) }
     val current = remember(mediansJson, attemptKey) { mutableStateListOf<Point>() }
@@ -119,9 +121,7 @@ fun StrokeCanvas(
 
     // L'écran pilote la carte à partir de la progression : il faut donc qu'il apprenne le
     // retour à zéro, sinon un caractère déjà complet le resterait au début de l'essai suivant.
-    LaunchedEffect(mediansJson, attemptKey) { onProgress(StrokeProgress(0, medians.size, 0, 0)) }
-
-    LaunchedEffect(mediansJson, attemptKey, showHint) { if (showHint) hintsUsed++ }
+    LaunchedEffect(mediansJson, attemptKey) { onProgress(StrokeProgress(0, medians.size)) }
 
     val gridColor = Color(0x22000000)
     val modelColor = Color(0x33333333)
@@ -164,10 +164,9 @@ fun StrokeCanvas(
                             completed++
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         } else {
-                            wrongStrokes++
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         }
-                        onProgress(StrokeProgress(completed, medians.size, wrongStrokes, hintsUsed, result))
+                        onProgress(StrokeProgress(completed, medians.size, result))
                     },
                     onDragCancel = { current.clear() }
                 )
@@ -194,10 +193,6 @@ fun StrokeCanvas(
             // Modèle complet en filigrane, les traits déjà réussis passés à l'encre.
             GuideMode.TRACE -> drawOutlines(outlines, scale) { index ->
                 settlingAlpha(index) ?: if (index < completed) inkColor else modelColor
-            }
-            // De mémoire : seuls les traits validés apparaissent.
-            GuideMode.BLANK -> drawOutlines(outlines, scale) { index ->
-                settlingAlpha(index) ?: if (index < completed) inkColor else null
             }
         }
 
@@ -230,15 +225,15 @@ private const val SETTLE_MILLIS = 220
 /** Nombre de points sur lesquels le recalage est interpolé, quelle que soit la longueur du geste. */
 private const val SETTLE_POINTS = 40
 
-private const val LIVE_WIDTH = .035f
-private const val SETTLED_WIDTH = .055f
+internal const val LIVE_WIDTH = .035f
+internal const val SETTLED_WIDTH = .055f
 
 /**
  * Une polyligne d'encre, lissée. Les points bruts du doigt reliés par des segments donnent un
  * trait anguleux à chaque échantillon ; en passant par les milieux avec une courbe quadratique,
  * le tracé suit la main et tient en un seul chemin à dessiner.
  */
-private fun DrawScope.drawInk(points: List<Point>, color: Color, width: Float) {
+internal fun DrawScope.drawInk(points: List<Point>, color: Color, width: Float) {
     if (points.isEmpty()) return
     val first = points.first().toOffset(size)
     if (points.size == 1) {
@@ -258,7 +253,7 @@ private fun DrawScope.drawInk(points: List<Point>, color: Color, width: Float) {
     drawPath(path, color, style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
-private fun DrawScope.drawGrid(color: Color) {
+internal fun DrawScope.drawGrid(color: Color) {
     val stroke = Stroke(width = 2f)
     drawLine(color, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), stroke.width)
     drawLine(color, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), stroke.width)
@@ -271,7 +266,7 @@ private fun DrawScope.drawGrid(color: Color) {
  * Les tracés de Make Me a Hanzi sont en unités 1024 avec l'axe Y vers le haut et une ligne de
  * base à 900 : d'où la translation puis l'inversion d'échelle avant de peindre.
  */
-private fun DrawScope.drawOutlines(
+internal fun DrawScope.drawOutlines(
     outlines: List<android.graphics.Path>,
     scale: Float,
     colorAt: (Int) -> Color?
@@ -291,15 +286,15 @@ private fun DrawScope.drawOutlines(
     }
 }
 
-private const val GLYPH_UNITS = 1024f
-private const val BASELINE = 900f
+internal const val GLYPH_UNITS = 1024f
+internal const val BASELINE = 900f
 
-private fun Offset.normalized(size: IntSize) = Point(
+internal fun Offset.normalized(size: IntSize) = Point(
     (x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
     (y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
 )
 
-private fun Point.toOffset(size: Size) = Offset(x * size.width, y * size.height)
+internal fun Point.toOffset(size: Size) = Offset(x * size.width, y * size.height)
 
 private fun lerp(from: Point, to: Point, ratio: Float) =
     Point(from.x + (to.x - from.x) * ratio, from.y + (to.y - from.y) * ratio)

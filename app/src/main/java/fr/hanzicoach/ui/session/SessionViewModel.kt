@@ -86,7 +86,7 @@ class SessionViewModel(
     }
 
     /** Note la carte courante et passe à la suivante. */
-    fun answer(rating: Rating, wrongStrokes: Int, hintsUsed: Int) {
+    fun answer(rating: Rating, failedChecks: Int, hintsUsed: Int) {
         val current = _state.value
         val loaded = current.loaded ?: return
         val elapsed = System.currentTimeMillis() - cardStartedAt
@@ -95,7 +95,15 @@ class SessionViewModel(
             learning.record(
                 card = loaded.card,
                 rating = rating,
-                attempt = Attempt(loaded.detail.strokeCount, wrongStrokes, hintsUsed, elapsed),
+                attempt = Attempt(
+                    strokeCount = loaded.detail.strokeCount,
+                    // Le journal compte les erreurs de la carte : en écriture de mémoire, ce
+                    // sont les vérifications ratées.
+                    wrongStrokes = failedChecks,
+                    hintsUsed = hintsUsed,
+                    elapsedMillis = elapsed,
+                    failedChecks = failedChecks
+                ),
                 level = loaded.detail.level,
                 retention = settings.retention,
                 now = Instant.now()
@@ -115,14 +123,21 @@ class SessionViewModel(
 
     /**
      * Note déduite de ce qui vient d'être mesuré. L'utilisateur ne s'auto-évalue plus : la
-     * séance a compté les traits ratés, les indices et le temps, ce qui répond à la question
+     * séance a compté les essais ratés, les indices et le temps, ce qui répond à la question
      * mieux qu'un jugement porté après coup sur son propre souvenir.
      */
-    fun deducedRating(wrongStrokes: Int, hintsUsed: Int, revealed: Boolean): Rating {
+    fun deducedRating(failedChecks: Int, hintsUsed: Int, revealed: Boolean): Rating {
         val loaded = _state.value.loaded ?: return Rating.GOOD
         val elapsed = System.currentTimeMillis() - cardStartedAt
         return GradeEstimator.estimate(
-            Attempt(loaded.detail.strokeCount, wrongStrokes, hintsUsed, elapsed, revealed)
+            Attempt(
+                strokeCount = loaded.detail.strokeCount,
+                wrongStrokes = failedChecks,
+                hintsUsed = hintsUsed,
+                elapsedMillis = elapsed,
+                revealed = revealed,
+                failedChecks = failedChecks
+            )
         )
     }
 

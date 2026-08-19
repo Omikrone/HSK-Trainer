@@ -16,6 +16,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import fr.hanzicoach.domain.CharacterValidator
+import fr.hanzicoach.domain.CharacterVerdict
 import fr.hanzicoach.domain.Phase
 import fr.hanzicoach.domain.Rating
 import fr.hanzicoach.domain.StrokeVerdict
@@ -77,31 +79,32 @@ private fun CardContent(loaded: LoadedCard, index: Int, viewModel: SessionViewMo
     val isDiscovery = loaded.card.phase == Phase.DISCOVERY
 
     var stage by remember(key) { mutableStateOf(if (isDiscovery) DiscoveryStage.TRACE else DiscoveryStage.FREE) }
-    // Incrémenté à chaque nouvel essai sur le même caractère : c'est lui qui vide le canevas.
-    var attempt by remember(key) { mutableIntStateOf(0) }
-    var progress by remember(key) { mutableStateOf(StrokeProgress(0, loaded.detail.strokeCount, 0, 0)) }
+    var progress by remember(key) { mutableStateOf(StrokeProgress(0, loaded.detail.strokeCount)) }
     var revealed by remember(key) { mutableStateOf(false) }
 
-    val tracing = stage == DiscoveryStage.TRACE
+    // Écriture de mémoire : le caractère entier se trace sans être interrompu, puis se vérifie
+    // d'un coup. On retient le dernier verdict et le nombre de vérifications ratées — c'est ce
+    // dernier, et lui seul, qui mesure la difficulté de la carte.
+    val writing = rememberFreeWriteState(key)
+    var verdict by remember(key) { mutableStateOf<CharacterVerdict?>(null) }
+    var failedChecks by remember(key) { mutableIntStateOf(0) }
+    val medians = remember(loaded.mediansJson) { parseMedians(loaded.mediansJson) }
+    val validator = remember { CharacterValidator() }
 
-    // Les indices ne viennent qu'en écriture de mémoire, et par paliers : le point de départ du
-    // trait attendu après deux échecs, le modèle entier après quatre. Montrer le modèle dès le
-    // premier raté supprimerait l'effort de rappel, qui est précisément ce qui fait mémoriser.
-    val showStartPoint = !tracing && !revealed && progress.wrongStrokes >= 2 && !progress.isComplete
-    val showModel = revealed || (!tracing && progress.wrongStrokes >= 4)
+    val tracing = stage == DiscoveryStage.TRACE
+    val answered = !tracing && (verdict is CharacterVerdict.Accepted || revealed)
+    // Le modèle ne revient qu'une fois l'utilisateur visiblement bloqué, et compte alors comme
+    // un indice : le montrer plus tôt supprimerait l'effort de rappel, qui est ce qui fait mémoriser.
+    val modelGiven = revealed || failedChecks >= MODEL_AFTER_FAILED_CHECKS
 
     // Le passage du modèle à la mémoire est automatique : dès que le caractère est repassé en
     // entier, le canevas se vide et l'exercice reprend à blanc.
     LaunchedEffect(key, tracing, progress.isComplete) {
         if (tracing && progress.isComplete) {
             delay(TRACE_HANDOVER_MILLIS)
-            progress = StrokeProgress(0, loaded.detail.strokeCount, 0, 0)
-            attempt++
             stage = DiscoveryStage.FREE
         }
     }
-
-    val answered = !tracing && (progress.isComplete || revealed)
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -113,30 +116,59 @@ private fun CardContent(loaded: LoadedCard, index: Int, viewModel: SessionViewMo
         // Le caractère reste affiché pendant qu'on l'apprend, et disparaît dès qu'on le teste :
         // s'il est sous les yeux, l'écrire ne demande plus aucun rappel, et la note déduite de
         // la performance ne voudrait plus rien dire.
-        CharacterHeader(loaded, showGlyph = tracing || answered)
+        CharacterHeader(loaded, showAnswer = tracing || answered)
 
-        StrokeCanvas(
-            strokesJson = loaded.strokesJson,
-            mediansJson = loaded.mediansJson,
-            mode = if (tracing || showModel) GuideMode.TRACE else GuideMode.BLANK,
-            showHint = tracing || showStartPoint,
-            onProgress = { progress = it },
-            attemptKey = "$key#$attempt",
-            modifier = Modifier.widthIn(max = 360.dp)
-        )
+        if (tracing) {
+            StrokeCanvas(
+                strokesJson = loaded.strokesJson,
+                mediansJson = loaded.mediansJson,
+                mode = GuideMode.TRACE,
+                showHint = true,
+                onProgress = { progress = it },
+                attemptKey = key,
+                modifier = Modifier.widthIn(max = 360.dp)
+            )
+            VerdictMessage(progress.lastVerdict, progress)
+            Instruction("Repassez sur le modèle, trait par trait. Le point orange indique où commencer.")
+        } else {
+            FreeWriteCanvas(
+                state = writing,
+                strokesJson = loaded.strokesJson,
+                showModel = modelGiven || answered,
+                enabled = !answered,
+                modifier = Modifier.widthIn(max = 360.dp)
+            )
 
-        if (!answered) VerdictMessage(progress.lastVerdict, progress)
-
-        when {
-            tracing -> Instruction("Repassez sur le modèle, trait par trait. Le point orange indique où commencer.")
-
-            answered -> Conclusion(loaded, viewModel, progress, revealed)
-
-            else -> {
-                Instruction(
-                    if (isDiscovery) "À vous : écrivez le caractère de mémoire."
-                    else "Écrivez le caractère de mémoire."
+            if (answered) {
+                AcceptedNote(verdict)
+                Conclusion(
+                    loaded = loaded,
+                    viewModel = viewModel,
+                    failedChecks = failedChecks,
+                    hintsUsed = if (modelGiven && !revealed) 1 else 0,
+                    revealed = revealed
                 )
+            } else {
+                FreeWriteStatus(verdict, writing.strokes.size, modelGiven)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = { writing.undo(); verdict = null },
+                        enabled = !writing.isEmpty
+                    ) { Text("Effacer le dernier trait") }
+                    TextButton(
+                        onClick = { writing.clear(); verdict = null },
+                        enabled = !writing.isEmpty
+                    ) { Text("Tout effacer") }
+                }
+                Button(
+                    onClick = {
+                        val result = validator.validate(medians, writing.strokes.toList())
+                        verdict = result
+                        if (result !is CharacterVerdict.Accepted) failedChecks++
+                    },
+                    enabled = !writing.isEmpty,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+                ) { Text("Vérifier") }
                 TextButton({ revealed = true }) { Text("Je ne me souviens plus") }
             }
         }
@@ -150,6 +182,9 @@ private fun CardContent(loaded: LoadedCard, index: Int, viewModel: SessionViewMo
         }
     }
 }
+
+/** Vérifications ratées au bout desquelles le modèle revient en filigrane. */
+private const val MODEL_AFTER_FAILED_CHECKS = 2
 
 /** Le temps de voir le caractère se terminer avant que le canevas ne se vide. */
 private const val TRACE_HANDOVER_MILLIS = 700L
@@ -174,9 +209,9 @@ private fun PhaseLabel(card: fr.hanzicoach.domain.Card) {
 }
 
 @Composable
-private fun CharacterHeader(loaded: LoadedCard, showGlyph: Boolean) {
+private fun CharacterHeader(loaded: LoadedCard, showAnswer: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (showGlyph) {
+        if (showAnswer) {
             Text(loaded.detail.glyph, fontSize = 64.sp, fontWeight = FontWeight.Bold)
             Text(tonedPinyin(loaded.detail.pinyin), style = MaterialTheme.typography.headlineSmall)
         }
@@ -187,12 +222,70 @@ private fun CharacterHeader(loaded: LoadedCard, showGlyph: Boolean) {
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center
         )
-        loaded.detail.decomposition?.let {
-            Text("Décomposition : $it  ·  Radical : ${loaded.detail.radical ?: "—"}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Le radical et la décomposition ne paraissent qu'à la correction : ils nomment les
+        // composants du caractère, donc les afficher pendant l'épreuve reviendrait à en souffler
+        // le tracé. Sous les yeux de l'utilisateur pendant qu'il cherche, il ne reste que le sens.
+        if (showAnswer) {
+            loaded.detail.decomposition?.let {
+                Text("Décomposition : $it  ·  Radical : ${loaded.detail.radical ?: "—"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
+}
+
+/**
+ * Ce que l'écriture libre a donné, tant que le caractère n'est pas validé.
+ *
+ * Le nombre de traits attendu n'est jamais annoncé d'avance — ce serait un indice offert — mais
+ * il est dit dès qu'un essai échoue dessus : c'est alors la correction la plus utile qui soit.
+ */
+@Composable
+private fun FreeWriteStatus(verdict: CharacterVerdict?, drawnStrokes: Int, modelGiven: Boolean) {
+    val error = verdict != null
+    val message = when (verdict) {
+        is CharacterVerdict.WrongStrokeCount ->
+            "Vous avez tracé ${verdict.drawn} trait(s), ce caractère en compte ${verdict.expected}."
+        is CharacterVerdict.Rejected -> if (verdict.misplacedStrokes > 0)
+            "Pas encore : ${verdict.misplacedStrokes} trait(s) tombent à côté du modèle."
+        else "Pas encore : l'ensemble ne ressemble pas assez au modèle."
+        else -> if (drawnStrokes == 0) "" else "$drawnStrokes trait(s) tracé(s)"
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (message.isNotEmpty()) Text(
+            message,
+            color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Instruction(
+            if (modelGiven) "Le modèle est de nouveau là : repassez dessus, puis vérifiez."
+            else "Écrivez le caractère en entier, à votre rythme, puis vérifiez."
+        )
+    }
+}
+
+/**
+ * L'ordre et le sens des traits, quand ils n'étaient pas ceux du modèle.
+ *
+ * Le caractère est accepté malgré tout : on écrit de mémoire, pas sous dictée. Mais l'ordre des
+ * traits est ce que le tracé guidé enseigne, et le taire ici le laisserait dériver sans que rien
+ * ne le rappelle jamais.
+ */
+@Composable
+private fun AcceptedNote(verdict: CharacterVerdict?) {
+    val accepted = verdict as? CharacterVerdict.Accepted ?: return
+    val notes = buildList {
+        if (accepted.orderErrors > 0) add("l'ordre des traits n'était pas celui du modèle")
+        if (accepted.reversedStrokes > 0) add("${accepted.reversedStrokes} trait(s) tracé(s) à l'envers")
+    }
+    if (notes.isEmpty()) return
+    Text(
+        "Caractère reconnu, mais ${notes.joinToString(" et ")}.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.tertiary,
+        textAlign = TextAlign.Center
+    )
 }
 
 @Composable
@@ -219,16 +312,18 @@ private fun VerdictMessage(verdict: StrokeVerdict?, progress: StrokeProgress) {
 private fun Conclusion(
     loaded: LoadedCard,
     viewModel: SessionViewModel,
-    progress: StrokeProgress,
+    /** Vérifications ratées sur le caractère entier : ce que la carte a coûté d'essais. */
+    failedChecks: Int,
+    hintsUsed: Int,
     revealed: Boolean
 ) {
-    val rating = remember(loaded, progress.isComplete, progress.wrongStrokes, revealed) {
-        viewModel.deducedRating(progress.wrongStrokes, progress.hintsUsed, revealed)
+    val rating = remember(loaded, failedChecks, hintsUsed, revealed) {
+        viewModel.deducedRating(failedChecks, hintsUsed, revealed)
     }
     val (message, color) = when (rating) {
         Rating.AGAIN -> "À revoir — le caractère revient avant la fin de la séance." to MaterialTheme.colorScheme.error
         Rating.HARD -> "Retrouvé, mais avec de l'aide." to MaterialTheme.colorScheme.tertiary
-        Rating.GOOD -> "Caractère complet, sans erreur." to MaterialTheme.colorScheme.secondary
+        Rating.GOOD -> "Caractère juste, du premier coup." to MaterialTheme.colorScheme.secondary
         Rating.EASY -> "Sans la moindre hésitation." to MaterialTheme.colorScheme.secondary
     }
     val days = viewModel.previewDays(rating)
@@ -245,7 +340,7 @@ private fun Conclusion(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Button(
-            onClick = { viewModel.answer(rating, progress.wrongStrokes, progress.hintsUsed) },
+            onClick = { viewModel.answer(rating, failedChecks, hintsUsed) },
             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
         ) {
             Text("Continuer")

@@ -1,6 +1,5 @@
 package fr.hanzicoach.domain
 
-import kotlin.math.hypot
 import kotlin.math.max
 
 /** Point en coordonnées normalisées : (0,0) en haut à gauche, (1,1) en bas à droite. */
@@ -24,10 +23,10 @@ sealed interface StrokeVerdict {
 /**
  * Valide un trait à la fois, contre la médiane attendue.
  *
- * La V1 comparait le caractère entier une fois tout tracé : un seul trait raté invalidait
- * l'ensemble, et le message « le nombre de traits ne correspond pas » ne disait pas lequel.
- * Ici chaque trait est jugé dès qu'il est levé, ce qui permet de corriger immédiatement et rend
- * l'ordre des traits enseignable.
+ * C'est le validateur du tracé guidé, celui qui enseigne : chaque trait est jugé dès qu'il est
+ * levé, ce qui permet de nommer l'erreur — mauvais sens, mauvais ordre — et de la corriger sur
+ * le champ. Quand l'utilisateur écrit de mémoire, c'est [CharacterValidator] qui prend le
+ * relais : on ne l'interrompt plus, on juge le caractère une fois écrit.
  *
  * Les tolérances sont proportionnelles à la longueur du trait attendu : un point isolé comme
  * celui de 主 se juge au pixel près, alors que le grand balayage de 一 supporte plusieurs pour
@@ -76,38 +75,5 @@ class StrokeValidator(
         val shapeTolerance = max(floor, length * shapeFactor)
         return endpointDistance(target, drawn) <= endpointTolerance &&
             shapeDistance(target, drawn) <= shapeTolerance
-    }
-
-    private fun endpointDistance(target: List<Point>, drawn: List<Point>): Float =
-        (distance(target.first(), drawn.first()) + distance(target.last(), drawn.last())) / 2f
-
-    /**
-     * Écart de forme : distance moyenne des points tracés à la polyligne attendue, symétrisée.
-     * Sans la symétrie, un geste bien trop court passerait en se blottissant sur une portion du
-     * modèle — chacun de ses points serait proche, mais le modèle resterait aux trois quarts nu.
-     */
-    private fun shapeDistance(target: List<Point>, drawn: List<Point>): Float {
-        val outward = drawn.map { pointToPolyline(it, target) }.average().toFloat()
-        val inward = target.map { pointToPolyline(it, drawn) }.average().toFloat()
-        return max(outward, inward)
-    }
-
-    private fun polylineLength(line: List<Point>): Float =
-        line.zipWithNext().fold(0f) { total, (a, b) -> total + distance(a, b) }
-
-    private fun distance(a: Point, b: Point) = hypot(a.x - b.x, a.y - b.y)
-
-    private fun pointToPolyline(point: Point, line: List<Point>): Float {
-        if (line.size == 1) return distance(point, line.first())
-        return line.zipWithNext().minOf { (a, b) -> distanceToSegment(point, a, b) }
-    }
-
-    private fun distanceToSegment(point: Point, a: Point, b: Point): Float {
-        val dx = b.x - a.x
-        val dy = b.y - a.y
-        val lengthSquared = dx * dx + dy * dy
-        if (lengthSquared == 0f) return distance(point, a)
-        val t = (((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared).coerceIn(0f, 1f)
-        return hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy))
     }
 }
