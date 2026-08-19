@@ -31,6 +31,19 @@ jobs:
       - name: Tester l'outillage du catalogue
         run: python3 -m unittest discover -s tools -p 'test_*.py' --verbose
 
+      - name: Créer le keystore de debug
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
       - name: Tests unitaires et APK de debug
         run: ./gradlew testDebugUnitTest assembleDebug
 
