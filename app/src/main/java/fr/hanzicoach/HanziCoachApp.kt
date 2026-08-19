@@ -1,7 +1,14 @@
 package fr.hanzicoach
 
 import android.app.Application
-import dagger.hilt.android.HiltAndroidApp
+import fr.hanzicoach.di.AppContainer
 
-@HiltAndroidApp class HanziCoachApp : Application()
+class HanziCoachApp : Application() {
+    lateinit var container: AppContainer
+        private set
 
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+    }
+}

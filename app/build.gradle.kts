@@ -1,63 +1,119 @@
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("org.jetbrains.kotlin.plugin.compose")
-    id("com.google.devtools.ksp")
-    id("com.google.dagger.hilt.android")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
 }
 
 android {
     namespace = "fr.hanzicoach"
-    compileSdk = 35
+    compileSdk = 37
     defaultConfig {
         applicationId = "fr.hanzicoach"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    buildTypes {
+        release {
+            // Application personnelle : la release est signée avec la configuration de debug
+            // par défaut d'AGP, pour que l'artefact de CI soit directement installable sans
+            // mettre de secret dans le dépôt. Il ne faut surtout pas redéfinir cette
+            // configuration avec un storeFile explicite : AGP cesse alors de générer le
+            // keystore de debug, et le build échoue sur toute machine neuve — CI comprise.
+            signingConfig = signingConfigs.getByName("debug")
+            // R8 en mode complet : sans minification, l'APK traîne tout Compose et Room
+            // non utilisés. shrinkResources élague en plus les ressources orphelines.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
-    sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
+    sourceSets.getByName("androidTest").assets.directories.add("$projectDir/schemas")
 }
+
+kotlin { jvmToolchain(17) }
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
+/**
+ * Génère le catalogue précompilé dans un répertoire de build déclaré à AGP comme source
+ * d'assets. Écrire directement dans `src/main/assets` créait une dépendance implicite que
+ * Gradle refuse : les tâches de lint lisent ce répertoire sans savoir qu'une tâche le remplit.
+ *
+ * L'ordonnancement vis-à-vis de KSP reste critique. Room refuse d'ouvrir une base dont
+ * l'empreinte de schéma ne correspond pas à celle compilée dans l'APK, et cette empreinte n'est
+ * écrite qu'à la compilation : générer la base avant KSP la construirait à partir du schéma
+ * précédent, et l'application planterait au démarrage.
+ */
+abstract class BuildCatalogDb : DefaultTask() {
+    @get:InputFile abstract val script: RegularFileProperty
+    @get:InputFile abstract val catalog: RegularFileProperty
+    @get:InputFile abstract val schema: RegularFileProperty
+    @get:InputFile abstract val decompositions: RegularFileProperty
+    @get:OutputDirectory abstract val outputDirectory: DirectoryProperty
+    @get:Inject abstract val execOperations: ExecOperations
+
+    @TaskAction
+    fun generate() {
+        execOperations.exec {
+            commandLine(
+                "python3", script.get().asFile.absolutePath,
+                "--catalog", catalog.get().asFile.absolutePath,
+                "--schema", schema.get().asFile.absolutePath,
+                "--decompositions", decompositions.get().asFile.absolutePath,
+                "--output", outputDirectory.get().file("catalog.db").asFile.absolutePath
+            )
+        }
+    }
+}
+
+val buildCatalogDb = tasks.register<BuildCatalogDb>("buildCatalogDb") {
+    script.set(rootProject.layout.projectDirectory.file("tools/build_db.py"))
+    catalog.set(rootProject.layout.projectDirectory.file("data/catalog-v1.json"))
+    schema.set(layout.projectDirectory.file("schemas/fr.hanzicoach.data.catalog.CatalogDatabase/1.json"))
+    decompositions.set(rootProject.layout.projectDirectory.file("data/decompositions.json"))
+    outputDirectory.set(layout.buildDirectory.dir("generated/catalog"))
+    dependsOn(tasks.matching { it.name.matches(Regex("ksp.*Kotlin")) })
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(buildCatalogDb, BuildCatalogDb::outputDirectory)
+    }
+}
+
 dependencies {
-    val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
-    implementation(composeBom)
-    androidTestImplementation(composeBom)
-    implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.activity:activity-compose:1.10.0")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    debugImplementation("androidx.compose.ui:ui-tooling")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
-    implementation("androidx.navigation:navigation-compose:2.8.5")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-    implementation("com.google.dagger:hilt-android:2.53.1")
-    ksp("com.google.dagger:hilt-compiler:2.53.1")
-    implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
-    ksp("androidx.room:room-compiler:2.6.1")
-    implementation("androidx.datastore:datastore-preferences:1.1.1")
-    implementation("androidx.work:work-runtime-ktx:2.10.0")
-    implementation("androidx.hilt:hilt-work:1.2.0")
-    ksp("androidx.hilt:hilt-compiler:1.2.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
-    androidTestImplementation("androidx.test:runner:1.6.2")
-    androidTestImplementation("androidx.room:room-testing:2.6.1")
-    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    implementation(platform(libs.compose.bom))
+    androidTestImplementation(platform(libs.compose.bom))
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.compose.material3)
+    implementation(libs.compose.material.icons.extended)
+    implementation(libs.compose.ui.tooling.preview)
+    debugImplementation(libs.compose.ui.tooling)
+    debugImplementation(libs.compose.ui.test.manifest)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.savedstate)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
+    implementation(libs.androidx.datastore.preferences)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.room.testing)
+    androidTestImplementation(libs.compose.ui.test.junit4)
 }

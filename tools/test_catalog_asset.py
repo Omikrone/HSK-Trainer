@@ -2,7 +2,7 @@ import json
 import pathlib
 import unittest
 
-ASSET = pathlib.Path(__file__).resolve().parents[1] / "app/src/main/assets/catalog-v1.json"
+ASSET = pathlib.Path(__file__).resolve().parents[1] / "data/catalog-v1.json"
 
 class CatalogAssetTest(unittest.TestCase):
     @classmethod

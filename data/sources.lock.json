@@ -6,5 +6,7 @@
     "characters": "https://www.chinesetest.cn/api/hsk/outline/hanziPage?current=1&size=20000"
   },
   "cfdict": "https://chine.in/assets/cfdict/cfdict.u8",
-  "graphics": "https://github.com/skishore/makemeahanzi/blob/master/graphics.txt"
+  "graphics": "https://github.com/skishore/makemeahanzi/blob/master/graphics.txt",
+  "dictionary": "https://github.com/skishore/makemeahanzi/blob/master/dictionary.txt",
+  "dictionarySha256": "744bb05d5b0742e9ee35c37791f94d56a173349b3367569e7ca11e510364d203"
 }

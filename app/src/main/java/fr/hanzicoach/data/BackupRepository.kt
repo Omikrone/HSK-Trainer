@@ -1,53 +1,130 @@
 package fr.hanzicoach.data
 
 import androidx.room.withTransaction
+import fr.hanzicoach.data.progress.KnowledgeClaimEntity
+import fr.hanzicoach.data.progress.LearningStateEntity
+import fr.hanzicoach.data.progress.ProgressDao
+import fr.hanzicoach.data.progress.ProgressDatabase
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
-import javax.inject.Inject
-import javax.inject.Singleton
 
-data class ImportReport(val restoredStates: Int, val restoredEvents: Int, val ignoredIds: Set<String>)
+data class ImportReport(val states: Int, val events: Int, val claims: Int)
 
-@Singleton
-class BackupRepository @Inject constructor(
-    private val database: HanziDatabase,
-    private val catalog: CatalogDao,
+/**
+ * Sauvegarde et restauration de la progression.
+ *
+ * Ne concerne que `progress.db` : le catalogue est une donnée de référence reconstruite depuis
+ * l'asset, il n'a rien à faire dans une sauvegarde personnelle.
+ */
+class BackupRepository(
+    private val database: ProgressDatabase,
     private val progress: ProgressDao,
     private val settingsRepository: SettingsRepository
 ) {
     suspend fun export(): ByteArray {
         val settings = settingsRepository.settings.first()
-        val root = JSONObject().put("schemaVersion", 1).put("settings", JSONObject()
-            .put("targetLevel", settings.targetLevel).put("sessionMinutes", settings.sessionMinutes)
-            .put("retention", settings.retention).put("reminderEnabled", settings.reminderEnabled)
-            .put("reminderHour", settings.reminderHour).put("darkTheme", settings.darkTheme))
-        root.put("states", JSONArray().also { array -> progress.listStates().forEach { state -> array.put(JSONObject()
-            .put("itemId", state.itemId).put("skill", state.skill).put("stabilityDays", state.stabilityDays)
-            .put("difficulty", state.difficulty).put("due", state.dueEpochMillis).put("lapses", state.lapses)
-            .put("lastReview", state.lastReviewEpochMillis ?: JSONObject.NULL)) } })
-        root.put("events", JSONArray().also { array -> progress.listEvents().forEach { event -> array.put(JSONObject()
-            .put("itemId", event.itemId).put("skill", event.skill).put("exercise", event.exercise).put("answer", event.answer)
-            .put("initialSuccess", event.initialSuccess).put("finalSuccess", event.finalSuccess).put("duration", event.durationMillis)
-            .put("hints", event.hints).put("errorType", event.errorType ?: JSONObject.NULL).put("reviewedAt", event.reviewedAt)) } })
+        val root = JSONObject()
+            .put("schemaVersion", SCHEMA_VERSION)
+            .put(
+                "settings", JSONObject()
+                    .put("targetLevel", settings.targetLevel)
+                    .put("sessionMinutes", settings.sessionMinutes)
+                    .put("newPerDay", settings.newPerDay)
+                    .put("retention", settings.retention)
+                    .put("reminderEnabled", settings.reminderEnabled)
+                    .put("reminderHour", settings.reminderHour)
+                    .put("darkTheme", settings.darkTheme)
+            )
+        root.put("states", JSONArray().also { array ->
+            progress.listStates().forEach { s ->
+                array.put(
+                    JSONObject()
+                        .put("charId", s.charId).put("skill", s.skill).put("level", s.level)
+                        .put("stabilityDays", s.stabilityDays).put("difficulty", s.difficulty)
+                        .put("due", s.dueEpochMillis).put("lapses", s.lapses)
+                        .put("lastReview", s.lastReviewEpochMillis ?: JSONObject.NULL)
+                )
+            }
+        })
+        root.put("events", JSONArray().also { array ->
+            progress.listEvents().forEach { e ->
+                array.put(
+                    JSONObject()
+                        .put("charId", e.charId).put("skill", e.skill).put("phase", e.phase)
+                        .put("rating", e.rating).put("success", e.success)
+                        .put("duration", e.durationMillis).put("hints", e.hintsUsed)
+                        .put("wrongStrokes", e.wrongStrokes).put("reviewedAt", e.reviewedAt)
+                )
+            }
+        })
+        root.put("claims", JSONArray().also { array ->
+            progress.activeClaims().first().forEach { c ->
+                array.put(
+                    JSONObject().put("charId", c.charId).put("claim", c.claim)
+                        .put("level", c.level).put("claimedAt", c.claimedAt)
+                )
+            }
+        })
         return root.toString(2).toByteArray(Charsets.UTF_8)
     }
 
     suspend fun import(bytes: ByteArray): ImportReport {
-        require(bytes.size <= 20_000_000) { "Sauvegarde trop volumineuse" }
-        val root = JSONObject(bytes.toString(Charsets.UTF_8)); require(root.getInt("schemaVersion") == 1) { "Version de sauvegarde incompatible" }
-        val installed = catalog.installedIds().toSet(); val ignored = mutableSetOf<String>()
-        val states = root.getJSONArray("states").objects().mapNotNull { row ->
-            val id = row.getString("itemId"); if (id !in installed) { ignored += id; null } else LearningStateEntity(id, row.getString("skill"), row.getDouble("stabilityDays"), row.getDouble("difficulty"), row.getLong("due"), row.getInt("lapses"), row.optLongOrNull("lastReview"))
+        require(bytes.size <= MAX_BACKUP_BYTES) { "Sauvegarde trop volumineuse" }
+        val root = JSONObject(bytes.toString(Charsets.UTF_8))
+        require(root.getInt("schemaVersion") == SCHEMA_VERSION) { "Version de sauvegarde incompatible" }
+
+        val states = root.getJSONArray("states").objects().map { row ->
+            LearningStateEntity(
+                charId = row.getString("charId"), skill = row.getString("skill"),
+                level = row.getInt("level"), stabilityDays = row.getDouble("stabilityDays"),
+                difficulty = row.getDouble("difficulty"), dueEpochMillis = row.getLong("due"),
+                lapses = row.getInt("lapses"), lastReviewEpochMillis = row.optLongOrNull("lastReview")
+            )
         }
-        val events = root.getJSONArray("events").objects().mapNotNull { row ->
-            val id = row.getString("itemId"); if (id !in installed) { ignored += id; null } else ReviewEventEntity(itemId = id, skill = row.getString("skill"), exercise = row.getString("exercise"), answer = row.getString("answer"), initialSuccess = row.getBoolean("initialSuccess"), finalSuccess = row.getBoolean("finalSuccess"), durationMillis = row.getLong("duration"), hints = row.getInt("hints"), errorType = row.optString("errorType").ifBlank { null }, reviewedAt = row.getLong("reviewedAt"))
+        val events = root.getJSONArray("events").objects().map { row ->
+            fr.hanzicoach.data.progress.ReviewEventEntity(
+                charId = row.getString("charId"), skill = row.getString("skill"),
+                phase = row.getString("phase"), rating = row.getString("rating"),
+                success = row.getBoolean("success"), durationMillis = row.getLong("duration"),
+                hintsUsed = row.getInt("hints"), wrongStrokes = row.optInt("wrongStrokes"),
+                reviewedAt = row.getLong("reviewedAt")
+            )
         }
-        database.withTransaction { progress.clearEvents(); progress.clearStates(); progress.saveAll(states); progress.recordAll(events) }
-        root.optJSONObject("settings")?.let { row -> settingsRepository.update(UserSettings(row.optInt("targetLevel", 1).coerceIn(1, 6), row.optInt("sessionMinutes", 15).coerceIn(5, 30), row.optDouble("retention", .9).coerceIn(.7, .99), row.optBoolean("reminderEnabled"), row.optInt("reminderHour", 19).coerceIn(0, 23), row.optBoolean("darkTheme"), true)) }
-        return ImportReport(states.size, events.size, ignored)
+        val claims = root.optJSONArray("claims").orEmptyArray().objects().map { row ->
+            KnowledgeClaimEntity(
+                charId = row.getString("charId"), claim = row.getString("claim"),
+                level = row.getInt("level"), claimedAt = row.getLong("claimedAt")
+            )
+        }
+
+        database.withTransaction {
+            progress.clearEvents(); progress.clearStates(); progress.clearClaims()
+            progress.saveAll(states); progress.recordAll(events); progress.claimAll(claims)
+        }
+        root.optJSONObject("settings")?.let { row ->
+            settingsRepository.update(
+                UserSettings(
+                    targetLevel = row.optInt("targetLevel", 1).coerceIn(1, 6),
+                    sessionMinutes = row.optInt("sessionMinutes", 15).coerceIn(5, 45),
+                    newPerDay = row.optInt("newPerDay", 5).coerceIn(0, 30),
+                    retention = row.optDouble("retention", .9).coerceIn(.7, .99),
+                    reminderEnabled = row.optBoolean("reminderEnabled"),
+                    reminderHour = row.optInt("reminderHour", 19).coerceIn(0, 23),
+                    darkTheme = row.optBoolean("darkTheme"),
+                    onboardingComplete = true
+                )
+            )
+        }
+        return ImportReport(states.size, events.size, claims.size)
     }
 
     private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
+    private fun JSONArray?.orEmptyArray() = this ?: JSONArray()
     private fun JSONObject.optLongOrNull(key: String) = if (isNull(key)) null else getLong(key)
+
+    private companion object {
+        const val SCHEMA_VERSION = 2
+        const val MAX_BACKUP_BYTES = 20_000_000
+    }
 }

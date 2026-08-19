@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Vérifie que la base générée est exactement celle que Room attend.
+
+L'enjeu de ces tests est un plantage au démarrage : Room compare le schéma compilé dans l'APK
+à celui de la base livrée, et refuse de l'ouvrir au moindre écart. Une erreur ici ne se verrait
+donc qu'à l'exécution, sur l'appareil.
+"""
+import json
+import pathlib
+import sqlite3
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import build_db  # noqa: E402
+
+SCHEMA = pathlib.Path(__file__).resolve().parents[1] / "app/schemas/fr.hanzicoach.data.catalog.CatalogDatabase/1.json"
+
+
+def tiny_catalog():
+    """Deux caractères et deux mots, dont un mot au caractère redoublé (人人)."""
+    return {
+        "characters": [
+            {
+                "id": "char-4eba", "glyph": "人", "level": 1, "pinyin": "ren2",
+                "meanings": ["personne", "humain"],
+                "strokes": ["M 1 1", "M 2 2"],
+                "medians": [[[1, 1], [2, 2]], [[3, 3], [4, 4]]],
+            },
+            {
+                "id": "char-597d", "glyph": "好", "level": 2, "pinyin": "hao3",
+                "meanings": ["bien"],
+                "strokes": ["M 1 1", "M 2 2", "M 3 3", "M 4 4", "M 5 5", "M 6 6"],
+                "medians": [[[1, 1]], [[2, 2]], [[3, 3]], [[4, 4]], [[5, 5]], [[6, 6]]],
+            },
+        ],
+        "vocabulary": [
+            {
+                "id": "vocab-1", "hanzi": "好人", "level": 1, "pinyin": "hǎo rén",
+                "meanings": ["quelqu'un de bien"],
+                "components": ["char-597d", "char-4eba"], "examples": [],
+            },
+            {
+                "id": "vocab-2", "hanzi": "人人", "level": 2, "pinyin": "rén rén",
+                "meanings": ["tout le monde"],
+                "components": ["char-4eba", "char-4eba"], "examples": [],
+            },
+        ],
+    }
+
+
+class BuildDbTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+        cls.directory = tempfile.TemporaryDirectory()
+        catalog_path = pathlib.Path(cls.directory.name) / "catalog.json"
+        catalog_path.write_text(json.dumps(tiny_catalog()), encoding="utf-8")
+        cls.output = pathlib.Path(cls.directory.name) / "catalog.db"
+        cls.counts = build_db.build(catalog_path, SCHEMA, cls.output)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.directory.cleanup()
+
+    def connect(self):
+        return sqlite3.connect(self.output)
+
+    def test_identity_hash_matches_the_exported_schema(self):
+        with self.connect() as connection:
+            stored = connection.execute("SELECT identity_hash FROM room_master_table WHERE id = 42").fetchone()
+        self.assertIsNotNone(stored, "room_master_table absente : Room refuserait d'ouvrir la base")
+        self.assertEqual(self.schema["database"]["identityHash"], stored[0])
+
+    def test_user_version_matches_the_schema_version(self):
+        with self.connect() as connection:
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+        self.assertEqual(self.schema["database"]["version"], version)
+
+    def test_every_column_matches_the_schema(self):
+        """Le test qui protège du plantage au démarrage : nom, type, nullabilité et clé primaire."""
+        with self.connect() as connection:
+            for entity in self.schema["database"]["entities"]:
+                table = entity["tableName"]
+                actual = {
+                    row[1]: {"type": row[2], "notNull": bool(row[3]), "pk": bool(row[5])}
+                    for row in connection.execute(f"PRAGMA table_info(`{table}`)")
+                }
+                primary = set(entity["primaryKey"]["columnNames"])
+                for field in entity["fields"]:
+                    column = field["columnName"]
+                    with self.subTest(table=table, column=column):
+                        self.assertIn(column, actual)
+                        self.assertEqual(field["affinity"], actual[column]["type"])
+                        self.assertEqual(field.get("notNull", False), actual[column]["notNull"])
+                        self.assertEqual(column in primary, actual[column]["pk"])
+                self.assertEqual(
+                    {field["columnName"] for field in entity["fields"]},
+                    set(actual),
+                    f"colonnes en trop ou manquantes dans {table}",
+                )
+
+    def test_every_declared_index_exists(self):
+        with self.connect() as connection:
+            for entity in self.schema["database"]["entities"]:
+                table = entity["tableName"]
+                present = {row[1] for row in connection.execute(f"PRAGMA index_list(`{table}`)")}
+                for index in entity.get("indices", []):
+                    with self.subTest(index=index["name"]):
+                        self.assertIn(index["name"], present)
+
+    def test_intro_order_is_a_gapless_sequence_ordered_by_level_then_strokes(self):
+        with self.connect() as connection:
+            rows = connection.execute(
+                "SELECT introOrder, level, strokeCount FROM characters ORDER BY introOrder"
+            ).fetchall()
+        self.assertEqual(list(range(1, len(rows) + 1)), [row[0] for row in rows])
+        self.assertEqual(sorted(rows, key=lambda r: (r[1], r[2])), rows)
+
+    def test_a_repeated_character_does_not_duplicate_a_word_link(self):
+        with self.connect() as connection:
+            links = connection.execute(
+                "SELECT charId, position FROM character_words WHERE vocabId = 'vocab-2'"
+            ).fetchall()
+        self.assertEqual([("char-4eba", 0)], links)
+
+    def test_meanings_are_joined_and_stroke_count_derived(self):
+        with self.connect() as connection:
+            row = connection.execute(
+                "SELECT meanings, strokeCount, radical, decomposition FROM characters WHERE id = 'char-4eba'"
+            ).fetchone()
+        self.assertEqual("personne;humain", row[0])
+        self.assertEqual(2, row[1])
+        self.assertIsNone(row[2])
+        self.assertIsNone(row[3])
+
+    def test_generation_is_byte_for_byte_reproducible(self):
+        second = pathlib.Path(self.directory.name) / "again.db"
+        catalog_path = pathlib.Path(self.directory.name) / "catalog.json"
+        build_db.build(catalog_path, SCHEMA, second)
+        self.assertEqual(self.output.read_bytes(), second.read_bytes())
+
+    def test_a_word_referencing_an_unknown_character_is_rejected(self):
+        broken = tiny_catalog()
+        broken["vocabulary"][0]["components"] = ["char-absent"]
+        path = pathlib.Path(self.directory.name) / "broken.json"
+        path.write_text(json.dumps(broken), encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            build_db.build(path, SCHEMA, pathlib.Path(self.directory.name) / "broken.db")
+
+
+
+class IntroductionOrderTest(unittest.TestCase):
+    """L'ordre d'introduction est ce qui décide des 5 caractères appris chaque jour."""
+
+    @staticmethod
+    def character(char_id, glyph, level, strokes):
+        return {"id": char_id, "glyph": glyph, "level": level, "pinyin": "x",
+                "meanings": ["x"], "strokes": ["M"] * strokes,
+                "medians": [[[0, 0]]] * strokes}
+
+    def order(self, characters, yields, decompositions):
+        ordered = build_db.introduction_order(characters, yields, decompositions)
+        return [entry["glyph"] for entry in ordered]
+
+    def test_hsk_level_dominates_every_other_criterion(self):
+        characters = [
+            self.character("a", "女", 3, 3),
+            self.character("b", "子", 1, 3),
+        ]
+        # Même avec un rendement écrasant, un caractère HSK 3 ne passe pas devant un HSK 1.
+        self.assertEqual(["子", "女"], self.order(characters, {"a": 500, "b": 1}, {}))
+
+    def test_components_are_introduced_before_the_characters_they_compose(self):
+        characters = [
+            self.character("hao", "好", 1, 6),
+            self.character("nv", "女", 1, 3),
+            self.character("zi", "子", 1, 3),
+        ]
+        # 好 a le meilleur rendement, mais il est composé de 女 et 子 : il doit attendre.
+        decompositions = {"好": {"decomposition": "⿰女子", "radical": "女"}}
+        ordered = self.order(characters, {"hao": 99, "nv": 5, "zi": 4}, decompositions)
+        self.assertEqual("好", ordered[-1])
+        self.assertLess(ordered.index("女"), ordered.index("好"))
+        self.assertLess(ordered.index("子"), ordered.index("好"))
+
+    def test_a_higher_level_component_does_not_hold_back_a_lower_level_character(self):
+        characters = [
+            self.character("low", "低", 1, 7),
+            self.character("high", "氐", 5, 5),
+        ]
+        decompositions = {"低": {"decomposition": "⿰亻氐", "radical": "亻"}}
+        # Sinon on ferait remonter un caractère HSK 5 dans le programme HSK 1.
+        self.assertEqual(["低", "氐"], self.order(characters, {}, decompositions))
+
+    def test_yield_breaks_ties_before_stroke_count(self):
+        characters = [
+            self.character("rare", "丐", 1, 4),
+            self.character("common", "说", 1, 9),
+        ]
+        # 说 a plus de traits mais sert dans bien plus de mots : il vient d'abord.
+        self.assertEqual(["说", "丐"], self.order(characters, {"rare": 1, "common": 80}, {}))
+
+    def test_a_decomposition_cycle_still_terminates(self):
+        characters = [self.character("a", "甲", 1, 5), self.character("b", "乙", 1, 1)]
+        decompositions = {"甲": {"decomposition": "⿰乙x"}, "乙": {"decomposition": "⿰甲x"}}
+        ordered = self.order(characters, {}, decompositions)
+        self.assertEqual({"甲", "乙"}, set(ordered))
+        self.assertEqual(2, len(ordered))
+
+if __name__ == "__main__":
+    unittest.main()
