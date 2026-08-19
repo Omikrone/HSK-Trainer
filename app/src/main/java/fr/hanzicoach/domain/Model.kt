@@ -36,5 +36,15 @@ data class LearningState(
     /** Seuil de « maîtrisé » retenu dans toute l'application : trois semaines de stabilité. */
     val isMastered: Boolean get() = stabilityDays >= MASTERED_STABILITY_DAYS
 
-    companion object { const val MASTERED_STABILITY_DAYS = 21.0 }
+    companion object {
+        const val MASTERED_STABILITY_DAYS = 21.0
+
+        /**
+         * Seuil de « validé », celui qui ouvre le niveau HSK suivant : le caractère a été
+         * retrouvé au moins une fois sans échec. Un premier passage raté laisse une stabilité
+         * de quelques heures, un premier passage réussi plus d'une journée — c'est exactement
+         * ce que cette borne sépare.
+         */
+        const val VALIDATED_STABILITY_DAYS = 1.0
+    }
 }

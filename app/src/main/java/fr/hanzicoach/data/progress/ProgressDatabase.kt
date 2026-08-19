@@ -95,6 +95,19 @@ interface ProgressDao {
     @Query("SELECT COUNT(*) FROM review_events WHERE phase = 'DISCOVERY' AND reviewedAt >= :dayStart")
     suspend fun introducedSince(dayStart: Long): Int
 
+    /**
+     * Caractères d'un niveau validés : retrouvés au moins une fois dans l'application, et dont
+     * l'état n'est pas retombé sous le seuil. La réussite passée est exigée en plus de la
+     * stabilité courante, sinon une déclaration de triage — qui amorce un état sans qu'aucune
+     * réponse n'ait été donnée — suffirait à faire passer au niveau suivant.
+     */
+    @Query(
+        """SELECT COUNT(DISTINCT s.charId) FROM learning_states s
+           WHERE s.level = :level AND s.stabilityDays >= :minStability
+             AND EXISTS (SELECT 1 FROM review_events e WHERE e.charId = s.charId AND e.success = 1)"""
+    )
+    suspend fun countValidatedForLevel(level: Int, minStability: Double): Int
+
     @Upsert suspend fun save(state: LearningStateEntity)
     @Upsert suspend fun saveAll(states: List<LearningStateEntity>)
     @Insert suspend fun record(event: ReviewEventEntity)

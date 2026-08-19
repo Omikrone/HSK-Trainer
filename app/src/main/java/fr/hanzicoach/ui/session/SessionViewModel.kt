@@ -113,8 +113,12 @@ class SessionViewModel(
         }
     }
 
-    /** Estimation proposée par défaut, corrigeable par les quatre boutons. */
-    fun suggestedRating(wrongStrokes: Int, hintsUsed: Int, revealed: Boolean): Rating {
+    /**
+     * Note déduite de ce qui vient d'être mesuré. L'utilisateur ne s'auto-évalue plus : la
+     * séance a compté les traits ratés, les indices et le temps, ce qui répond à la question
+     * mieux qu'un jugement porté après coup sur son propre souvenir.
+     */
+    fun deducedRating(wrongStrokes: Int, hintsUsed: Int, revealed: Boolean): Rating {
         val loaded = _state.value.loaded ?: return Rating.GOOD
         val elapsed = System.currentTimeMillis() - cardStartedAt
         return GradeEstimator.estimate(
@@ -122,7 +126,7 @@ class SessionViewModel(
         )
     }
 
-    /** Intervalle qu'entraînerait chaque note, affiché sur les boutons. */
+    /** Intervalle qu'entraîne la note déduite, affiché en fin de carte. */
     fun previewDays(rating: Rating): Long {
         val loaded = _state.value.loaded ?: return 0
         val now = Instant.now()

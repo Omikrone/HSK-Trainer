@@ -24,6 +24,8 @@ import fr.hanzicoach.HanziCoachApp
 import fr.hanzicoach.data.LearningRepository
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.domain.DailySessionPlanner
+import fr.hanzicoach.domain.LevelProgression
+import fr.hanzicoach.domain.LevelStatus
 import fr.hanzicoach.domain.Phase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,7 +40,8 @@ data class TodayUiState(
     val reviewCount: Int = 0,
     val verificationCount: Int = 0,
     val estimatedMinutes: Int = 0,
-    val targetLevel: Int = 1
+    /** Niveau HSK en cours et son avancement : il n'est pas choisi, il se franchit. */
+    val level: LevelStatus = LevelStatus(1, 0, 0)
 ) {
     val hasWork: Boolean get() = newCount + reviewCount + verificationCount > 0
 }
@@ -58,14 +61,17 @@ class TodayViewModel(
     fun refresh() {
         viewModelScope.launch {
             val settings = settingsRepository.settings.first()
-            val plan = planner.plan(learning.plannerInput(settings, Instant.now()))
+            // Le niveau courant sort du planificateur : c'est lui qui constate qu'un niveau est
+            // terminé et ouvre le suivant, avant même de composer la séance.
+            val input = learning.plannerInput(settings, Instant.now())
+            val plan = planner.plan(input)
             _state.value = TodayUiState(
                 loading = false,
                 newCount = plan.countIn(Phase.DISCOVERY),
                 reviewCount = plan.countIn(Phase.REVIEW),
                 verificationCount = plan.countIn(Phase.VERIFICATION),
                 estimatedMinutes = (plan.estimatedSeconds + 59) / 60,
-                targetLevel = settings.targetLevel
+                level = learning.levelStatus(input.targetLevel)
             )
         }
     }
@@ -97,7 +103,14 @@ fun TodayScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text("你好 !", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        Text("Objectif HSK ${state.targetLevel}", style = MaterialTheme.typography.headlineMedium)
+        Text("HSK ${state.level.level}", style = MaterialTheme.typography.headlineMedium)
+        LinearProgressIndicator({ state.level.ratio }, Modifier.fillMaxWidth())
+        Text(
+            "${state.level.validated} / ${state.level.total} caractères validés" +
+                if (state.level.level < LevelProgression.LAST_LEVEL) "  ·  ensuite HSK ${state.level.level + 1}" else "",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         ElevatedCard(
             Modifier.fillMaxWidth(),

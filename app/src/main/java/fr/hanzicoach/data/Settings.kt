@@ -7,6 +7,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 data class UserSettings(
+    /**
+     * Niveau HSK travaillé. Il n'est pas choisi par l'utilisateur : le parcours commence au
+     * HSK 1 et le niveau suivant s'ouvre quand tous les caractères du précédent sont validés
+     * (voir `LevelProgression`).
+     */
     val targetLevel: Int = 1,
     val sessionMinutes: Int = 15,
     /** Nouveaux caractères introduits par jour (§4 du plan). */

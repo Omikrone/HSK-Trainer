@@ -1,7 +1,6 @@
 package fr.hanzicoach.ui.characters
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -15,9 +14,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import fr.hanzicoach.ui.GlyphCell
+import fr.hanzicoach.ui.glyphStyle
 
 /**
  * État de maîtrise d'un caractère, tel qu'il colore sa case.
@@ -33,7 +33,10 @@ enum class Mastery(val label: String) {
     MASTERED("Maîtrisé")
 }
 
-@Composable
+/**
+ * Couleurs fixes, hors composition : appelées une fois par case visible, elles n'ont aucune
+ * raison d'ouvrir un groupe de recomposition ni de lire le thème.
+ */
 fun masteryColor(mastery: Mastery): Color = when (mastery) {
     // Gris neutre explicite : surfaceVariant est teinté de rouge par la palette de
     // l'application, ce qui faisait ressembler « non vu » à un état d'erreur.
@@ -44,12 +47,9 @@ fun masteryColor(mastery: Mastery): Color = when (mastery) {
     Mastery.MASTERED -> Color(0xFF2E7D32)
 }
 
-@Composable
-private fun masteryTextColor(mastery: Mastery): Color = when (mastery) {
-    Mastery.UNSEEN -> MaterialTheme.colorScheme.onSurfaceVariant
-    Mastery.MASTERED, Mastery.STRUGGLING -> Color.White
-    else -> Color(0xFF1B1B1B)
-}
+/** Les deux fonds les plus sombres appellent un glyphe clair. */
+private fun masteryGlyphStyle(mastery: Mastery) =
+    glyphStyle(onDarkBackground = mastery == Mastery.MASTERED || mastery == Mastery.STRUGGLING)
 
 @Composable
 fun CharacterGridScreen(
@@ -102,15 +102,8 @@ fun CharacterGridScreen(
         ) {
             items(state.cells, key = { it.id }) { cell ->
                 val mastery = state.masteryOf(cell.id)
-                Box(
-                    Modifier
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(masteryColor(mastery))
-                        .clickable { onOpenCharacter(cell.id) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(cell.glyph, fontSize = 24.sp, color = masteryTextColor(mastery))
+                GlyphCell(cell.glyph, masteryColor(mastery), masteryGlyphStyle(mastery)) {
+                    onOpenCharacter(cell.id)
                 }
             }
         }

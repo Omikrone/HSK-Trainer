@@ -1,7 +1,10 @@
 package fr.hanzicoach.ui.session
 
 import android.graphics.Paint
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.aspectRatio
@@ -11,7 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
@@ -26,6 +31,7 @@ import fr.hanzicoach.domain.Point
 import fr.hanzicoach.domain.StrokeValidator
 import fr.hanzicoach.domain.StrokeVerdict
 import kotlinx.coroutines.delay
+import kotlin.math.hypot
 
 /** Ce que le canevas montre du modèle. */
 enum class GuideMode {
@@ -50,12 +56,17 @@ data class StrokeProgress(
     val isComplete: Boolean get() = strokeIndex >= total
 }
 
+/** Un trait qui vient d'être validé et glisse de son tracé vers sa position de référence. */
+private data class SettlingStroke(val index: Int, val from: List<Point>, val to: List<Point>)
+
 /**
  * Carré d'écriture : modèle, saisie et validation trait par trait.
  *
- * La validation se fait au lever du doigt, pas à la fin du caractère. Un trait juste se fige en
- * vert sur sa médiane de référence — s'il restait tel que tracé, l'écran accumulerait les
- * approximations de l'utilisateur et le caractère final serait illisible.
+ * La validation se fait au lever du doigt, pas à la fin du caractère. Un trait juste ne reste
+ * pas tel qu'il a été tracé — sinon l'écran accumulerait les approximations de l'utilisateur et
+ * le caractère final serait illisible : il se **recale** sur sa médiane de référence par une
+ * courte animation, puis laisse place au trait du modèle. Le geste reste ainsi lisible comme le
+ * sien, et le résultat comme le caractère.
  */
 @Composable
 fun StrokeCanvas(
@@ -66,18 +77,34 @@ fun StrokeCanvas(
     showHint: Boolean,
     onProgress: (StrokeProgress) -> Unit,
     modifier: Modifier = Modifier,
+    /**
+     * Tout changement de cette valeur efface le tracé et remet les compteurs à zéro. C'est ce
+     * qui permet d'enchaîner deux essais sur le même caractère — repasser sur le modèle, puis
+     * l'écrire de mémoire — sans que le second hérite du premier. Le mode ne peut pas jouer ce
+     * rôle : il change aussi quand un indice apparaît, en plein milieu d'un essai.
+     */
+    attemptKey: Any = Unit,
     validator: StrokeValidator = remember { StrokeValidator() }
 ) {
     val medians = remember(mediansJson) { parseMedians(mediansJson) }
     val outlines = remember(strokesJson) { parseOutlines(strokesJson) }
     val haptics = LocalHapticFeedback.current
 
-    var completed by remember(mediansJson) { mutableIntStateOf(0) }
-    var wrongStrokes by remember(mediansJson) { mutableIntStateOf(0) }
-    var hintsUsed by remember(mediansJson) { mutableIntStateOf(0) }
-    var verdict by remember(mediansJson) { mutableStateOf<StrokeVerdict?>(null) }
-    val current = remember(mediansJson) { mutableStateListOf<Point>() }
+    var completed by remember(mediansJson, attemptKey) { mutableIntStateOf(0) }
+    var wrongStrokes by remember(mediansJson, attemptKey) { mutableIntStateOf(0) }
+    var hintsUsed by remember(mediansJson, attemptKey) { mutableIntStateOf(0) }
+    var verdict by remember(mediansJson, attemptKey) { mutableStateOf<StrokeVerdict?>(null) }
+    var settling by remember(mediansJson, attemptKey) { mutableStateOf<SettlingStroke?>(null) }
+    val current = remember(mediansJson, attemptKey) { mutableStateListOf<Point>() }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+
+    val settle = remember { Animatable(1f) }
+    LaunchedEffect(settling) {
+        if (settling == null) return@LaunchedEffect
+        settle.snapTo(0f)
+        settle.animateTo(1f, tween(SETTLE_MILLIS, easing = FastOutSlowInEasing))
+        settling = null
+    }
 
     // Animation de l'ordre des traits : un trait apparaît toutes les 500 ms.
     var animatedStroke by remember(mediansJson, mode) { mutableIntStateOf(0) }
@@ -90,12 +117,15 @@ fun StrokeCanvas(
         }
     }
 
-    LaunchedEffect(showHint) { if (showHint) hintsUsed++ }
+    // L'écran pilote la carte à partir de la progression : il faut donc qu'il apprenne le
+    // retour à zéro, sinon un caractère déjà complet le resterait au début de l'essai suivant.
+    LaunchedEffect(mediansJson, attemptKey) { onProgress(StrokeProgress(0, medians.size, 0, 0)) }
+
+    LaunchedEffect(mediansJson, attemptKey, showHint) { if (showHint) hintsUsed++ }
 
     val gridColor = Color(0x22000000)
     val modelColor = Color(0x33333333)
-    val doneColor = Color(0xFF2E7D32)
-    val inkColor = Color(0xFF1565C0)
+    val inkColor = Color(0xFF141414)
     val hintColor = Color(0xFFEF6C00)
 
     val hintPulse by animateFloatAsState(
@@ -108,7 +138,7 @@ fun StrokeCanvas(
             .fillMaxWidth()
             .aspectRatio(1f)
             .onSizeChanged { canvasSize = it }
-            .pointerInput(mediansJson, mode, completed) {
+            .pointerInput(mediansJson, attemptKey, mode, completed) {
                 if (mode == GuideMode.ANIMATE) return@pointerInput
                 detectDragGestures(
                     onDragStart = { offset ->
@@ -126,6 +156,11 @@ fun StrokeCanvas(
                         val result = validator.validate(medians, completed, drawn)
                         verdict = result
                         if (result is StrokeVerdict.Accepted) {
+                            settling = SettlingStroke(
+                                index = completed,
+                                from = resample(drawn, SETTLE_POINTS),
+                                to = resample(medians[completed], SETTLE_POINTS)
+                            )
                             completed++
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         } else {
@@ -141,6 +176,12 @@ fun StrokeCanvas(
         drawGrid(gridColor)
 
         val scale = size.minDimension / GLYPH_UNITS
+        val moving = settling
+        val settled = settle.value
+        // Le trait en cours de recalage apparaît en fondu : le tracé de l'utilisateur s'efface
+        // à mesure que celui du modèle se dessine, sans à-coup entre les deux.
+        val settlingAlpha = { index: Int -> if (index == moving?.index) inkColor.copy(alpha = settled) else null }
+
         when (mode) {
             // On montre les traits un à un, le trait courant mis en avant.
             GuideMode.ANIMATE -> drawOutlines(outlines, scale) { index ->
@@ -150,14 +191,22 @@ fun StrokeCanvas(
                     else -> null
                 }
             }
-            // Modèle complet en filigrane, les traits déjà réussis passés au vert.
+            // Modèle complet en filigrane, les traits déjà réussis passés à l'encre.
             GuideMode.TRACE -> drawOutlines(outlines, scale) { index ->
-                if (index < completed) doneColor.copy(alpha = .55f) else modelColor
+                settlingAlpha(index) ?: if (index < completed) inkColor else modelColor
             }
             // De mémoire : seuls les traits validés apparaissent.
             GuideMode.BLANK -> drawOutlines(outlines, scale) { index ->
-                if (index < completed) doneColor.copy(alpha = .75f) else null
+                settlingAlpha(index) ?: if (index < completed) inkColor else null
             }
+        }
+
+        if (moving != null) {
+            drawInk(
+                points = moving.from.indices.map { lerp(moving.from[it], moving.to[it], settled) },
+                color = inkColor.copy(alpha = 1f - settled),
+                width = size.minDimension * (LIVE_WIDTH + (SETTLED_WIDTH - LIVE_WIDTH) * settled)
+            )
         }
 
         if (hintPulse > 0f && completed < medians.size) {
@@ -171,19 +220,42 @@ fun StrokeCanvas(
         }
 
         // Le trait en cours, sous le doigt.
-        val live = current.toList()
-        if (live.size >= 2) {
-            live.zipWithNext().forEach { (a, b) ->
-                drawLine(
-                    inkColor,
-                    Offset(a.x * size.width, a.y * size.height),
-                    Offset(b.x * size.width, b.y * size.height),
-                    strokeWidth = size.minDimension * .035f,
-                    cap = StrokeCap.Round
-                )
-            }
-        }
+        drawInk(current.toList(), inkColor, size.minDimension * LIVE_WIDTH)
     }
+}
+
+/** Durée du recalage : assez pour être vu, trop court pour qu'on l'attende. */
+private const val SETTLE_MILLIS = 220
+
+/** Nombre de points sur lesquels le recalage est interpolé, quelle que soit la longueur du geste. */
+private const val SETTLE_POINTS = 40
+
+private const val LIVE_WIDTH = .035f
+private const val SETTLED_WIDTH = .055f
+
+/**
+ * Une polyligne d'encre, lissée. Les points bruts du doigt reliés par des segments donnent un
+ * trait anguleux à chaque échantillon ; en passant par les milieux avec une courbe quadratique,
+ * le tracé suit la main et tient en un seul chemin à dessiner.
+ */
+private fun DrawScope.drawInk(points: List<Point>, color: Color, width: Float) {
+    if (points.isEmpty()) return
+    val first = points.first().toOffset(size)
+    if (points.size == 1) {
+        drawCircle(color, width / 2f, first)
+        return
+    }
+    val path = Path()
+    path.moveTo(first.x, first.y)
+    var previous = first
+    for (index in 1 until points.size) {
+        val point = points[index].toOffset(size)
+        val middle = Offset((previous.x + point.x) / 2f, (previous.y + point.y) / 2f)
+        path.quadraticTo(previous.x, previous.y, middle.x, middle.y)
+        previous = point
+    }
+    path.lineTo(previous.x, previous.y)
+    drawPath(path, color, style = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
 private fun DrawScope.drawGrid(color: Color) {
@@ -226,6 +298,39 @@ private fun Offset.normalized(size: IntSize) = Point(
     (x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
     (y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
 )
+
+private fun Point.toOffset(size: Size) = Offset(x * size.width, y * size.height)
+
+private fun lerp(from: Point, to: Point, ratio: Float) =
+    Point(from.x + (to.x - from.x) * ratio, from.y + (to.y - from.y) * ratio)
+
+/**
+ * Rééchantillonne une polyligne à [count] points équidistants le long de son parcours.
+ *
+ * Le geste de l'utilisateur et la médiane de référence n'ont ni le même nombre de points ni le
+ * même espacement ; les ramener à une base commune est ce qui permet d'interpoler l'un vers
+ * l'autre point à point pendant le recalage.
+ */
+private fun resample(line: List<Point>, count: Int): List<Point> {
+    if (line.isEmpty() || count <= 0) return emptyList()
+    if (line.size == 1 || count == 1) return List(count) { line.first() }
+    val distances = FloatArray(line.size)
+    for (index in 1 until line.size) {
+        distances[index] = distances[index - 1] +
+            hypot(line[index].x - line[index - 1].x, line[index].y - line[index - 1].y)
+    }
+    val total = distances.last()
+    if (total <= 0f) return List(count) { line.first() }
+    var segment = 1
+    return List(count) { step ->
+        val target = total * step / (count - 1)
+        while (segment < line.size - 1 && distances[segment] < target) segment++
+        val start = distances[segment - 1]
+        val end = distances[segment]
+        val ratio = if (end > start) (target - start) / (end - start) else 0f
+        lerp(line[segment - 1], line[segment], ratio)
+    }
+}
 
 internal fun parseMedians(json: String): List<List<Point>> =
     org.json.JSONArray(json).let { strokes ->

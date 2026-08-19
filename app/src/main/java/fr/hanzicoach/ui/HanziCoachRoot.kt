@@ -1,8 +1,12 @@
 package fr.hanzicoach.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.outlined.Grid4x4
@@ -80,30 +84,43 @@ fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
     }
 
     HanziCoachTheme(darkTheme = settings?.darkTheme ?: false) {
-        when {
-            stage == Stage.LOADING ->
-                Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+        // Une seule application des encarts système, ici, pour toute l'application.
+        //
+        // `windowInsetsPadding` les consomme au passage : les Scaffold et la barre de navigation
+        // imbriqués n'ajoutent donc pas un second décalage. Les bandes laissées aux barres du
+        // téléphone prennent la couleur de fond du thème, ce qui évite qu'un liseré blanc
+        // apparaisse en mode sombre.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+        ) {
+            when {
+                stage == Stage.LOADING ->
+                    Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
 
-            stage == Stage.ONBOARDING -> OnboardingScreen(onContinue = {})
+                stage == Stage.ONBOARDING -> OnboardingScreen(onContinue = {})
 
-            stage == Stage.TRIAGE -> TriageScreen(onDone = { retriage = false })
+                stage == Stage.TRIAGE -> TriageScreen(onDone = { retriage = false })
 
-            inSession -> {
-                val todayViewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory)
-                SessionScreen(onFinished = {
-                    inSession = false
-                    todayViewModel.refresh()
-                })
+                inSession -> {
+                    val todayViewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory)
+                    SessionScreen(onFinished = {
+                        inSession = false
+                        todayViewModel.refresh()
+                    })
+                }
+
+                else -> MainScaffold(
+                    tab = tab,
+                    onTabChange = { tab = it },
+                    onStartSession = { inSession = true },
+                    onOpenCharacter = { openedCharacter = it },
+                    openedCharacter = openedCharacter,
+                    onDismissSheet = { openedCharacter = null }
+                )
             }
-
-            else -> MainScaffold(
-                tab = tab,
-                onTabChange = { tab = it },
-                onStartSession = { inSession = true },
-                onOpenCharacter = { openedCharacter = it },
-                openedCharacter = openedCharacter,
-                onDismissSheet = { openedCharacter = null }
-            )
         }
     }
 }

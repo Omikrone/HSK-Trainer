@@ -19,16 +19,17 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.HanziCoachApp
 import fr.hanzicoach.data.SettingsRepository
+import fr.hanzicoach.domain.LevelProgression
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class OnboardingViewModel(private val settingsRepository: SettingsRepository) : ViewModel() {
-    fun save(targetLevel: Int, newPerDay: Int, sessionMinutes: Int, onSaved: () -> Unit) {
+    fun save(newPerDay: Int, sessionMinutes: Int, onSaved: () -> Unit) {
         viewModelScope.launch {
             val settings = settingsRepository.settings.first()
             settingsRepository.update(
                 settings.copy(
-                    targetLevel = targetLevel,
+                    targetLevel = LevelProgression.FIRST_LEVEL,
                     newPerDay = newPerDay,
                     sessionMinutes = sessionMinutes,
                     onboardingComplete = true
@@ -54,13 +55,16 @@ class OnboardingViewModel(private val settingsRepository: SettingsRepository) : 
  * La V1 enchaînait huit questions de diagnostic sur quatre compétences, et pouvait se terminer
  * en silence quand elle manquait d'items. Le triage manuel donne un signal bien plus riche —
  * quelques centaines de caractères plutôt que huit — pour un effort comparable.
+ *
+ * Aucun niveau visé n'est demandé : le parcours commence au HSK 1 et s'ouvre tout seul sur le
+ * niveau suivant (voir [LevelProgression]). Ne restent ici que les deux réglages de rythme, les
+ * seuls sur lesquels un débutant ait un avis fondé.
  */
 @Composable
 fun OnboardingScreen(
     onContinue: () -> Unit,
     viewModel: OnboardingViewModel = viewModel(factory = OnboardingViewModel.Factory)
 ) {
-    var level by remember { mutableIntStateOf(3) }
     var newPerDay by remember { mutableIntStateOf(5) }
     var minutes by remember { mutableIntStateOf(15) }
 
@@ -82,9 +86,6 @@ fun OnboardingScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Setting("Niveau visé", "HSK $level") {
-            Slider(level.toFloat(), { level = it.toInt() }, valueRange = 1f..6f, steps = 4)
-        }
         Setting("Nouveaux caractères par jour", "$newPerDay") {
             Slider(newPerDay.toFloat(), { newPerDay = it.toInt() }, valueRange = 1f..15f, steps = 13)
             Text(
@@ -98,13 +99,14 @@ fun OnboardingScreen(
         }
 
         Button(
-            onClick = { viewModel.save(level, newPerDay, minutes, onContinue) },
+            onClick = { viewModel.save(newPerDay, minutes, onContinue) },
             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
         ) {
             Text("Continuer")
         }
         Text(
-            "Vous pourrez ensuite indiquer les caractères que vous connaissez déjà, pour ne pas repartir de zéro.",
+            "Vous commencerez par le HSK 1 ; le niveau suivant s'ouvrira une fois tous ses caractères validés. " +
+                "Vous pourrez ensuite indiquer les caractères que vous connaissez déjà, pour ne pas repartir de zéro.",
             style = MaterialTheme.typography.bodySmall,
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant

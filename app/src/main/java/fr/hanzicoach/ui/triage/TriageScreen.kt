@@ -1,7 +1,6 @@
 package fr.hanzicoach.ui.triage
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -16,7 +15,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -32,6 +30,8 @@ import fr.hanzicoach.data.catalog.CharacterCell
 import fr.hanzicoach.domain.CharacterRef
 import fr.hanzicoach.domain.Claim
 import fr.hanzicoach.domain.Declaration
+import fr.hanzicoach.ui.GlyphCell
+import fr.hanzicoach.ui.glyphStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -126,7 +126,7 @@ class TriageViewModel(
     }
 }
 
-@Composable
+/** Couleurs fixes, hors composition : une case de grille ne doit rien coûter de plus. */
 private fun markColor(mark: TriageMark): Color = when (mark) {
     TriageMark.UNKNOWN -> Color(0xFFE4E1DE)
     TriageMark.RECOGNISED -> Color(0xFF81C784)
@@ -203,19 +203,12 @@ fun TriageScreen(
             ) {
                 items(state.cells, key = { it.id }) { cell ->
                     val mark = state.marks[cell.id] ?: TriageMark.UNKNOWN
-                    Box(
-                        Modifier
-                            .aspectRatio(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(markColor(mark))
-                            .clickable { viewModel.cycle(cell.id) },
-                        contentAlignment = Alignment.Center
+                    GlyphCell(
+                        glyph = cell.glyph,
+                        background = markColor(mark),
+                        style = glyphStyle(onDarkBackground = mark == TriageMark.WRITTEN)
                     ) {
-                        Text(
-                            cell.glyph,
-                            fontSize = 24.sp,
-                            color = if (mark == TriageMark.WRITTEN) Color.White else Color(0xFF1B1B1B)
-                        )
+                        viewModel.cycle(cell.id)
                     }
                 }
             }

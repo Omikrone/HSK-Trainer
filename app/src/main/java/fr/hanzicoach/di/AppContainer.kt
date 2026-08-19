@@ -41,5 +41,5 @@ class AppContainer(context: Context) {
     val settings: SettingsRepository by lazy { DataStoreSettingsRepository(appContext) }
     val reminders: ReminderScheduler by lazy { ReminderScheduler(appContext) }
     val backup: BackupRepository by lazy { BackupRepository(progressDatabase, progress, settings) }
-    val learning: LearningRepository by lazy { LearningRepository(catalog, progress) }
+    val learning: LearningRepository by lazy { LearningRepository(catalog, progress, settings) }
 }

@@ -21,10 +21,39 @@ import java.time.ZoneId
 class LearningRepository(
     private val catalog: CatalogDao,
     private val progress: ProgressDao,
+    private val settingsRepository: SettingsRepository,
     private val scheduler: FsrsScheduler = FsrsScheduler()
 ) {
 
+    /**
+     * Avancement du niveau demandé : combien de ses caractères sont validés, sur combien.
+     * Le total vient du catalogue, le compte des états de progression.
+     */
+    suspend fun levelStatus(level: Int): LevelStatus = LevelStatus(
+        level = level,
+        validated = progress.countValidatedForLevel(level, LearningState.VALIDATED_STABILITY_DAYS),
+        total = catalog.countForLevel(level)
+    )
+
+    /**
+     * Niveau HSK travaillé aujourd'hui, avancé et enregistré si le précédent est terminé.
+     *
+     * La boucle vaut pour le cas — rare mais réel — où un triage exhaustif valide plusieurs
+     * niveaux d'un coup : on ne s'arrête pas au premier palier franchi.
+     */
+    suspend fun currentLevel(settings: UserSettings): Int {
+        var level = settings.targetLevel.coerceIn(LevelProgression.FIRST_LEVEL, LevelProgression.LAST_LEVEL)
+        while (true) {
+            val next = LevelProgression.next(levelStatus(level))
+            if (next == level) break
+            level = next
+        }
+        if (level != settings.targetLevel) settingsRepository.update(settings.copy(targetLevel = level))
+        return level
+    }
+
     suspend fun plannerInput(settings: UserSettings, now: Instant): PlannerInput = withContext(Dispatchers.Default) {
+        val level = currentLevel(settings)
         val stateRows = progress.listStates()
         val states = stateRows.map { it.toDomain() }
         val claims = progress.activeClaimsOnce()
@@ -51,10 +80,10 @@ class LearningRepository(
             now = now,
             budgetSeconds = settings.sessionMinutes * 60,
             newPerDay = settings.newPerDay,
-            targetLevel = settings.targetLevel,
+            targetLevel = level,
             states = states,
             unverifiedClaims = unverified,
-            neverSeen = nextNew(settings.targetLevel, seen, settings.newPerDay),
+            neverSeen = nextNew(level, seen, settings.newPerDay),
             introducedToday = progress.introducedSince(startOfToday(now))
         )
     }
