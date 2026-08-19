@@ -21,12 +21,35 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
-    sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
+    sourceSets.getByName("androidTest").assets.directories.add("$projectDir/schemas")
 }
 
 kotlin { jvmToolchain(17) }
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
+/**
+ * Régénère le catalogue précompilé avant chaque build. La base n'est donc pas versionnée : seule
+ * sa source JSON l'est, ce qui garde le dépôt lisible et rend la génération reproductible.
+ */
+val buildCatalogDb by tasks.registering(Exec::class) {
+    val script = rootProject.file("tools/build_db.py")
+    val catalog = rootProject.file("data/catalog-v1.json")
+    val schema = file("schemas/fr.hanzicoach.data.catalog.CatalogDatabase/1.json")
+    val output = file("src/main/assets/catalog.db")
+    inputs.files(script, catalog, schema)
+    outputs.file(output)
+    commandLine(
+        "python3", script.absolutePath,
+        "--catalog", catalog.absolutePath,
+        "--schema", schema.absolutePath,
+        "--output", output.absolutePath
+    )
+}
+
+tasks.named("preBuild") { dependsOn(buildCatalogDb) }
+
+
 
 dependencies {
     implementation(platform(libs.compose.bom))

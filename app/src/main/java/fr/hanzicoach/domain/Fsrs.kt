@@ -12,7 +12,7 @@ import kotlin.math.roundToLong
 class FsrsScheduler(private val parameters: DoubleArray = DEFAULT_PARAMETERS) {
     fun review(state: LearningState, rating: Rating, now: Instant, retention: Double = .9): LearningState {
         require(retention in .7..0.99)
-        val grade = when (rating) { Rating.AGAIN -> 1; Rating.HARD -> 2; Rating.GOOD -> 3 }
+        val grade = when (rating) { Rating.AGAIN -> 1; Rating.HARD -> 2; Rating.GOOD -> 3; Rating.EASY -> 4 }
         val firstReview = state.lastReviewAt == null || state.stabilityDays <= 0.0
         val elapsedDays = state.lastReviewAt?.let { max(0.0, (now.epochSecond - it.epochSecond) / 86_400.0) } ?: 0.0
         val retrievability = if (firstReview) 0.0 else forgettingCurve(elapsedDays, state.stabilityDays)
@@ -56,33 +56,4 @@ class FsrsScheduler(private val parameters: DoubleArray = DEFAULT_PARAMETERS) {
     companion object {
         val DEFAULT_PARAMETERS = doubleArrayOf(0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666, 0.796, 1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658, 0.1542)
     }
-}
-
-class SessionComposer {
-    fun compose(items: List<LearningItem>, states: List<LearningState>, targetMinutes: Int, now: Instant, recentFailures: Map<Pair<String, Skill>, Int> = emptyMap()): SessionPlan {
-        val byId = states.associateBy { it.itemId to it.skill }
-        val maxQuestions = (targetMinutes * 60 / 45).coerceAtLeast(1)
-        val eligibleItems = items.filter { item -> item.level in 1..6 && (item.kind == LearningItem.Kind.CHARACTER || item.components.all { component ->
-            byId[component to Skill.CHARACTER_RECOGNITION]?.recallProbability(now)?.let { it >= .8 } ?: false
-        }) }
-        val eligible = eligibleItems.flatMap { item ->
-            val skills = if (item.kind == LearningItem.Kind.CHARACTER) listOf(Skill.CHARACTER_WRITING)
-                else listOf(Skill.VOCAB_MEANING, Skill.VOCAB_PINYIN) + if (item.hasVerifiedContext) listOf(Skill.VOCAB_CONTEXT) else emptyList()
-            skills.map { SessionQuestion(item, it, SelectionOrigin.NEW) }
-        }
-        val due = eligible.filter { question -> byId[question.item.id to question.skill]?.dueAt?.let { !it.isAfter(now) } == true }
-        val dueKeys = due.map { it.item.id to it.skill }.toSet()
-        val difficult = eligible.filter { question -> val key = question.item.id to question.skill; (byId[key]?.let { state -> state.lapses >= 2 || state.recallProbability(now) < .75 } == true || (recentFailures[key] ?: 0) >= 2) && key !in dueKeys }
-        val fresh = eligible.filter { byId[it.item.id to it.skill] == null }.sortedWith(compareBy({ it.item.level }, { it.item.kind.ordinal }, { skillPriority(it.skill) }, { it.item.id }))
-        val picked = mutableListOf<SessionQuestion>()
-        fun take(source: List<SessionQuestion>, ratio: Double, origin: SelectionOrigin) {
-            source.take((maxQuestions * ratio).toInt().coerceAtLeast(if (source.isEmpty()) 0 else 1)).mapTo(picked) { it.copy(origin = origin) }
-        }
-        take(due, .60, SelectionOrigin.DUE); take(difficult, .25, SelectionOrigin.DIFFICULT); take(fresh, .15, SelectionOrigin.NEW)
-        (due + difficult + fresh).distinctBy { it.item.id to it.skill }.filter { candidate -> picked.none { it.item.id == candidate.item.id && it.skill == candidate.skill } }
-            .take(maxQuestions - picked.size).mapTo(picked) { it.copy(origin = if (it in due) SelectionOrigin.DUE else if (it in difficult) SelectionOrigin.DIFFICULT else SelectionOrigin.NEW) }
-        return SessionPlan(targetMinutes, picked.take(maxQuestions))
-    }
-
-    private fun skillPriority(skill: Skill) = when (skill) { Skill.CHARACTER_RECOGNITION -> 0; Skill.CHARACTER_WRITING -> 1; Skill.VOCAB_MEANING -> 2; Skill.VOCAB_PINYIN -> 3; Skill.VOCAB_CONTEXT -> 4 }
 }

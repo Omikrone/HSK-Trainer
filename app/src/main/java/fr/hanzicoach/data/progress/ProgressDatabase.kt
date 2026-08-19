@@ -1,0 +1,126 @@
+package fr.hanzicoach.data.progress
+
+import androidx.room.*
+import kotlinx.coroutines.flow.Flow
+
+/** Compétences travaillées. Le vocabulaire n'a pas d'exercice : il ne sert que de contexte. */
+enum class Skill { RECOGNITION, WRITING, TONE }
+
+/** Phase de la séance d'où provient une réponse (voir DailySessionPlanner). */
+enum class Phase { VERIFICATION, DISCOVERY, REVIEW, RECOVERY }
+
+/** Ce que l'utilisateur a déclaré connaître au triage initial. */
+enum class Claim { RECOGNISED, WRITTEN }
+
+/**
+ * `level` est volontairement dupliqué depuis le catalogue : les deux bases sont séparées, donc
+ * SQLite ne peut pas les joindre. Sans cette copie, tout agrégat « maîtrise par niveau HSK »
+ * devrait remonter en mémoire pour être recoupé côté Kotlin.
+ */
+@Entity(
+    tableName = "learning_states",
+    primaryKeys = ["charId", "skill"],
+    indices = [Index("dueEpochMillis"), Index("level")]
+)
+data class LearningStateEntity(
+    val charId: String,
+    val skill: String,
+    val level: Int,
+    val stabilityDays: Double,
+    val difficulty: Double,
+    val dueEpochMillis: Long,
+    val lapses: Int,
+    val lastReviewEpochMillis: Long?
+)
+
+@Entity(tableName = "review_events", indices = [Index("reviewedAt"), Index("charId")])
+data class ReviewEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val charId: String,
+    val skill: String,
+    val phase: String,
+    val rating: String,
+    val success: Boolean,
+    val durationMillis: Long,
+    val hintsUsed: Int,
+    val wrongStrokes: Int,
+    val reviewedAt: Long
+)
+
+/**
+ * Une déclaration de triage. `revokedAt` non nul = la vérification a infirmé la déclaration ;
+ * le caractère repart alors en découverte complète plutôt que de rester une révision ratée.
+ */
+@Entity(tableName = "knowledge_claims")
+data class KnowledgeClaimEntity(
+    @PrimaryKey val charId: String,
+    val claim: String,
+    val level: Int,
+    val claimedAt: Long,
+    val revokedAt: Long? = null
+)
+
+data class MasteryRow(val charId: String, val skill: String, val stabilityDays: Double, val lapses: Int, val dueEpochMillis: Long)
+data class LevelProgress(val level: Int, val mastered: Int, val learning: Int)
+data class DailyCount(val day: String, val total: Int)
+
+@Dao
+interface ProgressDao {
+    @Query("SELECT charId, skill, stabilityDays, lapses, dueEpochMillis FROM learning_states WHERE level = :level")
+    fun masteryForLevel(level: Int): Flow<List<MasteryRow>>
+
+    @Query("SELECT * FROM learning_states WHERE dueEpochMillis <= :now ORDER BY dueEpochMillis LIMIT :limit")
+    suspend fun due(now: Long, limit: Int): List<LearningStateEntity>
+
+    @Query("SELECT COUNT(*) FROM learning_states WHERE dueEpochMillis <= :now")
+    fun dueCount(now: Long): Flow<Int>
+
+    @Query("SELECT * FROM learning_states WHERE charId = :charId")
+    suspend fun statesFor(charId: String): List<LearningStateEntity>
+
+    @Query(
+        """SELECT level,
+                  SUM(CASE WHEN stabilityDays >= 21 THEN 1 ELSE 0 END) AS mastered,
+                  SUM(CASE WHEN stabilityDays <  21 THEN 1 ELSE 0 END) AS learning
+           FROM learning_states WHERE skill = :skill GROUP BY level"""
+    )
+    fun progressByLevel(skill: String): Flow<List<LevelProgress>>
+
+    @Query(
+        """SELECT date(reviewedAt / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS total
+           FROM review_events WHERE reviewedAt >= :since GROUP BY day ORDER BY day"""
+    )
+    fun dailyCounts(since: Long): Flow<List<DailyCount>>
+
+    @Query("SELECT COUNT(*) FROM review_events WHERE phase = 'DISCOVERY' AND reviewedAt >= :dayStart")
+    suspend fun introducedSince(dayStart: Long): Int
+
+    @Upsert suspend fun save(state: LearningStateEntity)
+    @Upsert suspend fun saveAll(states: List<LearningStateEntity>)
+    @Insert suspend fun record(event: ReviewEventEntity)
+    @Query("DELETE FROM learning_states WHERE charId = :charId AND skill = :skill")
+    suspend fun deleteState(charId: String, skill: String)
+
+    @Upsert suspend fun claim(claim: KnowledgeClaimEntity)
+    @Upsert suspend fun claimAll(claims: List<KnowledgeClaimEntity>)
+    @Query("SELECT * FROM knowledge_claims WHERE revokedAt IS NULL")
+    fun activeClaims(): Flow<List<KnowledgeClaimEntity>>
+    @Query("UPDATE knowledge_claims SET revokedAt = :now WHERE charId = :charId")
+    suspend fun revokeClaim(charId: String, now: Long)
+    @Query("DELETE FROM knowledge_claims") suspend fun clearClaims()
+
+    @Query("SELECT * FROM learning_states") suspend fun listStates(): List<LearningStateEntity>
+    @Query("SELECT * FROM review_events ORDER BY id") suspend fun listEvents(): List<ReviewEventEntity>
+    @Query("DELETE FROM learning_states") suspend fun clearStates()
+    @Query("DELETE FROM review_events") suspend fun clearEvents()
+    @Insert suspend fun recordAll(events: List<ReviewEventEntity>)
+}
+
+@Database(
+    entities = [LearningStateEntity::class, ReviewEventEntity::class, KnowledgeClaimEntity::class],
+    version = 1,
+    exportSchema = true
+)
+abstract class ProgressDatabase : RoomDatabase() {
+    abstract fun progress(): ProgressDao
+}
