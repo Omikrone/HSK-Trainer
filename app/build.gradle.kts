@@ -15,18 +15,13 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-    signingConfigs {
-        // Application personnelle : la release est signée avec la clé de debug pour que
-        // l'artefact de CI soit directement installable, sans secret dans le dépôt.
-        getByName("debug") {
-            storeFile = file(System.getProperty("user.home") + "/.android/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
-        }
-    }
     buildTypes {
         release {
+            // Application personnelle : la release est signée avec la configuration de debug
+            // par défaut d'AGP, pour que l'artefact de CI soit directement installable sans
+            // mettre de secret dans le dépôt. Il ne faut surtout pas redéfinir cette
+            // configuration avec un storeFile explicite : AGP cesse alors de générer le
+            // keystore de debug, et le build échoue sur toute machine neuve — CI comprise.
             signingConfig = signingConfigs.getByName("debug")
             // R8 en mode complet : sans minification, l'APK traîne tout Compose et Room
             // non utilisés. shrinkResources élague en plus les ressources orphelines.
