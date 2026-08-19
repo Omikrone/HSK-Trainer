@@ -25,6 +25,7 @@ import fr.hanzicoach.data.UserSettings
 import fr.hanzicoach.ui.characters.CharacterGridScreen
 import fr.hanzicoach.ui.characters.CharacterSheet
 import fr.hanzicoach.ui.onboarding.OnboardingScreen
+import fr.hanzicoach.ui.progress.ProgressScreen
 import fr.hanzicoach.ui.session.SessionScreen
 import fr.hanzicoach.ui.today.TodayScreen
 import fr.hanzicoach.ui.today.TodayViewModel
@@ -133,15 +134,10 @@ private fun MainScaffold(
         when (tab) {
             Tab.TODAY -> TodayScreen(onStartSession = onStartSession)
             Tab.CHARACTERS -> CharacterGridScreen(onOpenCharacter = onOpenCharacter)
-            Tab.PROGRESS -> Placeholder("Progression")
+            Tab.PROGRESS -> ProgressScreen()
         }
         openedCharacter?.let { charId ->
             CharacterSheet(charId = charId, onDismiss = onDismissSheet)
         }
     }
-}
-
-@Composable
-private fun Placeholder(title: String) = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-    Text(title, style = MaterialTheme.typography.headlineSmall)
 }
