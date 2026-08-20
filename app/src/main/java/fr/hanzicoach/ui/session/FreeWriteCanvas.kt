@@ -35,6 +35,28 @@ class FreeWriteState {
 
     val isEmpty: Boolean get() = strokes.isEmpty()
 
+    /** Le doigt vient de se poser : un nouveau trait commence à ce point. */
+    internal fun begin(point: Point) {
+        current.clear()
+        current += point
+    }
+
+    internal fun extend(point: Point) {
+        current += point
+    }
+
+    /**
+     * Le doigt s'est levé : le trait en cours rejoint les autres.
+     *
+     * Un trait vide n'est jamais conservé. Le validateur les écarte de son côté, si bien qu'un
+     * seul trait vide suffirait à faire diverger le compte annoncé à l'utilisateur — « vous avez
+     * tracé six traits » — de celui sur lequel le caractère est jugé.
+     */
+    internal fun commit() {
+        if (current.isNotEmpty()) strokes += current.toList()
+        current.clear()
+    }
+
     /** Efface le dernier trait : la correction naturelle quand on s'est trompé d'un geste. */
     fun undo() {
         if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex)
@@ -74,18 +96,16 @@ fun FreeWriteCanvas(
             .onSizeChanged { canvasSize = it }
             // Un seul détecteur pour le glissement comme pour la tape : un point comme celui de
             // 主 se pose sans jamais glisser, et sort d'ici comme un trait d'un seul point.
+            //
+            // `state` est une clé : chaque essai a le sien, et le détecteur doit repartir avec.
+            // Sans cela il continuerait d'écrire dans l'état de l'essai précédent — le canevas
+            // resterait vierge sous le doigt, ce qui arrivait déjà d'une case à l'autre d'un mot.
             .inkGestures(
+                state,
                 enabled = enabled,
-                onStart = { offset ->
-                    state.current.clear()
-                    state.current += offset.normalized(canvasSize)
-                },
-                onMove = { offset -> state.current += offset.normalized(canvasSize) },
-                onEnd = {
-                    state.strokes += state.current.toList()
-                    state.current.clear()
-                },
-                onCancel = { state.current.clear() }
+                onStart = { offset -> state.begin(offset.normalized(canvasSize)) },
+                onMove = { offset -> state.extend(offset.normalized(canvasSize)) },
+                onEnd = { state.commit() }
             )
     ) {
         drawGrid(gridColor)

@@ -8,7 +8,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.*
@@ -170,7 +169,6 @@ fun StrokeCanvas(
                         onProgress(StrokeProgress(completed, medians.size, result))
                     }
                 },
-                onCancel = { current.clear() }
             )
     ) {
         drawGrid(gridColor)
@@ -260,18 +258,33 @@ internal fun Modifier.inkGestures(
     enabled: Boolean = true,
     onStart: (Offset) -> Unit,
     onMove: (Offset) -> Unit,
-    onEnd: () -> Unit,
-    onCancel: () -> Unit
+    onEnd: () -> Unit
 ) = pointerInput(keys = arrayOf(*keys, enabled)) {
     if (!enabled) return@pointerInput
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
+        down.consume()
         onStart(down.position)
-        val completed = drag(down.id) { change ->
-            change.consume()
+        while (true) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == down.id }
+            // Doigt levé, ou geste repris par quelqu'un d'autre : dans les deux cas le trait
+            // s'arrête ici, et il est conservé. La boucle de `drag` de Compose distingue au
+            // contraire une fin normale d'une annulation, ce qui obligeait l'appelant à choisir
+            // entre garder et jeter le trait — et jeter de l'encre déjà vue à l'écran est la
+            // seule chose qu'un carré d'écriture ne doit jamais faire.
+            if (change == null || !change.pressed) {
+                change?.consume()
+                break
+            }
+            // Android groupe plusieurs échantillons dans un même événement. Les positions
+            // intermédiaires sont ce qui distingue une courbe d'une suite de segments dès que
+            // le geste est rapide : les ignorer coupe les angles du tracé.
+            change.historical.forEach { onMove(it.position) }
             onMove(change.position)
+            change.consume()
         }
-        if (completed) onEnd() else onCancel()
+        onEnd()
     }
 }
 

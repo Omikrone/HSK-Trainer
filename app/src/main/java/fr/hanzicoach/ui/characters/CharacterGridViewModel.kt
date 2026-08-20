@@ -9,6 +9,7 @@ import fr.hanzicoach.HanziCoachApp
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.data.catalog.CatalogDao
 import fr.hanzicoach.data.catalog.CharacterCell
+import fr.hanzicoach.data.progress.ItemType
 import fr.hanzicoach.data.progress.MasteryRow
 import fr.hanzicoach.data.progress.ProgressDao
 import fr.hanzicoach.domain.LearningState
@@ -46,7 +47,7 @@ class CharacterGridViewModel(
         .flatMapLatest { selected ->
             combine(
                 catalog.cellsForLevel(selected),
-                progress.masteryForLevel(selected)
+                progress.masteryForLevel(selected, ItemType.CHARACTER.name)
             ) { cells, rows ->
                 GridUiState(
                     loading = false,

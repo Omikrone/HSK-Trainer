@@ -86,11 +86,18 @@ data class DailyCount(val day: String, val total: Int)
 
 @Dao
 interface ProgressDao {
+    /**
+     * États d'un niveau pour une nature donnée, de quoi colorer une grille de maîtrise.
+     *
+     * La nature est un paramètre parce que les grilles sont deux — caractères et mots — et
+     * qu'elles ne doivent surtout pas mélanger leurs états : les identifiants sont distincts,
+     * mais un mot d'un seul caractère et son caractère porteraient sinon la même case.
+     */
     @Query(
         """SELECT itemId, skill, stabilityDays, lapses, dueEpochMillis FROM learning_states
-           WHERE level = :level AND itemType = 'CHARACTER'"""
+           WHERE level = :level AND itemType = :itemType"""
     )
-    fun masteryForLevel(level: Int): Flow<List<MasteryRow>>
+    fun masteryForLevel(level: Int, itemType: String): Flow<List<MasteryRow>>
 
     @Query("SELECT * FROM learning_states WHERE dueEpochMillis <= :now ORDER BY dueEpochMillis LIMIT :limit")
     suspend fun due(now: Long, limit: Int): List<LearningStateEntity>

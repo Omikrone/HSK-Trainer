@@ -106,6 +106,20 @@ class GradeEstimatorTest {
     }
 
     @Test
+    fun `a short character written promptly is not laboured`() {
+        // 八 : deux traits, six secondes en comptant la lecture du sens et l'appui sur Vérifier.
+        // Le seuil par trait seul en faisait une carte laborieuse.
+        val attempt = Attempt(strokeCount = 2, wrongStrokes = 0, hintsUsed = 0, elapsedMillis = 6_000)
+        assertEquals(Rating.GOOD, GradeEstimator.estimate(attempt))
+    }
+
+    @Test
+    fun `a long character laboured over stays hard`() {
+        val attempt = Attempt(strokeCount = 8, wrongStrokes = 0, hintsUsed = 0, elapsedMillis = 30_000)
+        assertEquals(Rating.HARD, GradeEstimator.estimate(attempt))
+    }
+
+    @Test
     fun `a clean but laboured stroke is hard`() {
         val attempt = Attempt(strokeCount = 4, wrongStrokes = 0, hintsUsed = 0, elapsedMillis = 12_000)
         assertEquals(Rating.HARD, GradeEstimator.estimate(attempt))

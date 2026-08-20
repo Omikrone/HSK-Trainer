@@ -103,6 +103,11 @@ data class SentenceItemEntity(
 /** Projection légère pour la grille : ni tracés, ni médianes. */
 data class CharacterCell(val id: String, val glyph: String, val level: Int, val introOrder: Int)
 
+/** Projection pour la grille des mots : de quoi lire le mot sans ouvrir quoi que ce soit. */
+data class WordCell(
+    val id: String, val hanzi: String, val pinyin: String, val meanings: String, val level: Int
+)
+
 /** Projection minimale utilisée par le planificateur. */
 data class CharacterRefRow(val id: String, val level: Int, val introOrder: Int, val strokeCount: Int)
 
@@ -180,6 +185,25 @@ interface CatalogDao {
 
     @Query("SELECT * FROM vocabulary WHERE id = :id")
     suspend fun wordDetail(id: String): VocabularyEntity?
+
+    /**
+     * Les mots d'un niveau pour la grille de maîtrise, dans l'ordre où le programme les
+     * introduira — celui de [wordRefsByLevel], au rang du dernier de leurs caractères.
+     *
+     * Seuls les mots glossables y figurent : ce sont les seuls à recevoir une carte, donc les
+     * seuls dont l'état puisse être autre chose que « non vu ». Faire figurer les particules
+     * dans une grille de maîtrise reviendrait à afficher deux cents cases grises impossibles à
+     * faire changer de couleur.
+     */
+    @Query(
+        """SELECT v.id, v.hanzi, v.pinyin, v.meanings, v.level FROM vocabulary v
+           INNER JOIN character_words w ON w.vocabId = v.id
+           INNER JOIN characters c ON c.id = w.charId
+           WHERE v.level = :level AND v.glossable = 1
+           GROUP BY v.id, v.hanzi, v.pinyin, v.meanings, v.level
+           ORDER BY MAX(c.introOrder), v.id"""
+    )
+    fun wordCellsForLevel(level: Int): Flow<List<WordCell>>
 
     /** Les caractères du mot, dans l'ordre d'écriture : une case de tracé par ligne rendue. */
     @Query(

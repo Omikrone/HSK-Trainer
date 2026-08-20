@@ -137,6 +137,15 @@ class SessionViewModel(
     private var cardStartedAt: Long = System.currentTimeMillis()
 
     /**
+     * Instant où la carte a été jugée, ou `null` tant qu'elle ne l'est pas.
+     *
+     * La conclusion reste à l'écran le temps qu'on la lise, et ce temps-là n'est pas du rappel :
+     * sans cette borne, le journal enregistrerait la durée d'une carte comme celle de sa
+     * résolution **plus** celle de sa relecture.
+     */
+    private var judgedAt: Long? = null
+
+    /**
      * Lancement dont la séance en cours est issue, ou `null` avant le premier.
      *
      * C'est ce qui distingue les deux façons de revenir sur cet écran. Une recréation de
@@ -165,6 +174,19 @@ class SessionViewModel(
         }
     }
 
+    /**
+     * Repart de zéro pour mesurer le rappel de la carte courante.
+     *
+     * La découverte d'un caractère se joue en deux temps : on repasse d'abord sur le modèle,
+     * puis on l'écrit de mémoire. Seul le second temps mesure quelque chose. Compter le premier
+     * — trente secondes de repassage, parfois plus — faisait déclarer « retrouvé, mais avec de
+     * l'aide » un caractère écrit du premier coup, à chaque découverte.
+     */
+    fun restartClock() {
+        cardStartedAt = System.currentTimeMillis()
+        judgedAt = null
+    }
+
     private suspend fun loadCurrent() {
         val current = _state.value
         val card = current.plan.cards.getOrNull(current.index)
@@ -183,7 +205,7 @@ class SessionViewModel(
             loadCurrent()
             return
         }
-        cardStartedAt = System.currentTimeMillis()
+        restartClock()
         _state.value = current.copy(loaded = loaded)
     }
 
@@ -228,7 +250,7 @@ class SessionViewModel(
     fun answer(rating: Rating, failedChecks: Int, hintsUsed: Int) {
         val current = _state.value
         val loaded = current.loaded ?: return
-        val elapsed = System.currentTimeMillis() - cardStartedAt
+        val elapsed = (judgedAt ?: System.currentTimeMillis()) - cardStartedAt
         val run = startedRun
         viewModelScope.launch {
             val settings = settingsRepository.settings.first()
@@ -276,7 +298,9 @@ class SessionViewModel(
      */
     fun deducedRating(failedChecks: Int, hintsUsed: Int, revealed: Boolean): Rating {
         val loaded = _state.value.loaded ?: return Rating.GOOD
-        val elapsed = System.currentTimeMillis() - cardStartedAt
+        // La carte est jugée maintenant : l'heure est retenue pour que le journal enregistre le
+        // temps de la résolution, et non celui passé ensuite à lire la correction.
+        val elapsed = (judgedAt ?: System.currentTimeMillis().also { judgedAt = it }) - cardStartedAt
         return GradeEstimator.estimate(
             Attempt(
                 strokeCount = loaded.strokeCount,

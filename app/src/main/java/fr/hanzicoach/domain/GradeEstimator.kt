@@ -25,6 +25,16 @@ object GradeEstimator {
     /** Au-delà, on considère que le caractère a été reconstruit plutôt que rappelé. */
     private const val SLOW_MILLIS_PER_STROKE = 2_500L
 
+    /**
+     * En deçà de ce total, aucune carte n'est jugée laborieuse, quel que soit son nombre de traits.
+     *
+     * Une carte porte un coût fixe que le nombre de traits ne dit pas : lire le sens, se
+     * représenter le caractère, poser le doigt, appuyer sur « Vérifier ». Sur un caractère de deux
+     * traits, ce coût-là suffit à dépasser le seuil par trait — 八 retrouvé en six secondes serait
+     * annoncé « avec de l'aide » alors qu'il a été écrit sans la moindre hésitation.
+     */
+    private const val MIN_MILLIS_FOR_SLOW = 10_000L
+
     /** En deçà, le rappel a été immédiat. */
     private const val FAST_MILLIS_PER_STROKE = 900L
 
@@ -50,7 +60,8 @@ object GradeEstimator {
         val perStroke = attempt.elapsedMillis / attempt.strokeCount.coerceAtLeast(1)
         return when {
             perStroke <= FAST_MILLIS_PER_STROKE -> Rating.EASY
-            perStroke >= SLOW_MILLIS_PER_STROKE -> Rating.HARD
+            perStroke >= SLOW_MILLIS_PER_STROKE &&
+                attempt.elapsedMillis >= MIN_MILLIS_FOR_SLOW -> Rating.HARD
             else -> Rating.GOOD
         }
     }

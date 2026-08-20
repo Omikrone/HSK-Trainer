@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.outlined.Grid4x4
 import androidx.compose.material.icons.outlined.Today
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -35,16 +36,18 @@ import fr.hanzicoach.ui.session.SessionScreen
 import fr.hanzicoach.ui.today.TodayScreen
 import fr.hanzicoach.ui.today.TodayViewModel
 import fr.hanzicoach.ui.triage.TriageScreen
+import fr.hanzicoach.ui.words.WordGridScreen
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import androidx.lifecycle.viewModelScope
 
-/** Les trois espaces de l'application. L'ordre est celui de la barre du bas. */
+/** Les quatre espaces de l'application. L'ordre est celui de la barre du bas. */
 enum class Tab(val label: String, val icon: ImageVector) {
     TODAY("Aujourd'hui", Icons.Outlined.Today),
     CHARACTERS("Caractères", Icons.Outlined.Grid4x4),
+    WORDS("Mots", Icons.Outlined.Translate),
     PROGRESS("Progrès", Icons.AutoMirrored.Outlined.ShowChart)
 }
 
@@ -159,6 +162,7 @@ private fun MainScaffold(
         when (tab) {
             Tab.TODAY -> TodayScreen(onStartSession = onStartSession)
             Tab.CHARACTERS -> CharacterGridScreen(onOpenCharacter = onOpenCharacter)
+            Tab.WORDS -> WordGridScreen()
             Tab.PROGRESS -> ProgressScreen()
         }
         openedCharacter?.let { charId ->

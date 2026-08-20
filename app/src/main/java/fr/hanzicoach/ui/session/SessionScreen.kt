@@ -130,6 +130,9 @@ private fun CharacterCardContent(loaded: CharacterCard, index: Int, mode: Sessio
         if (tracing && progress.isComplete) {
             delay(TRACE_HANDOVER_MILLIS)
             stage = DiscoveryStage.FREE
+            // Le rappel commence ici, pas au chargement de la carte : ce qui précède était du
+            // repassage sur modèle, et le compter rendait toute découverte « laborieuse ».
+            viewModel.restartClock()
         }
     }
 
@@ -253,7 +256,9 @@ private fun WordCardContent(loaded: WordCard, index: Int, mode: SessionMode, vie
             )
         } else {
             val box = loaded.boxes[boxIndex]
-            Text(
+            // Le rang n'est dit que s'il y a un rang à tenir : « Caractère 1 sur 1 » sur un mot
+            // d'un seul caractère n'annonce rien.
+            if (loaded.boxes.size > 1) Text(
                 "Caractère ${boxIndex + 1} sur ${loaded.boxes.size}",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -485,8 +490,12 @@ private fun CharacterHeader(loaded: CharacterCard, showAnswer: Boolean) {
 private fun FreeWriteStatus(verdict: CharacterVerdict?, drawnStrokes: Int, modelGiven: Boolean) {
     val error = verdict != null
     val message = when (verdict) {
+        // « en compte » se disait du caractère, ce qui laissait croire à une erreur de comptage de
+        // l'application quand c'est le découpage qui diffère : 出 s'écrit officiellement en cinq
+        // traits, et beaucoup l'écrivent en six sans jamais savoir d'où vient le désaccord.
         is CharacterVerdict.WrongStrokeCount ->
-            "Vous avez tracé ${verdict.drawn} trait(s), ce caractère en compte ${verdict.expected}."
+            "Vous avez tracé ${verdict.drawn} trait(s) ; le tracé officiel de ce caractère " +
+                "en compte ${verdict.expected}."
         is CharacterVerdict.Rejected -> if (verdict.misplacedStrokes > 0)
             "Pas encore : ${verdict.misplacedStrokes} trait(s) tombent à côté du modèle."
         else "Pas encore : l'ensemble ne ressemble pas assez au modèle."
@@ -531,7 +540,12 @@ private fun AcceptedNote(verdict: CharacterVerdict?) {
 @Composable
 private fun VerdictMessage(verdict: StrokeVerdict?, progress: StrokeProgress) {
     val message = when (verdict) {
-        null, StrokeVerdict.Accepted -> "Trait ${progress.strokeIndex + 1} sur ${progress.total}"
+        // `strokeIndex` compte les traits déjà acceptés : le numéro annoncé est donc celui du
+        // trait à tracer maintenant. Une fois le dernier accepté, il n'y en a plus, et l'annoncer
+        // quand même donnait un « Trait 7 sur 6 » le temps que le modèle s'efface.
+        null, StrokeVerdict.Accepted ->
+            if (progress.isComplete) "Caractère complet"
+            else "Trait ${progress.strokeIndex + 1} sur ${progress.total}"
         StrokeVerdict.WrongDirection -> "Ce trait se trace dans l'autre sens"
         is StrokeVerdict.WrongOrder -> "Bon trait, mais il vient plus tard"
         StrokeVerdict.TooFar -> "Pas tout à fait — regardez le point de départ"
