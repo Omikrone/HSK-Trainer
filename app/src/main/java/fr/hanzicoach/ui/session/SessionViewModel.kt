@@ -14,6 +14,7 @@ import fr.hanzicoach.domain.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -135,8 +136,27 @@ class SessionViewModel(
 
     private var cardStartedAt: Long = System.currentTimeMillis()
 
-    init {
-        viewModelScope.launch {
+    /**
+     * Lancement dont la séance en cours est issue, ou `null` avant le premier.
+     *
+     * C'est ce qui distingue les deux façons de revenir sur cet écran. Une recréation de
+     * l'activité — une rotation — redemande le même lancement : la séance doit reprendre où elle
+     * en était, plan et compteurs compris. Un nouveau départ depuis « Aujourd'hui » en demande
+     * un autre : il faut alors tout recomposer, sans quoi on rouvrirait la séance précédente,
+     * son plan épuisé et son résumé déjà affiché.
+     */
+    private var startedRun: Int? = null
+    private var loading: Job? = null
+
+    /** Compose la séance du lancement demandé, si ce n'est pas déjà celle qui est en cours. */
+    fun start(runId: Int) {
+        if (startedRun == runId) return
+        startedRun = runId
+        loading?.cancel()
+        // Remise à zéro immédiate : la composition suivante ne doit pas voir un instant le
+        // résumé de la séance précédente pendant que la nouvelle se prépare.
+        _state.value = SessionUiState(mode = mode)
+        loading = viewModelScope.launch {
             val settings = settingsRepository.settings.first()
             val input = learning.plannerInput(settings, Instant.now())
             val plan = if (mode.isPractice) planner.freeReview(input) else planner.plan(input)
@@ -209,6 +229,7 @@ class SessionViewModel(
         val current = _state.value
         val loaded = current.loaded ?: return
         val elapsed = System.currentTimeMillis() - cardStartedAt
+        val run = startedRun
         viewModelScope.launch {
             val settings = settingsRepository.settings.first()
             val attempt = Attempt(
@@ -232,6 +253,9 @@ class SessionViewModel(
                     now = Instant.now()
                 )
             }
+            // La séance a pu être relancée pendant l'enregistrement : la réponse compte, mais
+            // elle n'a plus à faire avancer un état qui n'est plus le sien.
+            if (startedRun != run) return@launch
             // Une carte oubliée revient en fin de séance plutôt que d'être perdue pour la journée.
             val plan = if (rating == Rating.AGAIN) planner.requeueFailed(current.plan, loaded.card) else current.plan
             _state.value = current.copy(

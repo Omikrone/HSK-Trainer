@@ -6,7 +6,9 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.*
@@ -138,21 +140,20 @@ fun StrokeCanvas(
             .fillMaxWidth()
             .aspectRatio(1f)
             .onSizeChanged { canvasSize = it }
-            .pointerInput(mediansJson, attemptKey, mode, completed) {
-                if (mode == GuideMode.ANIMATE) return@pointerInput
-                detectDragGestures(
-                    onDragStart = { offset ->
-                        current.clear()
-                        current += offset.normalized(canvasSize)
-                    },
-                    onDrag = { change, _ ->
-                        change.consume()
-                        current += change.position.normalized(canvasSize)
-                    },
-                    onDragEnd = {
-                        val drawn = current.toList()
-                        current.clear()
-                        if (completed >= medians.size) return@detectDragGestures
+            .inkGestures(
+                mediansJson, attemptKey, mode, completed,
+                enabled = mode != GuideMode.ANIMATE,
+                onStart = { offset ->
+                    current.clear()
+                    current += offset.normalized(canvasSize)
+                },
+                onMove = { offset -> current += offset.normalized(canvasSize) },
+                onEnd = {
+                    val drawn = current.toList()
+                    current.clear()
+                    // Une tape sans glissement ne dit rien d'un trait : la juger renverrait un
+                    // « trop loin » sur un simple effleurement.
+                    if (drawn.size >= 2 && completed < medians.size) {
                         val result = validator.validate(medians, completed, drawn)
                         verdict = result
                         if (result is StrokeVerdict.Accepted) {
@@ -167,10 +168,10 @@ fun StrokeCanvas(
                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         }
                         onProgress(StrokeProgress(completed, medians.size, result))
-                    },
-                    onDragCancel = { current.clear() }
-                )
-            }
+                    }
+                },
+                onCancel = { current.clear() }
+            )
     ) {
         drawGrid(gridColor)
 
@@ -225,8 +226,54 @@ private const val SETTLE_MILLIS = 220
 /** Nombre de points sur lesquels le recalage est interpolé, quelle que soit la longueur du geste. */
 private const val SETTLE_POINTS = 40
 
-internal const val LIVE_WIDTH = .035f
+/**
+ * Épaisseur du trait sous le doigt, en fraction du côté du carré.
+ *
+ * Volontairement plus fine que celle du modèle : l'encre de l'utilisateur doit se lire comme une
+ * écriture, pas comme un pinceau. Un trait épais empâte les caractères denses — les cinq traits
+ * de 車 se touchent — et masque sous lui le point d'appui du doigt, ce qui fait croire à un
+ * décalage du tracé.
+ */
+internal const val LIVE_WIDTH = .022f
+
+/** Épaisseur du trait recalé, au moment où il rejoint le modèle et prend son épaisseur. */
 internal const val SETTLED_WIDTH = .055f
+
+/**
+ * Saisie d'encre : le trait part exactement d'où le doigt se pose.
+ *
+ * `detectDragGestures` ne convient pas à un carré d'écriture. Il n'annonce le geste qu'une fois
+ * le seuil de déplacement (« touch slop ») franchi et donne alors la position *après* ce seuil :
+ * le début du trait est purement et simplement perdu, et l'encre démarre à quelques millimètres
+ * du doigt, dans la direction du geste. Sur une page qui défile l'écart passe inaperçu ; ici il
+ * se voit, et il fausse la validation, qui juge d'abord le point de départ du trait.
+ *
+ * On part donc de `awaitFirstDown`, sans seuil : le premier point est celui du contact, et le
+ * geste est capté dès le premier déplacement — ce qui empêche du même coup la page de défiler
+ * sous le doigt pendant qu'on écrit.
+ *
+ * Une tape sans glissement produit un trait d'un seul point : c'est ce que doit être un point
+ * comme celui de 主, et chaque canevas décide de ce qu'il en fait.
+ */
+internal fun Modifier.inkGestures(
+    vararg keys: Any?,
+    enabled: Boolean = true,
+    onStart: (Offset) -> Unit,
+    onMove: (Offset) -> Unit,
+    onEnd: () -> Unit,
+    onCancel: () -> Unit
+) = pointerInput(keys = arrayOf(*keys, enabled)) {
+    if (!enabled) return@pointerInput
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        onStart(down.position)
+        val completed = drag(down.id) { change ->
+            change.consume()
+            onMove(change.position)
+        }
+        if (completed) onEnd() else onCancel()
+    }
+}
 
 /**
  * Une polyligne d'encre, lissée. Les points bruts du doigt reliés par des segments donnent un

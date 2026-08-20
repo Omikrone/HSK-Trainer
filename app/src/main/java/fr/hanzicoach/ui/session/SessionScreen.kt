@@ -42,16 +42,22 @@ fun SessionScreen(
     onFinished: () -> Unit,
     mode: SessionMode = SessionMode.DAILY,
     /**
-     * Numéro du lancement. Le ViewModel vit dans le magasin de l'activité, donc sans clé propre
-     * à chaque lancement, la deuxième séance de la journée rouvrirait la première : son plan
-     * épuisé, son résumé déjà affiché, et plus rien à faire.
+     * Numéro du lancement, incrémenté à chaque départ depuis « Aujourd'hui ». Le ViewModel vit
+     * dans le magasin de l'activité et survit donc à cet écran : c'est lui qui décide, à partir
+     * de ce numéro, s'il faut recomposer une séance ou reprendre celle qui était en cours. Sans
+     * cela la deuxième séance de la journée rouvrirait la première, son plan épuisé et son
+     * résumé déjà affiché.
+     *
+     * La clé, elle, ne porte que le mode : les deux natures de séance ne partagent pas leur
+     * état, mais chacune garde un seul ViewModel quel que soit le nombre de lancements.
      */
     runId: Int = 0,
     viewModel: SessionViewModel = viewModel(
-        key = "${'$'}{mode.name}#${'$'}runId",
+        key = mode.name,
         factory = SessionViewModel.factory(mode)
     )
 ) {
+    LaunchedEffect(viewModel, runId) { viewModel.start(runId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     Scaffold(

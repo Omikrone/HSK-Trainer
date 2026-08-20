@@ -1,8 +1,6 @@
 package fr.hanzicoach.ui.session
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -14,7 +12,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import fr.hanzicoach.domain.Point
@@ -75,30 +72,21 @@ fun FreeWriteCanvas(
             .fillMaxWidth()
             .aspectRatio(1f)
             .onSizeChanged { canvasSize = it }
-            // Un point comme celui de 主 se pose d'une tape, sans jamais glisser : sans ce
-            // détecteur, ce trait-là serait impossible à écrire.
-            .pointerInput(enabled) {
-                if (!enabled) return@pointerInput
-                detectTapGestures { offset -> state.strokes += listOf(offset.normalized(canvasSize)) }
-            }
-            .pointerInput(enabled) {
-                if (!enabled) return@pointerInput
-                detectDragGestures(
-                    onDragStart = { offset ->
-                        state.current.clear()
-                        state.current += offset.normalized(canvasSize)
-                    },
-                    onDrag = { change, _ ->
-                        change.consume()
-                        state.current += change.position.normalized(canvasSize)
-                    },
-                    onDragEnd = {
-                        state.strokes += state.current.toList()
-                        state.current.clear()
-                    },
-                    onDragCancel = { state.current.clear() }
-                )
-            }
+            // Un seul détecteur pour le glissement comme pour la tape : un point comme celui de
+            // 主 se pose sans jamais glisser, et sort d'ici comme un trait d'un seul point.
+            .inkGestures(
+                enabled = enabled,
+                onStart = { offset ->
+                    state.current.clear()
+                    state.current += offset.normalized(canvasSize)
+                },
+                onMove = { offset -> state.current += offset.normalized(canvasSize) },
+                onEnd = {
+                    state.strokes += state.current.toList()
+                    state.current.clear()
+                },
+                onCancel = { state.current.clear() }
+            )
     ) {
         drawGrid(gridColor)
 
