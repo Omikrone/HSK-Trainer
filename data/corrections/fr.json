@@ -1,47 +1,297 @@
 {
-  "岁": ["an (âge)", "année"],
-  "好玩儿": ["amusant", "divertissant"],
-  "面条儿": ["nouilles"],
-  "男孩儿": ["garçon"],
-  "小孩儿": ["enfant"],
-  "高铁": ["train à grande vitesse"],
-  "后年": ["dans deux ans"],
-  "检票": ["contrôler les billets"],
-  "聊天儿": ["bavarder"],
-  "大赛": ["grand concours", "compétition majeure"],
-  "动车": ["train à grande vitesse"],
-  "高于": ["être supérieur à"],
-  "起到": ["jouer un rôle", "avoir un effet"],
-  "网购": ["acheter en ligne"],
-  "网友": ["internaute"],
-  "线下": ["hors ligne", "en présentiel"],
-  "乘务员": ["personnel de bord"],
-  "短处": ["point faible", "défaut"],
-  "丰富多彩": ["riche et varié"],
-  "贵姓": ["quel est votre nom ? (formule polie)"],
-  "姥爷": ["grand-père maternel"],
-  "没法儿": ["ne pas avoir de moyen", "ne pas pouvoir"],
-  "跳高": ["saut en hauteur"],
-  "跳远": ["saut en longueur"],
-  "一路顺风": ["bon voyage"],
-  "北美洲": ["Amérique du Nord"],
-  "初等": ["élémentaire", "de premier degré"],
-  "打卡": ["pointer", "enregistrer sa présence"],
-  "打雷": ["tonner"],
-  "大洋洲": ["Océanie"],
-  "低碳": ["à faibles émissions de carbone"],
-  "电饭锅": ["cuiseur à riz électrique"],
-  "旱灾": ["sécheresse", "catastrophe due à la sécheresse"],
-  "南极洲": ["Antarctique"],
-  "热议": ["discussion animée", "être vivement débattu"],
-  "薯片": ["chips"],
-  "限于": ["être limité à"],
-  "小偷儿": ["voleur"],
-  "新媒体": ["nouveaux médias"],
-  "心目": ["esprit", "opinion intérieure"],
-  "养老院": ["maison de retraite"],
-  "也好": ["cela convient aussi", "ou bien"],
-  "有劲": ["avoir de la force", "être intéressant"],
-  "晕车": ["avoir le mal des transports"],
-  "占比": ["représenter une proportion"]
+  "岁": [
+    "an (âge)",
+    "année"
+  ],
+  "好玩儿": [
+    "amusant",
+    "divertissant"
+  ],
+  "面条儿": [
+    "nouilles"
+  ],
+  "男孩儿": [
+    "garçon"
+  ],
+  "小孩儿": [
+    "enfant"
+  ],
+  "高铁": [
+    "train à grande vitesse"
+  ],
+  "后年": [
+    "dans deux ans"
+  ],
+  "检票": [
+    "contrôler les billets"
+  ],
+  "聊天儿": [
+    "bavarder"
+  ],
+  "大赛": [
+    "grand concours",
+    "compétition majeure"
+  ],
+  "动车": [
+    "train à grande vitesse"
+  ],
+  "高于": [
+    "être supérieur à"
+  ],
+  "起到": [
+    "jouer un rôle",
+    "avoir un effet"
+  ],
+  "网购": [
+    "acheter en ligne"
+  ],
+  "网友": [
+    "internaute"
+  ],
+  "线下": [
+    "hors ligne",
+    "en présentiel"
+  ],
+  "乘务员": [
+    "personnel de bord"
+  ],
+  "短处": [
+    "point faible",
+    "défaut"
+  ],
+  "丰富多彩": [
+    "riche et varié"
+  ],
+  "贵姓": [
+    "quel est votre nom ? (formule polie)"
+  ],
+  "姥爷": [
+    "grand-père maternel"
+  ],
+  "没法儿": [
+    "ne pas avoir de moyen",
+    "ne pas pouvoir"
+  ],
+  "跳高": [
+    "saut en hauteur"
+  ],
+  "跳远": [
+    "saut en longueur"
+  ],
+  "一路顺风": [
+    "bon voyage"
+  ],
+  "北美洲": [
+    "Amérique du Nord"
+  ],
+  "初等": [
+    "élémentaire",
+    "de premier degré"
+  ],
+  "打卡": [
+    "pointer",
+    "enregistrer sa présence"
+  ],
+  "打雷": [
+    "tonner"
+  ],
+  "大洋洲": [
+    "Océanie"
+  ],
+  "低碳": [
+    "à faibles émissions de carbone"
+  ],
+  "电饭锅": [
+    "cuiseur à riz électrique"
+  ],
+  "旱灾": [
+    "sécheresse",
+    "catastrophe due à la sécheresse"
+  ],
+  "南极洲": [
+    "Antarctique"
+  ],
+  "热议": [
+    "discussion animée",
+    "être vivement débattu"
+  ],
+  "薯片": [
+    "chips"
+  ],
+  "限于": [
+    "être limité à"
+  ],
+  "小偷儿": [
+    "voleur"
+  ],
+  "新媒体": [
+    "nouveaux médias"
+  ],
+  "心目": [
+    "esprit",
+    "opinion intérieure"
+  ],
+  "养老院": [
+    "maison de retraite"
+  ],
+  "也好": [
+    "cela convient aussi",
+    "ou bien"
+  ],
+  "有劲": [
+    "avoir de la force",
+    "être intéressant"
+  ],
+  "晕车": [
+    "avoir le mal des transports"
+  ],
+  "占比": [
+    "représenter une proportion"
+  ],
+  "大": [
+    "grand",
+    "gros",
+    "âgé"
+  ],
+  "车": [
+    "véhicule",
+    "voiture"
+  ],
+  "号": [
+    "numéro",
+    "jour (du mois)",
+    "taille"
+  ],
+  "喝": [
+    "boire"
+  ],
+  "听": [
+    "écouter",
+    "entendre"
+  ],
+  "说": [
+    "dire",
+    "parler"
+  ],
+  "读": [
+    "lire",
+    "faire ses études"
+  ],
+  "见": [
+    "voir",
+    "rencontrer"
+  ],
+  "看": [
+    "regarder",
+    "voir",
+    "lire"
+  ],
+  "几": [
+    "combien (petit nombre)",
+    "quelques"
+  ],
+  "分": [
+    "minute",
+    "point (note)",
+    "centime",
+    "diviser"
+  ],
+  "给": [
+    "donner",
+    "offrir",
+    "à (destinataire)"
+  ],
+  "要": [
+    "vouloir",
+    "avoir besoin de",
+    "falloir"
+  ],
+  "喂": [
+    "allô",
+    "hé (pour interpeller)"
+  ],
+  "好吃": [
+    "bon (au goût)",
+    "délicieux"
+  ],
+  "不客气": [
+    "de rien",
+    "je vous en prie"
+  ],
+  "穿": [
+    "porter (un vêtement)",
+    "enfiler",
+    "traverser"
+  ],
+  "多少": [
+    "combien"
+  ],
+  "后": [
+    "derrière",
+    "après",
+    "arrière"
+  ],
+  "百": [
+    "cent",
+    "centaine"
+  ],
+  "二": [
+    "deux",
+    "2"
+  ],
+  "歌": [
+    "chanson",
+    "chant"
+  ],
+  "事": [
+    "affaire",
+    "chose",
+    "événement"
+  ],
+  "飞机": [
+    "avion"
+  ],
+  "猫": [
+    "chat"
+  ],
+  "狗": [
+    "chien"
+  ],
+  "苹果": [
+    "pomme"
+  ],
+  "白天": [
+    "le jour",
+    "la journée",
+    "en plein jour"
+  ],
+  "一": [
+    "un",
+    "1"
+  ],
+  "日": [
+    "jour",
+    "soleil"
+  ],
+  "水": [
+    "eau",
+    "liquide"
+  ],
+  "月": [
+    "mois",
+    "lune"
+  ],
+  "雨": [
+    "pluie"
+  ],
+  "那个": [
+    "ce",
+    "cet",
+    "cette",
+    "celui-là"
+  ],
+  "有点儿": [
+    "un peu (trop)",
+    "quelque peu"
+  ]
 }

@@ -15,7 +15,7 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import build_db  # noqa: E402
 
-SCHEMA = pathlib.Path(__file__).resolve().parents[1] / "app/schemas/fr.hanzicoach.data.catalog.CatalogDatabase/1.json"
+SCHEMA = pathlib.Path(__file__).resolve().parents[1] / "app/schemas/fr.hanzicoach.data.catalog.CatalogDatabase/3.json"
 
 
 def tiny_catalog():
@@ -39,15 +39,32 @@ def tiny_catalog():
             {
                 "id": "vocab-1", "hanzi": "好人", "level": 1, "pinyin": "hǎo rén",
                 "meanings": ["quelqu'un de bien"],
-                "components": ["char-597d", "char-4eba"], "examples": [],
+                "components": ["char-597d", "char-4eba"], "examples": [], "glossable": True,
             },
             {
                 "id": "vocab-2", "hanzi": "人人", "level": 2, "pinyin": "rén rén",
                 "meanings": ["tout le monde"],
-                "components": ["char-4eba", "char-4eba"], "examples": [],
+                "components": ["char-4eba", "char-4eba"], "examples": [], "glossable": False,
             },
         ],
     }
+
+
+def tiny_sentences():
+    """Deux phrases : l'une masque un mot, l'autre s'appuie sur un caractère isolé."""
+    return [
+        {
+            "id": "sent-1", "hanzi": "好人人", "french": "Quelqu'un de bien.", "level": 1,
+            "blankVocabId": "vocab-1", "blankStart": 0, "blankLength": 2,
+            "items": ["vocab-1", "char-4eba"],
+        },
+        {
+            "id": "sent-2", "hanzi": "人人好人", "french": "Tout le monde est bien.", "level": 2,
+            "blankVocabId": "vocab-2", "blankStart": 0, "blankLength": 2,
+            # vocab-1 revient deux fois : la clé primaire ne doit pas s'en offusquer.
+            "items": ["vocab-2", "vocab-1", "vocab-1"],
+        },
+    ]
 
 
 class BuildDbTest(unittest.TestCase):
@@ -57,8 +74,10 @@ class BuildDbTest(unittest.TestCase):
         cls.directory = tempfile.TemporaryDirectory()
         catalog_path = pathlib.Path(cls.directory.name) / "catalog.json"
         catalog_path.write_text(json.dumps(tiny_catalog()), encoding="utf-8")
+        sentences_path = pathlib.Path(cls.directory.name) / "sentences.json"
+        sentences_path.write_text(json.dumps({"sentences": tiny_sentences()}), encoding="utf-8")
         cls.output = pathlib.Path(cls.directory.name) / "catalog.db"
-        cls.counts = build_db.build(catalog_path, SCHEMA, cls.output)
+        cls.counts = build_db.build(catalog_path, SCHEMA, cls.output, None, sentences_path)
 
     @classmethod
     def tearDownClass(cls):
@@ -135,10 +154,53 @@ class BuildDbTest(unittest.TestCase):
         self.assertIsNone(row[2])
         self.assertIsNone(row[3])
 
+    def test_glossable_is_stored_as_an_integer_flag(self):
+        with self.connect() as connection:
+            rows = dict(connection.execute("SELECT id, glossable FROM vocabulary"))
+        self.assertEqual({"vocab-1": 1, "vocab-2": 0}, rows)
+
+    def test_a_word_without_the_flag_stays_glossable(self):
+        """Un catalogue antérieur au champ ne doit pas faire disparaitre tout le vocabulaire."""
+        rows = build_db.build_rows({"characters": tiny_catalog()["characters"], "vocabulary": [
+            {"id": "vocab-3", "hanzi": "人", "level": 1, "pinyin": "rén",
+             "meanings": ["personne"], "components": ["char-4eba"], "examples": []}
+        ]})
+        self.assertEqual(1, rows["vocabulary"][0]["glossable"])
+
+    def test_sentences_carry_their_blank(self):
+        with self.connect() as connection:
+            row = connection.execute(
+                "SELECT hanzi, blankVocabId, blankStart, blankLength FROM sentences WHERE id = 'sent-1'"
+            ).fetchone()
+        self.assertEqual("好人人", row[0])
+        self.assertEqual("vocab-1", row[1])
+        self.assertEqual("好人", row[0][row[2]:row[2] + row[3]])
+
+    def test_a_repeated_item_does_not_duplicate_a_sentence_link(self):
+        with self.connect() as connection:
+            links = connection.execute(
+                "SELECT itemId, position FROM sentence_items WHERE sentenceId = 'sent-2' ORDER BY position"
+            ).fetchall()
+        self.assertEqual([("vocab-2", 0), ("vocab-1", 1)], links)
+
+    def test_a_sentence_link_may_name_a_character(self):
+        with self.connect() as connection:
+            links = connection.execute(
+                "SELECT itemId FROM sentence_items WHERE sentenceId = 'sent-1' ORDER BY position"
+            ).fetchall()
+        self.assertEqual([("vocab-1",), ("char-4eba",)], links)
+
+    def test_a_sentence_naming_an_unknown_item_fails_the_build(self):
+        """Un lien pendant ne se verrait qu'à la séance, sur une phrase impossible à sélectionner."""
+        broken = dict(tiny_sentences()[0], items=["vocab-1", "vocab-inconnu"])
+        with self.assertRaises(SystemExit):
+            build_db.build_rows(tiny_catalog(), None, [broken])
+
     def test_generation_is_byte_for_byte_reproducible(self):
         second = pathlib.Path(self.directory.name) / "again.db"
         catalog_path = pathlib.Path(self.directory.name) / "catalog.json"
-        build_db.build(catalog_path, SCHEMA, second)
+        sentences_path = pathlib.Path(self.directory.name) / "sentences.json"
+        build_db.build(catalog_path, SCHEMA, second, None, sentences_path)
         self.assertEqual(self.output.read_bytes(), second.read_bytes())
 
     def test_a_word_referencing_an_unknown_character_is_rejected(self):

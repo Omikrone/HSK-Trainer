@@ -16,22 +16,53 @@ class DailySessionPlannerTest {
     private fun ref(index: Int, level: Int = 1, strokes: Int = 6) =
         CharacterRef(id = "char-$index", level = level, introOrder = index, strokeCount = strokes)
 
+    private fun word(index: Int, level: Int = 1, chars: Int = 2) =
+        WordRef(id = "vocab-$index", level = level, charCount = chars)
+
+    private fun sentence(index: Int, level: Int = 1) =
+        SentenceRef(id = "sent-$index", level = level)
+
     private fun input(
         states: List<LearningState> = emptyList(),
         claims: List<ClaimedCharacter> = emptyList(),
         neverSeen: List<CharacterRef> = emptyList(),
+        neverSeenWords: List<WordRef> = emptyList(),
+        neverSeenSentences: List<SentenceRef> = emptyList(),
         introducedToday: Int = 0,
-        newPerDay: Int = 5,
-        targetLevel: Int = 3
+        introducedWordsToday: Int = 0,
+        introducedSentencesToday: Int = 0,
+        newCharsPerDay: Int = 5,
+        newWordsPerDay: Int = 0,
+        newSentencesPerDay: Int = 0,
+        targetLevel: Int = 3,
+        budgetSeconds: Int = budget
     ) = PlannerInput(
-        now = now, budgetSeconds = budget, newPerDay = newPerDay, targetLevel = targetLevel,
+        now = now, budgetSeconds = budgetSeconds, newCharsPerDay = newCharsPerDay,
+        newWordsPerDay = newWordsPerDay, newSentencesPerDay = newSentencesPerDay,
+        targetLevel = targetLevel,
         states = states, unverifiedClaims = claims, neverSeen = neverSeen,
-        introducedToday = introducedToday
+        neverSeenWords = neverSeenWords, neverSeenSentences = neverSeenSentences,
+        introducedToday = introducedToday, introducedWordsToday = introducedWordsToday,
+        introducedSentencesToday = introducedSentencesToday
     )
+
+    private fun dueSentenceState(index: Int, stability: Double = 2.0, level: Int = 1) =
+        LearningState(
+            itemId = "sent-$index", skill = Skill.CLOZE, itemType = ItemType.SENTENCE,
+            level = level, stabilityDays = stability,
+            dueAt = now.minus(1, ChronoUnit.HOURS), lastReviewAt = now.minus(3, ChronoUnit.DAYS)
+        )
+
+    private fun dueWordState(index: Int, stability: Double = 2.0, level: Int = 1) =
+        LearningState(
+            itemId = "vocab-$index", skill = Skill.WORD_PRODUCTION, itemType = ItemType.WORD,
+            level = level, stabilityDays = stability,
+            dueAt = now.minus(1, ChronoUnit.HOURS), lastReviewAt = now.minus(3, ChronoUnit.DAYS)
+        )
 
     private fun dueState(index: Int, skill: Skill = Skill.WRITING, stability: Double = 2.0, level: Int = 1) =
         LearningState(
-            charId = "char-$index", skill = skill, level = level, stabilityDays = stability,
+            itemId = "char-$index", skill = skill, level = level, stabilityDays = stability,
             dueAt = now.minus(1, ChronoUnit.HOURS), lastReviewAt = now.minus(3, ChronoUnit.DAYS)
         )
 
@@ -132,7 +163,7 @@ class DailySessionPlannerTest {
             dueState(3, stability = 10.0)
         )
         val reviews = planner.plan(input(states = states)).cards.filter { it.phase == Phase.REVIEW }
-        assertEquals(listOf("char-2", "char-3", "char-1"), reviews.map { it.charId })
+        assertEquals(listOf("char-2", "char-3", "char-1"), reviews.map { it.itemId })
     }
 
     @Test
@@ -151,7 +182,7 @@ class DailySessionPlannerTest {
         val failed = plan.cards.first()
         val requeued = planner.requeueFailed(plan, failed)
         assertEquals(Phase.RECOVERY, requeued.cards.last().phase)
-        assertEquals(failed.charId, requeued.cards.last().charId)
+        assertEquals(failed.itemId, requeued.cards.last().itemId)
     }
 
     @Test
@@ -168,7 +199,7 @@ class DailySessionPlannerTest {
             input(states = (1..5).map { dueState(it) }, neverSeen = (100..150).map { ref(it) })
         )
         assertTrue(plan.cards.all { it.phase == Phase.PRACTICE })
-        assertEquals((1..5).map { "char-$it" }.toSet(), plan.cards.map { it.charId }.toSet())
+        assertEquals((1..5).map { "char-$it" }.toSet(), plan.cards.map { it.itemId }.toSet())
     }
 
     @Test
@@ -176,7 +207,7 @@ class DailySessionPlannerTest {
         val states = Skill.entries.map { dueState(1, skill = it) } + dueState(2)
         val plan = planner.freeReview(input(states = states))
         assertEquals(2, plan.cards.size)
-        assertEquals(2, plan.cards.map { it.charId }.distinct().size)
+        assertEquals(2, plan.cards.map { it.itemId }.distinct().size)
     }
 
     @Test
@@ -184,7 +215,7 @@ class DailySessionPlannerTest {
         val easy = dueState(1).copy(difficulty = 2.0, stabilityDays = 40.0)
         val hard = dueState(2).copy(difficulty = 9.0, lapses = 4)
         val plan = planner.freeReview(input(states = listOf(easy, hard)))
-        assertEquals("char-2", plan.cards.first().charId)
+        assertEquals("char-2", plan.cards.first().itemId)
     }
 
     @Test
@@ -202,6 +233,254 @@ class DailySessionPlannerTest {
         }
         assertEquals(0, planner.plan(input(states = fresh)).countIn(Phase.REVIEW))
         assertEquals(5, planner.freeReview(input(states = fresh)).cards.size)
+    }
+
+    // --- Vocabulaire -------------------------------------------------------------------
+
+    @Test
+    fun `words and characters draw on separate daily quotas`() {
+        val plan = planner.plan(
+            input(
+                neverSeen = (1..50).map { ref(it) },
+                neverSeenWords = (1..50).map { word(it) },
+                newCharsPerDay = 5,
+                newWordsPerDay = 3,
+                budgetSeconds = 30 * 60
+            )
+        )
+        val discovery = plan.cards.filter { it.phase == Phase.DISCOVERY }
+        assertEquals(5, discovery.count { it.itemType == ItemType.CHARACTER })
+        assertEquals(3, discovery.count { it.itemType == ItemType.WORD })
+    }
+
+    @Test
+    fun `a short session serves both natures instead of starving one`() {
+        // Quinze minutes ne suffisent pas à cinq caractères **et** trois mots : les deux files
+        // avancent alors de front, au lieu que les caractères, servis les premiers, vident la
+        // part de découverte à eux seuls.
+        val plan = planner.plan(
+            input(
+                neverSeen = (1..50).map { ref(it) },
+                neverSeenWords = (1..50).map { word(it) },
+                newCharsPerDay = 5,
+                newWordsPerDay = 3
+            )
+        )
+        val discovery = plan.cards.filter { it.phase == Phase.DISCOVERY }
+        assertTrue("des mots doivent passer malgré le budget serré",
+            discovery.any { it.itemType == ItemType.WORD })
+        assertTrue("des caractères doivent passer malgré le budget serré",
+            discovery.any { it.itemType == ItemType.CHARACTER })
+        assertTrue(discovery.count { it.itemType == ItemType.CHARACTER } <= 5)
+        assertTrue(discovery.count { it.itemType == ItemType.WORD } <= 3)
+    }
+
+    @Test
+    fun `a large word quota still leaves room for the first new character`() {
+        // Le piège du partage au prorata : un caractère contre quinze mots ne laissait aux
+        // caractères que 6 % du budget, moins que le coût d'une seule carte.
+        val plan = planner.plan(
+            input(
+                neverSeen = (1..50).map { ref(it) },
+                neverSeenWords = (1..50).map { word(it) },
+                newCharsPerDay = 1,
+                newWordsPerDay = 15
+            )
+        )
+        assertEquals(1, plan.cards.count { it.phase == Phase.DISCOVERY && it.itemType == ItemType.CHARACTER })
+    }
+
+    @Test
+    fun `the character comes before the word when both are due to be introduced`() {
+        val plan = planner.plan(
+            input(
+                neverSeen = (1..50).map { ref(it) },
+                neverSeenWords = (1..50).map { word(it) },
+                newCharsPerDay = 2, newWordsPerDay = 2, budgetSeconds = 30 * 60
+            )
+        )
+        val discovery = plan.cards.filter { it.phase == Phase.DISCOVERY }
+        assertEquals(ItemType.CHARACTER, discovery.first().itemType)
+        assertEquals(
+            listOf(ItemType.CHARACTER, ItemType.WORD, ItemType.CHARACTER, ItemType.WORD),
+            discovery.map { it.itemType }
+        )
+    }
+
+    @Test
+    fun `a word quota of zero leaves the character quota untouched`() {
+        // Le partage du budget de découverte ne doit pas amputer les caractères quand
+        // l'utilisateur ne veut pas de vocabulaire.
+        val plan = planner.plan(
+            input(neverSeen = (1..50).map { ref(it) }, neverSeenWords = (1..50).map { word(it) })
+        )
+        assertEquals(5, plan.countIn(Phase.DISCOVERY))
+        assertTrue(plan.cards.none { it.itemType == ItemType.WORD })
+    }
+
+    @Test
+    fun `words introduced today do not count twice`() {
+        val plan = planner.plan(
+            input(
+                neverSeenWords = (1..50).map { word(it) },
+                newCharsPerDay = 0, newWordsPerDay = 5, introducedWordsToday = 4
+            )
+        )
+        assertEquals(1, plan.countIn(Phase.DISCOVERY))
+    }
+
+    @Test
+    fun `a backlog of words does not suspend new characters`() {
+        // Le piège que le seuil unique tendait : soixante mots dus arrêtaient net les
+        // caractères neufs, alors que la dette en caractères était nulle.
+        val plan = planner.plan(
+            input(
+                states = (1..70).map { dueWordState(it) },
+                neverSeen = (1..50).map { ref(it) },
+                newCharsPerDay = 5
+            )
+        )
+        assertEquals(5, plan.cards.count { it.phase == Phase.DISCOVERY && it.itemType == ItemType.CHARACTER })
+    }
+
+    @Test
+    fun `a backlog of characters does not suspend new words`() {
+        val plan = planner.plan(
+            input(
+                states = (1..70).map { dueState(it) },
+                neverSeenWords = (1..50).map { word(it) },
+                newCharsPerDay = 0, newWordsPerDay = 3
+            )
+        )
+        assertEquals(3, plan.cards.count { it.phase == Phase.DISCOVERY && it.itemType == ItemType.WORD })
+    }
+
+    @Test
+    fun `words above the target level are never introduced`() {
+        val plan = planner.plan(
+            input(neverSeenWords = (1..50).map { word(it, level = 6) }, newWordsPerDay = 5, targetLevel = 2)
+        )
+        assertEquals(0, plan.countIn(Phase.DISCOVERY))
+    }
+
+    @Test
+    fun `a longer word costs more of the discovery budget`() {
+        val short = planner.plan(input(neverSeenWords = (1..50).map { word(it, chars = 1) },
+            newCharsPerDay = 0, newWordsPerDay = 30))
+        val long = planner.plan(input(neverSeenWords = (1..50).map { word(it, chars = 4) },
+            newCharsPerDay = 0, newWordsPerDay = 30))
+        assertTrue(
+            "un mot de quatre caractères doit peser plus lourd qu'un mot d'un seul",
+            short.countIn(Phase.DISCOVERY) > long.countIn(Phase.DISCOVERY)
+        )
+    }
+
+    @Test
+    fun `a due word is reviewed as a word production card`() {
+        val plan = planner.plan(input(states = listOf(dueWordState(1))))
+        val review = plan.cards.single { it.phase == Phase.REVIEW }
+        assertEquals(ItemType.WORD, review.itemType)
+        assertEquals(Skill.WORD_PRODUCTION, review.skill)
+    }
+
+    @Test
+    fun `free review replays a word with its own skill`() {
+        val plan = planner.freeReview(input(states = listOf(dueWordState(1), dueState(2))))
+        assertEquals(Skill.WORD_PRODUCTION, plan.cards.single { it.itemType == ItemType.WORD }.skill)
+        assertEquals(Skill.WRITING, plan.cards.single { it.itemType == ItemType.CHARACTER }.skill)
+    }
+
+    // --- Phrases à trou ---------------------------------------------------------------
+
+    @Test
+    fun `sentences draw on a third quota of their own`() {
+        val plan = planner.plan(
+            input(
+                neverSeen = (1..50).map { ref(it) },
+                neverSeenWords = (1..50).map { word(it) },
+                neverSeenSentences = (1..50).map { sentence(it) },
+                newCharsPerDay = 2, newWordsPerDay = 2, newSentencesPerDay = 2,
+                budgetSeconds = 45 * 60
+            )
+        )
+        val discovery = plan.cards.filter { it.phase == Phase.DISCOVERY }
+        assertEquals(2, discovery.count { it.itemType == ItemType.CHARACTER })
+        assertEquals(2, discovery.count { it.itemType == ItemType.WORD })
+        assertEquals(2, discovery.count { it.itemType == ItemType.SENTENCE })
+    }
+
+    @Test
+    fun `every cloze card lands after everything that is handwritten`() {
+        // Android ne permet pas de changer d'IME par programme : un seul basculement de clavier
+        // par séance, à un moment prévisible.
+        val plan = planner.plan(
+            input(
+                states = (1..5).map { dueState(it) } + (1..5).map { dueSentenceState(it) },
+                neverSeen = (1..10).map { ref(it) },
+                neverSeenSentences = (1..10).map { sentence(it) },
+                claims = listOf(ClaimedCharacter(ref(1), Claim.RECOGNISED, now.minus(1, ChronoUnit.HOURS))),
+                newCharsPerDay = 2, newSentencesPerDay = 2, budgetSeconds = 45 * 60
+            )
+        )
+        val kinds = plan.cards.map { it.skill == Skill.CLOZE }
+        assertTrue("il y a des cartes des deux sortes", kinds.contains(true) && kinds.contains(false))
+        assertEquals(
+            "les cartes au clavier doivent former un seul bloc, à la fin",
+            kinds.sortedBy { it }, kinds
+        )
+    }
+
+    @Test
+    fun `a backlog of sentences does not suspend new characters`() {
+        val plan = planner.plan(
+            input(
+                states = (1..70).map { dueSentenceState(it) },
+                neverSeen = (1..50).map { ref(it) },
+                newCharsPerDay = 5
+            )
+        )
+        assertEquals(5, plan.cards.count { it.phase == Phase.DISCOVERY && it.itemType == ItemType.CHARACTER })
+    }
+
+    @Test
+    fun `sentences introduced today do not count twice`() {
+        val plan = planner.plan(
+            input(
+                neverSeenSentences = (1..50).map { sentence(it) },
+                newCharsPerDay = 0, newSentencesPerDay = 4, introducedSentencesToday = 3
+            )
+        )
+        assertEquals(1, plan.countIn(Phase.DISCOVERY))
+    }
+
+    @Test
+    fun `sentences above the target level are never introduced`() {
+        val plan = planner.plan(
+            input(
+                neverSeenSentences = (1..50).map { sentence(it, level = 6) },
+                newCharsPerDay = 0, newSentencesPerDay = 5, targetLevel = 2
+            )
+        )
+        assertEquals(0, plan.countIn(Phase.DISCOVERY))
+    }
+
+    @Test
+    fun `free review replays a sentence as a cloze`() {
+        val plan = planner.freeReview(input(states = listOf(dueSentenceState(1))))
+        assertEquals(Skill.CLOZE, plan.cards.single().skill)
+    }
+
+    @Test
+    fun `the session still fits its budget when words are mixed in`() {
+        val plan = planner.plan(
+            input(
+                states = (1..40).map { dueState(it) } + (1..40).map { dueWordState(it) },
+                neverSeen = (1..50).map { ref(it) },
+                neverSeenWords = (1..50).map { word(it) },
+                newCharsPerDay = 5, newWordsPerDay = 5
+            )
+        )
+        assertTrue("${plan.estimatedSeconds}s pour un budget de ${budget}s", plan.estimatedSeconds <= budget)
     }
 }
 
@@ -222,7 +501,7 @@ class TriageLoadTest {
         assertEquals(1_200, seeded.size)
         assertFalse(seeded.any { it.skill == Skill.WRITING })
 
-        val dueByChar = seeded.filter { it.skill == Skill.RECOGNITION }.associate { it.charId to it.dueAt }
+        val dueByChar = seeded.filter { it.skill == Skill.RECOGNITION }.associate { it.itemId to it.dueAt }
         val verified = mutableSetOf<String>()
 
         for (day in 0 until 30) {
@@ -232,7 +511,8 @@ class TriageLoadTest {
                 .map { ClaimedCharacter(it, Claim.RECOGNISED, dueByChar.getValue(it.id)) }
             val plan = planner.plan(
                 PlannerInput(
-                    now = now, budgetSeconds = budget, newPerDay = 5, targetLevel = 2,
+                    now = now, budgetSeconds = budget, newCharsPerDay = 5, newWordsPerDay = 0,
+                    newSentencesPerDay = 0, targetLevel = 2,
                     states = emptyList(), unverifiedClaims = claims,
                     neverSeen = (2000..2050).map { CharacterRef("new-$it", 1, it, 6) }
                 )
@@ -241,7 +521,7 @@ class TriageLoadTest {
                 "jour $day : ${plan.estimatedSeconds}s pour un budget de ${budget}s",
                 plan.estimatedSeconds <= budget
             )
-            plan.cards.filter { it.phase == Phase.VERIFICATION }.forEach { verified += it.charId }
+            plan.cards.filter { it.phase == Phase.VERIFICATION }.forEach { verified += it.itemId }
         }
 
         assertEquals("les 600 déclarations doivent être balayées en un mois", 600, verified.size)

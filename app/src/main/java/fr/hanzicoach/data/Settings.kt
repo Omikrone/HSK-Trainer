@@ -15,7 +15,23 @@ data class UserSettings(
     val targetLevel: Int = 1,
     val sessionMinutes: Int = 15,
     /** Nouveaux caractères introduits par jour (§4 du plan). */
-    val newPerDay: Int = 5,
+    val newCharsPerDay: Int = 5,
+    /**
+     * Nouveaux mots introduits par jour, compté séparément des caractères.
+     *
+     * Un quota unique ne marcherait pas : les mots ne se débloquent qu'une fois tous leurs
+     * caractères validés, si bien qu'ils arrivent par vagues. Une vague viderait le quota commun
+     * et l'introduction de caractères neufs s'interromprait pour plusieurs jours.
+     */
+    val newWordsPerDay: Int = 5,
+    /**
+     * Nouvelles phrases à trou par jour.
+     *
+     * Compté à part comme les deux autres, et pour une raison de plus : ces cartes se répondent
+     * au clavier chinois, que tout le monde n'a pas installé. Le réglage à zéro doit rester une
+     * option praticable, sans quoi la séance devient injouable.
+     */
+    val newSentencesPerDay: Int = 3,
     val retention: Double = .9,
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 19,
@@ -36,7 +52,10 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
     private object Keys {
         val level = intPreferencesKey("target_level")
         val minutes = intPreferencesKey("session_minutes")
-        val newPerDay = intPreferencesKey("new_per_day")
+        // La clé garde son ancien nom : la renommer remettrait à cinq le rythme déjà choisi.
+        val newCharsPerDay = intPreferencesKey("new_per_day")
+        val newWordsPerDay = intPreferencesKey("new_words_per_day")
+        val newSentencesPerDay = intPreferencesKey("new_sentences_per_day")
         val retention = doublePreferencesKey("retention")
         val reminder = booleanPreferencesKey("reminder")
         val hour = intPreferencesKey("reminder_hour")
@@ -49,7 +68,9 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
         UserSettings(
             targetLevel = it[Keys.level] ?: 1,
             sessionMinutes = it[Keys.minutes] ?: 15,
-            newPerDay = it[Keys.newPerDay] ?: 5,
+            newCharsPerDay = it[Keys.newCharsPerDay] ?: 5,
+            newWordsPerDay = it[Keys.newWordsPerDay] ?: 5,
+            newSentencesPerDay = it[Keys.newSentencesPerDay] ?: 3,
             retention = it[Keys.retention] ?: .9,
             reminderEnabled = it[Keys.reminder] ?: false,
             reminderHour = it[Keys.hour] ?: 19,
@@ -63,7 +84,9 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
         context.userDataStore.edit {
             it[Keys.level] = value.targetLevel
             it[Keys.minutes] = value.sessionMinutes
-            it[Keys.newPerDay] = value.newPerDay
+            it[Keys.newCharsPerDay] = value.newCharsPerDay
+            it[Keys.newWordsPerDay] = value.newWordsPerDay
+            it[Keys.newSentencesPerDay] = value.newSentencesPerDay
             it[Keys.retention] = value.retention
             it[Keys.reminder] = value.reminderEnabled
             it[Keys.hour] = value.reminderHour

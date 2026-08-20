@@ -197,6 +197,10 @@ private fun SrsStatus(states: List<LearningState>) {
                 Skill.RECOGNITION -> "Reconnaissance"
                 Skill.WRITING -> "Écriture"
                 Skill.TONE -> "Ton"
+                // Cette fiche ne montre que des états de caractère ; ni la production de mot ni
+                // la phrase à trou n'y apparaissent, mais le `when` doit rester exhaustif.
+                Skill.WORD_PRODUCTION -> "Vocabulaire"
+                Skill.CLOZE -> "Phrase"
             }
             Text("$label · $due", style = MaterialTheme.typography.bodyMedium)
         }

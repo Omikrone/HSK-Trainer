@@ -3,8 +3,20 @@ package fr.hanzicoach.data.progress
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
-/** Compétences travaillées. Le vocabulaire n'a pas d'exercice : il ne sert que de contexte. */
-enum class Skill { RECOGNITION, WRITING, TONE }
+/**
+ * Compétences travaillées. Un même exercice ne porte pas sur la même nature d'objet selon la
+ * compétence : les trois premières sont des compétences de caractère, les suivantes portent sur
+ * un mot ou une phrase (voir [ItemType]).
+ */
+enum class Skill { RECOGNITION, WRITING, TONE, WORD_PRODUCTION, CLOZE }
+
+/**
+ * Nature de l'objet révisé. Les états FSRS et le journal de révision sont communs aux trois :
+ * c'est le même moteur d'oubli qui les planifie. En revanche, tout agrégat qui parle de
+ * « caractères » — progression de niveau HSK, quota de nouveautés, grille — doit filtrer sur
+ * `CHARACTER`, sinon les mots et les phrases s'y compteraient en douce.
+ */
+enum class ItemType { CHARACTER, WORD, SENTENCE }
 
 /** Phase de la séance d'où provient une réponse (voir DailySessionPlanner). */
 enum class Phase { VERIFICATION, DISCOVERY, REVIEW, RECOVERY, PRACTICE }
@@ -16,14 +28,18 @@ enum class Claim { RECOGNISED, WRITTEN }
  * `level` est volontairement dupliqué depuis le catalogue : les deux bases sont séparées, donc
  * SQLite ne peut pas les joindre. Sans cette copie, tout agrégat « maîtrise par niveau HSK »
  * devrait remonter en mémoire pour être recoupé côté Kotlin.
+ *
+ * `itemId` est unique tous types confondus — le catalogue préfixe les identifiants (`char-4f60`,
+ * `vocab-hsk-…`) —, donc `itemType` n'a pas besoin d'entrer dans la clé primaire.
  */
 @Entity(
     tableName = "learning_states",
-    primaryKeys = ["charId", "skill"],
-    indices = [Index("dueEpochMillis"), Index("level")]
+    primaryKeys = ["itemId", "skill"],
+    indices = [Index("dueEpochMillis"), Index("level"), Index("itemType")]
 )
 data class LearningStateEntity(
-    val charId: String,
+    val itemId: String,
+    val itemType: String,
     val skill: String,
     val level: Int,
     val stabilityDays: Double,
@@ -33,10 +49,11 @@ data class LearningStateEntity(
     val lastReviewEpochMillis: Long?
 )
 
-@Entity(tableName = "review_events", indices = [Index("reviewedAt"), Index("charId")])
+@Entity(tableName = "review_events", indices = [Index("reviewedAt"), Index("itemId"), Index("itemType")])
 data class ReviewEventEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val charId: String,
+    val itemId: String,
+    val itemType: String,
     val skill: String,
     val phase: String,
     val rating: String,
@@ -50,6 +67,9 @@ data class ReviewEventEntity(
 /**
  * Une déclaration de triage. `revokedAt` non nul = la vérification a infirmé la déclaration ;
  * le caractère repart alors en découverte complète plutôt que de rester une révision ratée.
+ *
+ * Reste explicitement portée par un caractère : le triage initial ne présente que des
+ * caractères, jamais des mots ni des phrases.
  */
 @Entity(tableName = "knowledge_claims")
 data class KnowledgeClaimEntity(
@@ -60,29 +80,32 @@ data class KnowledgeClaimEntity(
     val revokedAt: Long? = null
 )
 
-data class MasteryRow(val charId: String, val skill: String, val stabilityDays: Double, val lapses: Int, val dueEpochMillis: Long)
+data class MasteryRow(val itemId: String, val skill: String, val stabilityDays: Double, val lapses: Int, val dueEpochMillis: Long)
 data class LevelProgress(val level: Int, val mastered: Int, val learning: Int)
 data class DailyCount(val day: String, val total: Int)
 
 @Dao
 interface ProgressDao {
-    @Query("SELECT charId, skill, stabilityDays, lapses, dueEpochMillis FROM learning_states WHERE level = :level")
+    @Query(
+        """SELECT itemId, skill, stabilityDays, lapses, dueEpochMillis FROM learning_states
+           WHERE level = :level AND itemType = 'CHARACTER'"""
+    )
     fun masteryForLevel(level: Int): Flow<List<MasteryRow>>
 
     @Query("SELECT * FROM learning_states WHERE dueEpochMillis <= :now ORDER BY dueEpochMillis LIMIT :limit")
     suspend fun due(now: Long, limit: Int): List<LearningStateEntity>
 
-    @Query("SELECT COUNT(*) FROM learning_states WHERE dueEpochMillis <= :now")
+    @Query("SELECT COUNT(*) FROM learning_states WHERE dueEpochMillis <= :now AND itemType = 'CHARACTER'")
     fun dueCount(now: Long): Flow<Int>
 
-    @Query("SELECT * FROM learning_states WHERE charId = :charId")
-    suspend fun statesFor(charId: String): List<LearningStateEntity>
+    @Query("SELECT * FROM learning_states WHERE itemId = :itemId")
+    suspend fun statesFor(itemId: String): List<LearningStateEntity>
 
     @Query(
         """SELECT level,
                   SUM(CASE WHEN stabilityDays >= 21 THEN 1 ELSE 0 END) AS mastered,
                   SUM(CASE WHEN stabilityDays <  21 THEN 1 ELSE 0 END) AS learning
-           FROM learning_states WHERE skill = :skill GROUP BY level"""
+           FROM learning_states WHERE skill = :skill AND itemType = 'CHARACTER' GROUP BY level"""
     )
     fun progressByLevel(skill: String): Flow<List<LevelProgress>>
 
@@ -92,8 +115,16 @@ interface ProgressDao {
     )
     fun dailyCounts(since: Long): Flow<List<DailyCount>>
 
-    @Query("SELECT COUNT(*) FROM review_events WHERE phase = 'DISCOVERY' AND reviewedAt >= :dayStart")
-    suspend fun introducedSince(dayStart: Long): Int
+    /**
+     * Nouveautés introduites aujourd'hui, **par nature**. Les quotas sont distincts — tant de
+     * caractères neufs et tant de mots neufs par jour —, donc un compteur unique laisserait une
+     * nature dévorer le quota de l'autre.
+     */
+    @Query(
+        """SELECT COUNT(*) FROM review_events
+           WHERE phase = 'DISCOVERY' AND itemType = :itemType AND reviewedAt >= :dayStart"""
+    )
+    suspend fun introducedSince(dayStart: Long, itemType: String): Int
 
     /**
      * Cartes de la séance du jour déjà répondues. La révision libre en est exclue : c'est elle
@@ -104,7 +135,7 @@ interface ProgressDao {
     suspend fun answeredSince(dayStart: Long): Int
 
     /** Caractères déjà rencontrés, seuls candidats possibles à la révision libre. */
-    @Query("SELECT COUNT(DISTINCT charId) FROM learning_states")
+    @Query("SELECT COUNT(DISTINCT itemId) FROM learning_states WHERE itemType = 'CHARACTER'")
     suspend fun knownCharacterCount(): Int
 
     /**
@@ -115,20 +146,24 @@ interface ProgressDao {
      *
      * Les réussites en révision libre ne comptent pas : cette séance-là ne fait pas progresser
      * l'acquisition, elle entretient ce qui est déjà acquis.
+     *
+     * Le filtre `itemType` est ce qui garde la progression de niveau pilotée par les caractères
+     * seuls : sans lui, les mots et les phrases du niveau feraient franchir le palier bien avant
+     * que les caractères soient sus.
      */
     @Query(
-        """SELECT COUNT(DISTINCT s.charId) FROM learning_states s
-           WHERE s.level = :level AND s.stabilityDays >= :minStability
+        """SELECT COUNT(DISTINCT s.itemId) FROM learning_states s
+           WHERE s.level = :level AND s.itemType = 'CHARACTER' AND s.stabilityDays >= :minStability
              AND EXISTS (SELECT 1 FROM review_events e
-                         WHERE e.charId = s.charId AND e.success = 1 AND e.phase <> 'PRACTICE')"""
+                         WHERE e.itemId = s.itemId AND e.success = 1 AND e.phase <> 'PRACTICE')"""
     )
     suspend fun countValidatedForLevel(level: Int, minStability: Double): Int
 
     @Upsert suspend fun save(state: LearningStateEntity)
     @Upsert suspend fun saveAll(states: List<LearningStateEntity>)
     @Insert suspend fun record(event: ReviewEventEntity)
-    @Query("DELETE FROM learning_states WHERE charId = :charId AND skill = :skill")
-    suspend fun deleteState(charId: String, skill: String)
+    @Query("DELETE FROM learning_states WHERE itemId = :itemId AND skill = :skill")
+    suspend fun deleteState(itemId: String, skill: String)
 
     @Upsert suspend fun claim(claim: KnowledgeClaimEntity)
     @Upsert suspend fun claimAll(claims: List<KnowledgeClaimEntity>)
@@ -139,7 +174,7 @@ interface ProgressDao {
     suspend fun activeClaimsOnce(): List<KnowledgeClaimEntity>
 
     /** Caractères déjà passés par une carte de vérification, quel qu'en soit le résultat. */
-    @Query("SELECT DISTINCT charId FROM review_events WHERE phase = 'VERIFICATION'")
+    @Query("SELECT DISTINCT itemId FROM review_events WHERE phase = 'VERIFICATION' AND itemType = 'CHARACTER'")
     suspend fun verifiedCharIds(): List<String>
     @Query("UPDATE knowledge_claims SET revokedAt = :now WHERE charId = :charId")
     suspend fun revokeClaim(charId: String, now: Long)
@@ -154,7 +189,7 @@ interface ProgressDao {
 
 @Database(
     entities = [LearningStateEntity::class, ReviewEventEntity::class, KnowledgeClaimEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class ProgressDatabase : RoomDatabase() {

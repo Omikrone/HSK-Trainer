@@ -5,8 +5,23 @@ import java.time.Instant
 /** Un caractère candidat, réduit à ce dont le planificateur a besoin. */
 data class CharacterRef(val id: String, val level: Int, val introOrder: Int, val strokeCount: Int)
 
+/**
+ * Un mot candidat. `charCount` est le nombre de cases à tracer, donc ce qui fait le coût de la
+ * carte : le tracé d'un mot de trois caractères prend trois fois celui d'un mot d'un caractère.
+ */
+data class WordRef(val id: String, val level: Int, val charCount: Int)
+
+/** Une phrase à trou candidate. */
+data class SentenceRef(val id: String, val level: Int)
+
 /** Une carte à présenter pendant la séance. */
-data class Card(val charId: String, val skill: Skill, val phase: Phase, val estimatedSeconds: Int)
+data class Card(
+    val itemId: String,
+    val itemType: ItemType,
+    val skill: Skill,
+    val phase: Phase,
+    val estimatedSeconds: Int
+)
 
 data class SessionPlan(val cards: List<Card>) {
     val estimatedSeconds: Int get() = cards.sumOf { it.estimatedSeconds }
@@ -17,16 +32,39 @@ data class SessionPlan(val cards: List<Card>) {
 data class PlannerInput(
     val now: Instant,
     val budgetSeconds: Int,
-    val newPerDay: Int,
+    /**
+     * Quotas quotidiens, un par nature (voir [ItemType]).
+     *
+     * Aucun n'a de valeur par défaut, volontairement : une valeur par défaut de zéro a déjà
+     * laissé passer un quota oublié à l'appel, et le symptôme — une nature qui n'apparaît jamais
+     * dans la séance — ne ressemble en rien à sa cause.
+     */
+    val newCharsPerDay: Int,
+    val newWordsPerDay: Int,
+    val newSentencesPerDay: Int,
     val targetLevel: Int,
-    /** États FSRS existants, tous caractères et compétences confondus. */
+    /** États FSRS existants, toutes natures et compétences confondues. */
     val states: List<LearningState>,
     /** Caractères déclarés connus au triage et pas encore vérifiés. */
     val unverifiedClaims: List<ClaimedCharacter>,
     /** Caractères jamais vus, triés par introOrder croissant. */
     val neverSeen: List<CharacterRef>,
+    /**
+     * Mots jamais vus **et déjà débloqués** : tous leurs caractères sont validés en écriture.
+     * Le filtre est fait en amont, là où les états et la table de jointure se recoupent.
+     */
+    val neverSeenWords: List<WordRef> = emptyList(),
+    /**
+     * Phrases jamais vues **et déjà jouables** : tout ce qu'elles emploient est su, et leur mot
+     * masqué est produisible. Le filtre est fait en amont, comme pour les mots.
+     */
+    val neverSeenSentences: List<SentenceRef> = emptyList(),
     /** Nouveaux caractères déjà introduits aujourd'hui. */
-    val introducedToday: Int = 0
+    val introducedToday: Int = 0,
+    /** Nouveaux mots déjà introduits aujourd'hui. */
+    val introducedWordsToday: Int = 0,
+    /** Nouvelles phrases déjà introduites aujourd'hui. */
+    val introducedSentencesToday: Int = 0
 )
 
 data class ClaimedCharacter(val ref: CharacterRef, val claim: Claim, val dueAt: Instant)
@@ -53,14 +91,14 @@ class DailySessionPlanner(
 
     fun plan(input: PlannerInput): SessionPlan {
         val cards = mutableListOf<Card>()
-        val statesByKey = input.states.associateBy { it.charId to it.skill }
+        val statesByKey = input.states.associateBy { it.itemId to it.skill }
 
         // 1. Vérification — les déclarations du triage, échues, à confirmer.
         val verificationBudget = (input.budgetSeconds * verificationShare).toInt()
         var spent = 0
         for (claimed in input.unverifiedClaims.sortedBy { it.dueAt }) {
             if (claimed.dueAt.isAfter(input.now)) continue
-            val card = Card(claimed.ref.id, Skill.RECOGNITION, Phase.VERIFICATION, COST_RECOGNITION)
+            val card = Card(claimed.ref.id, ItemType.CHARACTER, Skill.RECOGNITION, Phase.VERIFICATION, COST_RECOGNITION)
             if (spent + card.estimatedSeconds > verificationBudget) break
             cards += card
             spent += card.estimatedSeconds
@@ -76,22 +114,34 @@ class DailySessionPlanner(
         val due = input.states
             .filter { !it.dueAt.isAfter(input.now) }
             .filter { it.level <= input.targetLevel }
-            .filterNot { it.charId in pendingVerification }
+            .filterNot { it.itemId in pendingVerification }
             .sortedBy { it.dueAt }
 
         // 3. Découverte — les nouveaux du jour, sauf si le retard est déjà trop lourd.
-        val quotaLeft = (input.newPerDay - input.introducedToday).coerceAtLeast(0)
-        val suspended = due.size >= backlogSuspendingNewCards
-        val discoveryBudget = (input.budgetSeconds * discoveryShare).toInt()
-        var discoverySpent = 0
-        if (!suspended) {
-            for (candidate in input.neverSeen.filter { it.level <= input.targetLevel }.take(quotaLeft)) {
-                val cost = discoveryCost(candidate)
-                if (discoverySpent + cost > discoveryBudget) break
-                cards += Card(candidate.id, Skill.WRITING, Phase.DISCOVERY, cost)
-                discoverySpent += cost
-            }
-        }
+        //
+        // Le retard se compte **par nature**. Avec un seuil unique sur `due.size`, les mots dus
+        // suffiraient à franchir la barre et l'introduction de caractères neufs s'arrêterait sans
+        // que rien ne l'explique — alors que le retard en caractères, lui, serait nul.
+        val backlog = due.groupingBy { it.itemType }.eachCount()
+        val charQuota = (input.newCharsPerDay - input.introducedToday).coerceAtLeast(0)
+        val wordQuota = (input.newWordsPerDay - input.introducedWordsToday).coerceAtLeast(0)
+
+        val newCharacters = if ((backlog[ItemType.CHARACTER] ?: 0) >= backlogSuspendingNewCards) emptyList()
+        else input.neverSeen.filter { it.level <= input.targetLevel }.take(charQuota)
+        val newWords = if ((backlog[ItemType.WORD] ?: 0) >= backlogSuspendingNewCards) emptyList()
+        else input.neverSeenWords.filter { it.level <= input.targetLevel }.take(wordQuota)
+        val sentenceQuota = (input.newSentencesPerDay - input.introducedSentencesToday).coerceAtLeast(0)
+        val newSentences = if ((backlog[ItemType.SENTENCE] ?: 0) >= backlogSuspendingNewCards) emptyList()
+        else input.neverSeenSentences.filter { it.level <= input.targetLevel }.take(sentenceQuota)
+
+        cards += discoveryCards(
+            listOf(
+                newCharacters.map { Card(it.id, ItemType.CHARACTER, Skill.WRITING, Phase.DISCOVERY, discoveryCost(it)) },
+                newWords.map { Card(it.id, ItemType.WORD, Skill.WORD_PRODUCTION, Phase.DISCOVERY, wordDiscoveryCost(it)) },
+                newSentences.map { Card(it.id, ItemType.SENTENCE, Skill.CLOZE, Phase.DISCOVERY, COST_CLOZE) }
+            ),
+            (input.budgetSeconds * discoveryShare).toInt()
+        )
 
         // Le reste du budget va aux révisions, y compris ce que les phases précédentes n'ont pas
         // consommé : un budget non dépensé serait du temps d'étude perdu.
@@ -99,12 +149,64 @@ class DailySessionPlanner(
         for (state in due) {
             val cost = reviewCost(state.skill)
             if (cost > remaining) continue
-            cards += Card(state.charId, state.skill, Phase.REVIEW, cost)
+            cards += Card(state.itemId, state.itemType, state.skill, Phase.REVIEW, cost)
             remaining -= cost
             if (remaining <= 0) break
         }
 
         return SessionPlan(orderForLearning(cards, statesByKey))
+    }
+
+    /**
+     * Entrelace les deux files de découverte dans un budget commun.
+     *
+     * Les deux natures avancent de front, chacune au rythme de son quota : à chaque tour, c'est
+     * celle qui est la plus en retard sur le sien qui est servie, les caractères d'abord à
+     * égalité. Deux découpages plus simples ont été écartés :
+     *
+     * - **Servir les caractères puis les mots** sur un budget commun : cinq caractères neufs
+     *   suffisent à vider la part de découverte d'une séance de quinze minutes, et aucun mot ne
+     *   serait jamais introduit.
+     * - **Réserver à chaque nature une part au prorata de son quota** : c'est l'inverse qui
+     *   arrive dès que les quotas sont déséquilibrés — un quota d'un caractère contre quinze
+     *   mots ne laisse aux caractères que 6 % du budget, soit moins que le coût d'une seule
+     *   carte, et plus aucun caractère neuf n'est introduit alors que l'utilisateur en a
+     *   explicitement demandé un par jour.
+     *
+     * L'entrelacement décide de ce qui *entre* dans la séance ; l'ordre de présentation, lui, est
+     * refait par [orderForLearning], qui renvoie les phrases à trou en fin de parcours.
+     *
+     * Une carte trop chère pour ce qui reste ferme sa file sans fermer l'autre : le budget
+     * restant profite alors à la nature dont les cartes tiennent encore.
+     */
+    private fun discoveryCards(streams: List<List<Card>>, budgetSeconds: Int): List<Card> {
+        val cards = mutableListOf<Card>()
+        var remaining = budgetSeconds
+        val taken = IntArray(streams.size)
+        val open = BooleanArray(streams.size) { streams[it].isNotEmpty() }
+
+        while (open.any { it }) {
+            // La file la moins avancée sur son quota passe la première. On compare les fractions
+            // `taken[i] / streams[i].size` sans division ; à égalité, l'ordre des files tranche,
+            // et il place les caractères devant les mots, puis les phrases.
+            var chosen = -1
+            for (index in streams.indices) {
+                if (!open[index]) continue
+                if (chosen < 0 ||
+                    taken[index] * streams[chosen].size < taken[chosen] * streams[index].size
+                ) chosen = index
+            }
+            val card = streams[chosen][taken[chosen]]
+            if (card.estimatedSeconds > remaining) {
+                open[chosen] = false
+                continue
+            }
+            cards += card
+            remaining -= card.estimatedSeconds
+            taken[chosen]++
+            if (taken[chosen] == streams[chosen].size) open[chosen] = false
+        }
+        return cards
     }
 
     /**
@@ -125,15 +227,22 @@ class DailySessionPlanner(
      * d'écriture, et se les voir enchaîner sur le même caractère n'apprendrait rien de plus.
      */
     fun freeReview(input: PlannerInput): SessionPlan {
-        val byCharacter = input.states
-            .groupBy { it.charId }
+        val byItem = input.states
+            .groupBy { it.itemId to it.itemType }
             .mapValues { (_, states) -> states.maxOf { fragility(it, input.now) } }
         val cards = mutableListOf<Card>()
         var remaining = input.budgetSeconds
-        for ((charId, _) in byCharacter.entries.sortedByDescending { it.value }) {
-            if (remaining < COST_WRITING) break
-            cards += Card(charId, Skill.WRITING, Phase.PRACTICE, COST_WRITING)
-            remaining -= COST_WRITING
+        for ((item, _) in byItem.entries.sortedByDescending { it.value }) {
+            val (itemId, itemType) = item
+            val skill = when (itemType) {
+                ItemType.WORD -> Skill.WORD_PRODUCTION
+                ItemType.SENTENCE -> Skill.CLOZE
+                ItemType.CHARACTER -> Skill.WRITING
+            }
+            val cost = reviewCost(skill)
+            if (remaining < cost) break
+            cards += Card(itemId, itemType, skill, Phase.PRACTICE, cost)
+            remaining -= cost
         }
         return SessionPlan(cards)
     }
@@ -166,13 +275,20 @@ class DailySessionPlanner(
         cards: List<Card>,
         states: Map<Pair<String, Skill>, LearningState>
     ): List<Card> {
-        val discovery = cards.filter { it.phase == Phase.DISCOVERY }
-        val verification = cards.filter { it.phase == Phase.VERIFICATION }
+        // Les phrases à trou sortent du tri général : elles se répondent au clavier chinois quand
+        // tout le reste se trace au doigt, et Android ne permet pas de changer d'IME par
+        // programme. Les grouper en fin de séance impose un seul changement de clavier, à un
+        // moment prévisible, au lieu d'un toutes les trois cartes.
+        val (cloze, handwritten) = cards.partition { it.skill == Skill.CLOZE }
+        val discovery = handwritten.filter { it.phase == Phase.DISCOVERY }
+        val verification = handwritten.filter { it.phase == Phase.VERIFICATION }
         // Les cartes les plus fragiles d'abord : c'est là que la révision rapporte le plus.
-        val review = cards.filter { it.phase == Phase.REVIEW }
-            .sortedBy { states[it.charId to it.skill]?.stabilityDays ?: 0.0 }
-        val recovery = cards.filter { it.phase == Phase.RECOVERY }
-        return discovery + interleave(verification, review) + recovery
+        val review = handwritten.filter { it.phase == Phase.REVIEW }
+            .sortedBy { states[it.itemId to it.skill]?.stabilityDays ?: 0.0 }
+        // Le rattrapage reste en toute fin : une carte ratée revient après le bloc au clavier,
+        // quitte à redemander un changement d'IME, plutôt que d'être perdue pour la journée.
+        val recovery = handwritten.filter { it.phase == Phase.RECOVERY }
+        return discovery + interleave(verification, review) + cloze + recovery
     }
 
     /** Alterne deux files pour éviter de longues séries d'un même type de carte. */
@@ -192,10 +308,20 @@ class DailySessionPlanner(
     private fun discoveryCost(ref: CharacterRef) =
         (COST_DISCOVERY_BASE + ref.strokeCount * COST_PER_STROKE).coerceAtMost(COST_DISCOVERY_MAX)
 
+    /**
+     * Découvrir un mot coûte moins cher que ses caractères pris un à un : ils sont déjà tous
+     * validés en écriture, sans quoi le mot ne serait pas proposé. Ce qui reste à apprendre,
+     * c'est l'association du sens à la suite, plus le tracé de chaque case.
+     */
+    private fun wordDiscoveryCost(ref: WordRef) =
+        COST_WORD_DISCOVERY_BASE + ref.charCount * COST_WORD_PRODUCTION
+
     private fun reviewCost(skill: Skill) = when (skill) {
         Skill.RECOGNITION -> COST_RECOGNITION
         Skill.TONE -> COST_TONE
         Skill.WRITING -> COST_WRITING
+        Skill.WORD_PRODUCTION -> COST_WORD_PRODUCTION
+        Skill.CLOZE -> COST_CLOZE
     }
 
     private companion object {
@@ -208,11 +334,26 @@ class DailySessionPlanner(
         /** Tracer de mémoire : l'exercice le plus coûteux. */
         const val COST_WRITING = 25
 
+        /**
+         * Tracer une case d'un mot connu. Moins cher qu'un caractère isolé : le mot en donne le
+         * contexte, et l'utilisateur enchaine les cases sans changer d'écran.
+         */
+        const val COST_WORD_PRODUCTION = 18
+
+        /**
+         * Lire la phrase, comprendre le trou, taper la réponse. Plus court qu'un tracé — le
+         * clavier va plus vite que la main — mais la lecture prend son temps.
+         */
+        const val COST_CLOZE = 20
+
         /** Une rechute vaut, dans le tri de la révision libre, plus qu'un rappel incertain. */
         const val LAPSE_WEIGHT = 2.0
 
         const val COST_DISCOVERY_BASE = 20
         const val COST_PER_STROKE = 3
         const val COST_DISCOVERY_MAX = 75
+
+        /** Le temps de lire la glose française et de se représenter le mot, avant de tracer. */
+        const val COST_WORD_DISCOVERY_BASE = 10
     }
 }

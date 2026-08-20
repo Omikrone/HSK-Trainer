@@ -16,8 +16,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import fr.hanzicoach.domain.AnswerNormalizer
 import fr.hanzicoach.domain.CharacterValidator
 import fr.hanzicoach.domain.CharacterVerdict
+import fr.hanzicoach.domain.ItemType
 import fr.hanzicoach.domain.Phase
 import fr.hanzicoach.domain.Rating
 import fr.hanzicoach.domain.StrokeVerdict
@@ -82,10 +84,19 @@ fun SessionScreen(
 
 @Composable
 private fun CardContent(loaded: LoadedCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
+    when (loaded) {
+        is CharacterCard -> CharacterCardContent(loaded, index, mode, viewModel)
+        is WordCard -> WordCardContent(loaded, index, mode, viewModel)
+        is ClozeCard -> ClozeCardContent(loaded, index, mode, viewModel)
+    }
+}
+
+@Composable
+private fun CharacterCardContent(loaded: CharacterCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
     // Réinitialisé à chaque carte : la clé porte le rang dans la séance, pas seulement
     // l'identité du caractère. Un rattrapage raté deux fois de suite reviendrait autrement avec
     // exactement la même clé, donc avec son tracé déjà complet et son bouton « Continuer ».
-    val key = "$index:${loaded.card.charId}:${loaded.card.skill}:${loaded.card.phase}"
+    val key = "$index:${loaded.card.itemId}:${loaded.card.skill}:${loaded.card.phase}"
     val isDiscovery = loaded.card.phase == Phase.DISCOVERY
 
     var stage by remember(key) { mutableStateOf(if (isDiscovery) DiscoveryStage.TRACE else DiscoveryStage.FREE) }
@@ -194,6 +205,213 @@ private fun CardContent(loaded: LoadedCard, index: Int, mode: SessionMode, viewM
     }
 }
 
+/**
+ * Une carte de vocabulaire : le sens français est posé, le mot se trace case par case.
+ *
+ * Le mot n'est **jamais** affiché avant d'être trouvé — ni en chinois, ni en pinyin. C'est toute
+ * la différence avec la carte caractère, où le glyphe reste visible pendant le repassage : ici
+ * il n'y a rien à apprendre à tracer, seulement une association sens → forme à retrouver.
+ *
+ * Les cases s'enchainent : chaque caractère se valide séparément, avec le même canevas et le
+ * même validateur que l'écriture d'un caractère isolé, et la case suivante ne s'ouvre qu'une
+ * fois la précédente acceptée. Les échecs de toutes les cases s'additionnent en un seul compteur,
+ * qui est ce que la note déduite regarde — se tromper deux fois sur la première case et une fois
+ * sur la seconde doit peser comme trois échecs sur un caractère.
+ */
+@Composable
+private fun WordCardContent(loaded: WordCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
+    val key = "${index}:${loaded.card.itemId}:${loaded.card.phase}"
+    var boxIndex by remember(key) { mutableIntStateOf(0) }
+    var failedChecks by remember(key) { mutableIntStateOf(0) }
+    var revealed by remember(key) { mutableStateOf(false) }
+
+    val done = boxIndex >= loaded.boxes.size
+    val answered = done || revealed
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        PhaseLabel(loaded.card)
+        WordPrompt(loaded, showAnswer = answered)
+
+        if (answered) {
+            Conclusion(
+                loaded = loaded,
+                viewModel = viewModel,
+                practice = mode.isPractice,
+                failedChecks = failedChecks,
+                hintsUsed = if (revealed) 1 else 0,
+                revealed = revealed
+            )
+        } else {
+            val box = loaded.boxes[boxIndex]
+            Text(
+                "Caractère ${boxIndex + 1} sur ${loaded.boxes.size}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            WordBoxWriter(
+                // La clé porte le rang de la case : sans elle, la case suivante rouvrirait
+                // le canevas déjà rempli par la précédente.
+                key = "${key}#${boxIndex}",
+                box = box,
+                onAccepted = { boxIndex++ },
+                onFailed = { failedChecks++ },
+                modelGiven = failedChecks >= MODEL_AFTER_FAILED_CHECKS
+            )
+            TextButton({ revealed = true }) { Text("Je ne me souviens plus") }
+        }
+    }
+}
+
+/** Le sens français, seul point de départ ; le mot lui-même n'arrive qu'à la correction. */
+@Composable
+private fun WordPrompt(loaded: WordCard, showAnswer: Boolean) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            loaded.meanings.split(';').filter { it.isNotBlank() }.take(3).joinToString(" · "),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center
+        )
+        if (showAnswer) {
+            Text(loaded.hanzi, fontSize = 56.sp, fontWeight = FontWeight.Bold)
+            Text(tonedPinyin(loaded.pinyin), style = MaterialTheme.typography.titleMedium)
+        } else {
+            Instruction("Écrivez ce mot en chinois, un caractère par case.")
+        }
+    }
+}
+
+/** Une case : le même canevas et le même validateur qu'un caractère isolé. */
+@Composable
+private fun WordBoxWriter(
+    key: String,
+    box: WordBox,
+    onAccepted: () -> Unit,
+    onFailed: () -> Unit,
+    modelGiven: Boolean
+) {
+    val writing = rememberFreeWriteState(key)
+    var verdict by remember(key) { mutableStateOf<CharacterVerdict?>(null) }
+    val medians = remember(box.mediansJson) { parseMedians(box.mediansJson) }
+    val validator = remember { CharacterValidator() }
+
+    FreeWriteCanvas(
+        state = writing,
+        strokesJson = box.strokesJson,
+        showModel = modelGiven,
+        enabled = true,
+        modifier = Modifier.widthIn(max = 360.dp)
+    )
+    FreeWriteStatus(verdict, writing.strokes.size, modelGiven)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(
+            onClick = { writing.undo(); verdict = null },
+            enabled = !writing.isEmpty
+        ) { Text("Effacer le dernier trait") }
+        TextButton(
+            onClick = { writing.clear(); verdict = null },
+            enabled = !writing.isEmpty
+        ) { Text("Tout effacer") }
+    }
+    Button(
+        onClick = {
+            val result = validator.validate(medians, writing.strokes.toList())
+            verdict = result
+            if (result is CharacterVerdict.Accepted) onAccepted() else onFailed()
+        },
+        enabled = !writing.isEmpty,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+    ) { Text("Vérifier") }
+}
+
+/**
+ * Une phrase à trou : le mot manquant se tape au clavier chinois.
+ *
+ * C'est la seule carte qui ne se trace pas. Elle est donc annoncée comme telle, et le
+ * planificateur les regroupe toutes en fin de séance — Android ne permet pas de changer d'IME par
+ * programme, l'utilisateur bascule donc lui-même son clavier, une fois.
+ *
+ * La traduction française est affichée d'emblée : sans elle, plusieurs mots iraient dans le trou
+ * et l'exercice n'aurait pas de réponse. Avec elle, le trou n'en a qu'une.
+ */
+@Composable
+private fun ClozeCardContent(loaded: ClozeCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
+    val key = "${index}:${loaded.card.itemId}:${loaded.card.phase}"
+    var typed by remember(key) { mutableStateOf("") }
+    var attempts by remember(key) { mutableIntStateOf(0) }
+    var solved by remember(key) { mutableStateOf(false) }
+    var revealed by remember(key) { mutableStateOf(false) }
+    val answered = solved || revealed
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        PhaseLabel(loaded.card)
+        Text(
+            loaded.before + (if (answered) loaded.answer else BLANK) + loaded.after,
+            fontSize = 30.sp,
+            lineHeight = 44.sp,
+            textAlign = TextAlign.Center,
+            fontWeight = if (answered) FontWeight.Bold else FontWeight.Normal
+        )
+        Text(
+            loaded.french,
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        if (answered) {
+            if (revealed && !solved) Text(
+                "La réponse était ${loaded.answer}.",
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center
+            )
+            Conclusion(
+                loaded = loaded,
+                viewModel = viewModel,
+                practice = mode.isPractice,
+                failedChecks = attempts,
+                hintsUsed = if (revealed) 1 else 0,
+                revealed = revealed
+            )
+        } else {
+            OutlinedTextField(
+                value = typed,
+                onValueChange = { typed = it },
+                label = { Text("Le mot manquant") },
+                singleLine = true,
+                isError = attempts > 0,
+                supportingText = {
+                    Text(
+                        if (attempts == 0) "Passez sur votre clavier chinois pour répondre."
+                        else "Ce n'est pas le mot attendu — la phrase en demande ${loaded.blankLength}."
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Button(
+                onClick = {
+                    if (AnswerNormalizer.chinese(typed) == AnswerNormalizer.chinese(loaded.answer)) solved = true
+                    else attempts++
+                },
+                enabled = typed.isNotBlank(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+            ) { Text("Vérifier") }
+            TextButton({ revealed = true }) { Text("Je ne me souviens plus") }
+        }
+    }
+}
+
+/** Le trou, assez large pour se voir sans déformer la phrase. */
+private const val BLANK = "＿＿"
+
 /** Vérifications ratées au bout desquelles le modèle revient en filigrane. */
 private const val MODEL_AFTER_FAILED_CHECKS = 2
 
@@ -211,7 +429,11 @@ private fun Instruction(text: String) = Text(
 @Composable
 private fun PhaseLabel(card: fr.hanzicoach.domain.Card) {
     val (label, container) = when (card.phase) {
-        Phase.DISCOVERY -> "Nouveau caractère" to MaterialTheme.colorScheme.primaryContainer
+        Phase.DISCOVERY -> when (card.itemType) {
+            ItemType.WORD -> "Nouveau mot"
+            ItemType.SENTENCE -> "Nouvelle phrase"
+            ItemType.CHARACTER -> "Nouveau caractère"
+        } to MaterialTheme.colorScheme.primaryContainer
         Phase.VERIFICATION -> "À confirmer" to MaterialTheme.colorScheme.tertiaryContainer
         Phase.REVIEW -> "Révision" to MaterialTheme.colorScheme.secondaryContainer
         Phase.RECOVERY -> "On y revient" to MaterialTheme.colorScheme.errorContainer
@@ -221,7 +443,7 @@ private fun PhaseLabel(card: fr.hanzicoach.domain.Card) {
 }
 
 @Composable
-private fun CharacterHeader(loaded: LoadedCard, showAnswer: Boolean) {
+private fun CharacterHeader(loaded: CharacterCard, showAnswer: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (showAnswer) {
             Text(loaded.detail.glyph, fontSize = 64.sp, fontWeight = FontWeight.Bold)
@@ -334,10 +556,15 @@ private fun Conclusion(
     val rating = remember(loaded, failedChecks, hintsUsed, revealed) {
         viewModel.deducedRating(failedChecks, hintsUsed, revealed)
     }
+    val subject = when (loaded.card.itemType) {
+        ItemType.WORD -> "le mot"
+        ItemType.SENTENCE -> "la phrase"
+        ItemType.CHARACTER -> "le caractère"
+    }
     val (message, color) = when (rating) {
-        Rating.AGAIN -> "À revoir — le caractère revient avant la fin de la séance." to MaterialTheme.colorScheme.error
+        Rating.AGAIN -> "À revoir — ${subject} revient avant la fin de la séance." to MaterialTheme.colorScheme.error
         Rating.HARD -> "Retrouvé, mais avec de l'aide." to MaterialTheme.colorScheme.tertiary
-        Rating.GOOD -> "Caractère juste, du premier coup." to MaterialTheme.colorScheme.secondary
+        Rating.GOOD -> "${subject.replaceFirstChar { it.uppercase() }} est juste, du premier coup." to MaterialTheme.colorScheme.secondary
         Rating.EASY -> "Sans la moindre hésitation." to MaterialTheme.colorScheme.secondary
     }
     val days = if (practice) 0L else viewModel.previewDays(rating)

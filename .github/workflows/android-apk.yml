@@ -54,7 +54,7 @@ jobs:
           python3 - <<'PY'
           import json, pathlib, sqlite3, sys
           schema = json.loads(pathlib.Path(
-              "app/schemas/fr.hanzicoach.data.catalog.CatalogDatabase/1.json"
+              "app/schemas/fr.hanzicoach.data.catalog.CatalogDatabase/3.json"
           ).read_text())["database"]
           db = next(pathlib.Path("app/build/generated/catalog").glob("catalog.db"))
           with sqlite3.connect(db) as c:

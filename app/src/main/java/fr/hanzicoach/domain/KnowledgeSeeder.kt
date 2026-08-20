@@ -61,8 +61,9 @@ object KnowledgeSeeder {
 
     private fun state(ref: CharacterRef, skill: Skill, stability: Double, dueAt: Instant, now: Instant) =
         LearningState(
-            charId = ref.id,
+            itemId = ref.id,
             skill = skill,
+            itemType = ItemType.CHARACTER,
             level = ref.level,
             stabilityDays = stability,
             difficulty = NEUTRAL_DIFFICULTY,

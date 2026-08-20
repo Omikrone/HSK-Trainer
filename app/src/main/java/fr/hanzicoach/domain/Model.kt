@@ -2,8 +2,32 @@ package fr.hanzicoach.domain
 
 import java.time.Instant
 
-/** Les trois compétences travaillées sur un caractère. */
-enum class Skill { RECOGNITION, WRITING, TONE }
+/**
+ * Ce qu'une carte demande de faire.
+ *
+ * Les trois premières portent sur un caractère. [WORD_PRODUCTION] porte sur un mot : le sens
+ * français est affiché et le mot chinois se trace, case par case. C'est bien de la production
+ * et non de la reconnaissance — on part du sens pour retrouver la forme —, et cela évite d'avoir
+ * à taper du français, dont les gloses issues de CFDict sont trop approximatives pour être
+ * exigées au caractère près.
+ *
+ * [CLOZE] porte sur une phrase dont un mot est masqué, à retrouver au clavier. C'est la seule
+ * compétence qui ne se trace pas, et la seule qui enseigne les particules : 的, 了, 吗 n'ont
+ * aucun sens autonome à gloser, mais une phrase à trou les place exactement là où leur emploi se
+ * décide. Comme Android ne permet pas de basculer le clavier par programme, ces cartes sont
+ * regroupées en fin de séance, pour n'imposer qu'un seul changement de clavier.
+ */
+enum class Skill { RECOGNITION, WRITING, TONE, WORD_PRODUCTION, CLOZE }
+
+/**
+ * Nature de l'objet révisé : un caractère isolé, un mot du vocabulaire, une phrase à trou.
+ *
+ * Les trois partagent le même moteur FSRS et la même séance. Ce qu'ils ne partagent pas, ce sont
+ * les agrégats : la progression de niveau HSK, le quota de nouveautés du jour et le seuil de
+ * retard qui suspend la découverte se comptent **par nature**, faute de quoi une nature avalerait
+ * silencieusement la place de l'autre.
+ */
+enum class ItemType { CHARACTER, WORD, SENTENCE }
 
 /**
  * Phase de la séance dont provient une carte.
@@ -20,10 +44,16 @@ enum class Claim { RECOGNISED, WRITTEN }
 
 enum class Rating { AGAIN, HARD, GOOD, EASY }
 
-/** État de mémorisation FSRS d'un couple (caractère, compétence). */
+/** État de mémorisation FSRS d'un couple (objet révisé, compétence). */
 data class LearningState(
-    val charId: String,
+    val itemId: String,
     val skill: Skill,
+    /**
+     * Par défaut un caractère : c'est la seule nature que le triage et le moteur FSRS aient à
+     * fabriquer eux-mêmes. Les mots et les phrases arrivent toujours par une [Card], qui, elle,
+     * exige le type — on ne peut donc pas en oublier un par distraction.
+     */
+    val itemType: ItemType = ItemType.CHARACTER,
     val level: Int = 1,
     val stabilityDays: Double = 0.0,
     val difficulty: Double = 5.0,

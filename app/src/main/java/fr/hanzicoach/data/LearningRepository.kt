@@ -2,6 +2,8 @@ package fr.hanzicoach.data
 
 import fr.hanzicoach.data.catalog.CatalogDao
 import fr.hanzicoach.data.catalog.CharacterRefRow
+import fr.hanzicoach.data.catalog.SentenceRefRow
+import fr.hanzicoach.data.catalog.WordRefRow
 import fr.hanzicoach.data.progress.KnowledgeClaimEntity
 import fr.hanzicoach.data.progress.LearningStateEntity
 import fr.hanzicoach.data.progress.ProgressDao
@@ -61,8 +63,8 @@ class LearningRepository(
         // Une déclaration reste à vérifier tant qu'aucune carte de vérification ne l'a testée.
         val alreadyVerified = progress.verifiedCharIds().toSet()
         val dueByChar = stateRows
-            .filter { it.skill == Skill.RECOGNITION.name }
-            .associate { it.charId to Instant.ofEpochMilli(it.dueEpochMillis) }
+            .filter { it.skill == Skill.RECOGNITION.name && it.itemType == ItemType.CHARACTER.name }
+            .associate { it.itemId to Instant.ofEpochMilli(it.dueEpochMillis) }
 
         val pending = claims.map { it.charId }.filter { it !in alreadyVerified }
         val refById = (if (pending.isEmpty()) emptyList() else catalog.refsFor(pending)).associateBy { it.id }
@@ -75,16 +77,42 @@ class LearningRepository(
             )
         }
 
-        val seen = stateRows.map { it.charId }.toSet() + claims.map { it.charId }.toSet()
+        val seen = stateRows.filter { it.itemType == ItemType.CHARACTER.name }.map { it.itemId }.toSet() +
+            claims.map { it.charId }.toSet()
+        val seenWords = stateRows.filter { it.itemType == ItemType.WORD.name }.map { it.itemId }.toSet()
+        val seenSentences = stateRows.filter { it.itemType == ItemType.SENTENCE.name }.map { it.itemId }.toSet()
+        val validatedWords = stateRows.asSequence()
+            .filter { it.itemType == ItemType.WORD.name }
+            .filter { it.stabilityDays >= LearningState.VALIDATED_STABILITY_DAYS }
+            .map { it.itemId }
+            .toSet()
+
+        // Les caractères que l'utilisateur sait tracer. C'est la clé du déblocage des mots :
+        // proposer 电脑 avant de savoir écrire 电 et 脑 reviendrait à faire découvrir deux
+        // caractères sous couvert de vocabulaire, hors du quota prévu pour cela.
+        val writtenChars = stateRows.asSequence()
+            .filter { it.itemType == ItemType.CHARACTER.name && it.skill == Skill.WRITING.name }
+            .filter { it.stabilityDays >= LearningState.VALIDATED_STABILITY_DAYS }
+            .map { it.itemId }
+            .toSet()
+
         PlannerInput(
             now = now,
             budgetSeconds = settings.sessionMinutes * 60,
-            newPerDay = settings.newPerDay,
+            newCharsPerDay = settings.newCharsPerDay,
+            newWordsPerDay = settings.newWordsPerDay,
+            newSentencesPerDay = settings.newSentencesPerDay,
             targetLevel = level,
             states = states,
             unverifiedClaims = unverified,
-            neverSeen = nextNew(level, seen, settings.newPerDay),
-            introducedToday = progress.introducedSince(startOfToday(now))
+            neverSeen = nextNew(level, seen, settings.newCharsPerDay),
+            neverSeenWords = nextNewWords(level, seenWords, settings.newWordsPerDay, writtenChars),
+            neverSeenSentences = nextNewSentences(
+                level, seenSentences, settings.newSentencesPerDay, writtenChars, validatedWords
+            ),
+            introducedToday = progress.introducedSince(startOfToday(now), ItemType.CHARACTER.name),
+            introducedWordsToday = progress.introducedSince(startOfToday(now), ItemType.WORD.name),
+            introducedSentencesToday = progress.introducedSince(startOfToday(now), ItemType.SENTENCE.name)
         )
     }
 
@@ -109,15 +137,112 @@ class LearningRepository(
         return found
     }
 
+    /**
+     * Les mots débloqués et jamais vus, dans l'ordre du catalogue.
+     *
+     * Un mot n'est proposé que si **tous** ses caractères sont validés en écriture. La règle se
+     * vérifie ici et non en SQL : les états vivent dans `progress.db`, la jointure caractère-mot
+     * dans `catalog.db`, et SQLite ne peut pas joindre deux bases distinctes.
+     *
+     * Le parcours est paginé pour la même raison que celui des caractères — les mots déjà vus et
+     * ceux encore verrouillés sont dispersés dans le catalogue, donc un OFFSET seul ne suffit
+     * pas. Une borne de pages est nécessaire ici en revanche : au premier jour, aucun caractère
+     * n'est validé, donc aucun mot n'est débloqué, et sans borne on parcourrait les 5 399 mots
+     * pour n'en retenir aucun.
+     */
+    private suspend fun nextNewWords(
+        targetLevel: Int,
+        seen: Set<String>,
+        count: Int,
+        writtenChars: Set<String>
+    ): List<WordRef> {
+        if (count <= 0 || writtenChars.isEmpty()) return emptyList()
+        val found = mutableListOf<WordRef>()
+        var offset = 0
+        var pages = 0
+        while (found.size < count && pages < MAX_WORD_PAGES) {
+            val page = catalog.wordRefsByLevel(targetLevel, PAGE, offset)
+            if (page.isEmpty()) break
+            val candidates = page.filter { it.id !in seen }
+            val components = if (candidates.isEmpty()) emptyList()
+            else catalog.componentsOf(candidates.map { it.id })
+            val charsOf = components.groupBy({ it.vocabId }, { it.charId })
+            for (candidate in candidates) {
+                if (found.size == count) break
+                val chars = charsOf[candidate.id] ?: continue
+                if (chars.all { it in writtenChars }) found += candidate.toDomain()
+            }
+            offset += PAGE
+            pages++
+        }
+        return found
+    }
+
+    /**
+     * Les phrases jouables et jamais vues.
+     *
+     * Deux conditions, et les deux comptent :
+     *
+     * - **Tout ce que la phrase emploie est su.** Chaque unité de la phrase — mot ou caractère
+     *   rattrapé par la segmentation — doit avoir tous ses caractères validés en écriture. Sans
+     *   cela la phrase n'est pas lisible, et un exercice sur un texte qu'on ne peut pas lire ne
+     *   mesure rien.
+     * - **Le mot masqué est produisible.** S'il est glossable, il a eu sa carte de vocabulaire et
+     *   celle-ci est validée. S'il ne l'est pas — particule, classificateur —, il n'aura jamais de
+     *   carte à lui : c'est justement le rôle des phrases à trou de les enseigner, et savoir en
+     *   écrire les caractères suffit.
+     *
+     * Comme pour les mots, le recoupement se fait ici : les états sont dans `progress.db`, les
+     * phrases dans `catalog.db`.
+     */
+    private suspend fun nextNewSentences(
+        targetLevel: Int,
+        seen: Set<String>,
+        count: Int,
+        writtenChars: Set<String>,
+        validatedWords: Set<String>
+    ): List<SentenceRef> {
+        if (count <= 0 || writtenChars.isEmpty()) return emptyList()
+        val found = mutableListOf<SentenceRef>()
+        var offset = 0
+        var pages = 0
+        while (found.size < count && pages < MAX_SENTENCE_PAGES) {
+            val page = catalog.sentenceRefsByLevel(targetLevel, PAGE, offset)
+            if (page.isEmpty()) break
+            val candidates = page.filter { it.id !in seen }
+            if (candidates.isNotEmpty()) {
+                val itemsBySentence = catalog.itemsOf(candidates.map { it.id })
+                    .groupBy({ it.sentenceId }, { it.itemId })
+                val wordIds = itemsBySentence.values.flatten().filter { it.startsWith(VOCAB_PREFIX) }.distinct()
+                val charsByWord = catalog.componentsOf(wordIds).groupBy({ it.vocabId }, { it.charId })
+                fun known(itemId: String): Boolean =
+                    if (itemId.startsWith(VOCAB_PREFIX)) charsByWord[itemId]?.all { it in writtenChars } == true
+                    else itemId in writtenChars
+                for (candidate in candidates) {
+                    if (found.size == count) break
+                    val items = itemsBySentence[candidate.id] ?: continue
+                    if (!items.all(::known)) continue
+                    val blank = candidate.blankVocabId
+                    val producible = if (candidate.blankGlossable) blank in validatedWords else known(blank)
+                    if (producible) found += SentenceRef(candidate.id, candidate.level)
+                }
+            }
+            offset += PAGE
+            pages++
+        }
+        return found
+    }
+
     /** Applique une note FSRS et journalise la réponse. */
     suspend fun record(card: Card, rating: Rating, attempt: Attempt, level: Int, retention: Double, now: Instant) {
-        val existing = progress.statesFor(card.charId).firstOrNull { it.skill == card.skill.name }
-        val current = existing?.toDomain() ?: LearningState(card.charId, card.skill, level)
+        val existing = progress.statesFor(card.itemId).firstOrNull { it.skill == card.skill.name }
+        val current = existing?.toDomain() ?: LearningState(card.itemId, card.skill, card.itemType, level)
         val next = scheduler.review(current, rating, now, retention)
         progress.save(next.toEntity())
         progress.record(
             ReviewEventEntity(
-                charId = card.charId,
+                itemId = card.itemId,
+                itemType = card.itemType.name,
                 skill = card.skill.name,
                 phase = card.phase.name,
                 rating = rating.name,
@@ -131,9 +256,9 @@ class LearningRepository(
         // Une déclaration infirmée est révoquée : le caractère repart en découverte complète
         // plutôt que de rester une révision ratée de plus.
         if (card.phase == Phase.VERIFICATION && rating == Rating.AGAIN) {
-            progress.revokeClaim(card.charId, now.toEpochMilli())
-            progress.deleteState(card.charId, Skill.RECOGNITION.name)
-            progress.deleteState(card.charId, Skill.TONE.name)
+            progress.revokeClaim(card.itemId, now.toEpochMilli())
+            progress.deleteState(card.itemId, Skill.RECOGNITION.name)
+            progress.deleteState(card.itemId, Skill.TONE.name)
         }
     }
 
@@ -148,7 +273,8 @@ class LearningRepository(
     suspend fun recordPractice(card: Card, rating: Rating, attempt: Attempt, now: Instant) {
         progress.record(
             ReviewEventEntity(
-                charId = card.charId,
+                itemId = card.itemId,
+                itemType = card.itemType.name,
                 skill = card.skill.name,
                 phase = Phase.PRACTICE.name,
                 rating = rating.name,
@@ -182,11 +308,30 @@ class LearningRepository(
     private fun startOfToday(now: Instant): Long =
         now.atZone(ZoneId.systemDefault()).toLocalDate().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
-    private companion object { const val PAGE = 100 }
+    private companion object {
+        const val PAGE = 100
+
+        /**
+         * Combien de pages de mots explorer avant d'abandonner. L'ordre du catalogue suit le
+         * curriculum des caractères, donc les mots débloqués sont groupés en tête : dépasser
+         * quelques pages signifie qu'il n'y en a plus à trouver.
+         */
+        const val MAX_WORD_PAGES = 20
+
+        /**
+         * Même borne pour les phrases, et pour la même raison — mais plus large : les phrases
+         * jouables sont bien plus dispersées que les mots, faute d'un ordre d'introduction
+         * calculé sur ce que l'utilisateur sait déjà.
+         */
+        const val MAX_SENTENCE_PAGES = 40
+
+        const val VOCAB_PREFIX = "vocab-"
+    }
 }
 
 internal fun LearningStateEntity.toDomain() = LearningState(
-    charId = charId,
+    itemId = itemId,
+    itemType = ItemType.valueOf(itemType),
     skill = Skill.valueOf(skill),
     level = level,
     stabilityDays = stabilityDays,
@@ -197,7 +342,8 @@ internal fun LearningStateEntity.toDomain() = LearningState(
 )
 
 internal fun LearningState.toEntity() = LearningStateEntity(
-    charId = charId,
+    itemId = itemId,
+    itemType = itemType.name,
     skill = skill.name,
     level = level,
     stabilityDays = stabilityDays,
@@ -208,3 +354,7 @@ internal fun LearningState.toEntity() = LearningStateEntity(
 )
 
 internal fun CharacterRefRow.toDomain() = CharacterRef(id, level, introOrder, strokeCount)
+
+internal fun WordRefRow.toDomain() = WordRef(id, level, charCount)
+
+internal fun SentenceRefRow.toDomain() = SentenceRef(id, level)

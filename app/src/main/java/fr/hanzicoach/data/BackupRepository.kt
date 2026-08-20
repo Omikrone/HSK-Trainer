@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import fr.hanzicoach.data.progress.KnowledgeClaimEntity
 import fr.hanzicoach.data.progress.LearningStateEntity
 import fr.hanzicoach.data.progress.ProgressDao
+import fr.hanzicoach.data.progress.ItemType
 import fr.hanzicoach.data.progress.ProgressDatabase
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
@@ -30,7 +31,9 @@ class BackupRepository(
                 "settings", JSONObject()
                     .put("targetLevel", settings.targetLevel)
                     .put("sessionMinutes", settings.sessionMinutes)
-                    .put("newPerDay", settings.newPerDay)
+                    .put("newCharsPerDay", settings.newCharsPerDay)
+                    .put("newWordsPerDay", settings.newWordsPerDay)
+                    .put("newSentencesPerDay", settings.newSentencesPerDay)
                     .put("retention", settings.retention)
                     .put("reminderEnabled", settings.reminderEnabled)
                     .put("reminderHour", settings.reminderHour)
@@ -40,7 +43,8 @@ class BackupRepository(
             progress.listStates().forEach { s ->
                 array.put(
                     JSONObject()
-                        .put("charId", s.charId).put("skill", s.skill).put("level", s.level)
+                        .put("itemId", s.itemId).put("itemType", s.itemType)
+                        .put("skill", s.skill).put("level", s.level)
                         .put("stabilityDays", s.stabilityDays).put("difficulty", s.difficulty)
                         .put("due", s.dueEpochMillis).put("lapses", s.lapses)
                         .put("lastReview", s.lastReviewEpochMillis ?: JSONObject.NULL)
@@ -51,7 +55,8 @@ class BackupRepository(
             progress.listEvents().forEach { e ->
                 array.put(
                     JSONObject()
-                        .put("charId", e.charId).put("skill", e.skill).put("phase", e.phase)
+                        .put("itemId", e.itemId).put("itemType", e.itemType)
+                        .put("skill", e.skill).put("phase", e.phase)
                         .put("rating", e.rating).put("success", e.success)
                         .put("duration", e.durationMillis).put("hints", e.hintsUsed)
                         .put("wrongStrokes", e.wrongStrokes).put("reviewedAt", e.reviewedAt)
@@ -72,11 +77,12 @@ class BackupRepository(
     suspend fun import(bytes: ByteArray): ImportReport {
         require(bytes.size <= MAX_BACKUP_BYTES) { "Sauvegarde trop volumineuse" }
         val root = JSONObject(bytes.toString(Charsets.UTF_8))
-        require(root.getInt("schemaVersion") == SCHEMA_VERSION) { "Version de sauvegarde incompatible" }
+        val version = root.getInt("schemaVersion")
+        require(version in OLDEST_READABLE_VERSION..SCHEMA_VERSION) { "Version de sauvegarde incompatible" }
 
         val states = root.getJSONArray("states").objects().map { row ->
             LearningStateEntity(
-                charId = row.getString("charId"), skill = row.getString("skill"),
+                itemId = row.itemId(), itemType = row.itemType(), skill = row.getString("skill"),
                 level = row.getInt("level"), stabilityDays = row.getDouble("stabilityDays"),
                 difficulty = row.getDouble("difficulty"), dueEpochMillis = row.getLong("due"),
                 lapses = row.getInt("lapses"), lastReviewEpochMillis = row.optLongOrNull("lastReview")
@@ -84,7 +90,7 @@ class BackupRepository(
         }
         val events = root.getJSONArray("events").objects().map { row ->
             fr.hanzicoach.data.progress.ReviewEventEntity(
-                charId = row.getString("charId"), skill = row.getString("skill"),
+                itemId = row.itemId(), itemType = row.itemType(), skill = row.getString("skill"),
                 phase = row.getString("phase"), rating = row.getString("rating"),
                 success = row.getBoolean("success"), durationMillis = row.getLong("duration"),
                 hintsUsed = row.getInt("hints"), wrongStrokes = row.optInt("wrongStrokes"),
@@ -107,7 +113,11 @@ class BackupRepository(
                 UserSettings(
                     targetLevel = row.optInt("targetLevel", 1).coerceIn(1, 6),
                     sessionMinutes = row.optInt("sessionMinutes", 15).coerceIn(5, 45),
-                    newPerDay = row.optInt("newPerDay", 5).coerceIn(0, 30),
+                    // Les sauvegardes de schéma 3 et antérieures ne connaissent qu'un quota,
+                    // celui des caractères ; le quota de mots repart alors à sa valeur par défaut.
+                    newCharsPerDay = row.optInt("newCharsPerDay", row.optInt("newPerDay", 5)).coerceIn(0, 30),
+                    newWordsPerDay = row.optInt("newWordsPerDay", 5).coerceIn(0, 30),
+                    newSentencesPerDay = row.optInt("newSentencesPerDay", 3).coerceIn(0, 30),
                     retention = row.optDouble("retention", .9).coerceIn(.7, .99),
                     reminderEnabled = row.optBoolean("reminderEnabled"),
                     reminderHour = row.optInt("reminderHour", 19).coerceIn(0, 23),
@@ -119,12 +129,26 @@ class BackupRepository(
         return ImportReport(states.size, events.size, claims.size)
     }
 
+    /**
+     * L'identifiant de l'objet révisé. Les sauvegardes de schéma 2 le nomment `charId` et ne
+     * connaissent que des caractères : elles restent lisibles, relues comme telles.
+     */
+    private fun JSONObject.itemId(): String =
+        if (has("itemId")) getString("itemId") else getString("charId")
+
+    private fun JSONObject.itemType(): String =
+        optString("itemType").ifEmpty { ItemType.CHARACTER.name }
+
     private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
     private fun JSONArray?.orEmptyArray() = this ?: JSONArray()
     private fun JSONObject.optLongOrNull(key: String) = if (isNull(key)) null else getLong(key)
 
     private companion object {
-        const val SCHEMA_VERSION = 2
+        /** Schéma 5 : un quota de nouveautés par nature — caractères, mots, phrases. */
+        const val SCHEMA_VERSION = 5
+
+        /** Les sauvegardes antérieures à la séparation caractère/mot restent importables. */
+        const val OLDEST_READABLE_VERSION = 2
         const val MAX_BACKUP_BYTES = 20_000_000
     }
 }

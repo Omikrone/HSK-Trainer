@@ -39,7 +39,16 @@ data class VocabularyEntity(
     val hanzi: String,
     val level: Int,
     val pinyin: String,
-    val meanings: String
+    val meanings: String,
+    /**
+     * Vrai si le mot peut porter une carte « sens français → tracer le mot ».
+     *
+     * Faux pour les particules, classificateurs, démonstratifs nus et modaux : leur traduction
+     * est une description grammaticale, ou un mot que plusieurs entrées se partagent, si bien
+     * qu'aucune réponse ne serait exigible. Ces mots restent enseignés par les textes à trou.
+     * La curation vit dans `data/corrections/glossable.json`.
+     */
+    val glossable: Boolean
 )
 
 /** Lien caractère → mot, pour « mots courants contenant ce caractère ». */
@@ -54,6 +63,43 @@ data class CharacterWordEntity(
     val position: Int
 )
 
+/**
+ * Une phrase authentique et son trou.
+ *
+ * `blankStart` et `blankLength` sont des indices de caractères dans [hanzi] : le mot masqué est
+ * repéré par sa position et non par sa forme, parce qu'il peut apparaitre plusieurs fois dans la
+ * phrase et que c'est une occurrence précise qui est masquée.
+ */
+@Entity(tableName = "sentences", indices = [Index("level"), Index("blankVocabId")])
+data class SentenceEntity(
+    @PrimaryKey val id: String,
+    val hanzi: String,
+    val french: String,
+    val level: Int,
+    val blankVocabId: String,
+    val blankStart: Int,
+    val blankLength: Int
+)
+
+/**
+ * Ce que la phrase demande de connaitre, mots et caractères mêlés.
+ *
+ * `itemId` et non `vocabId` : la segmentation rattrape les caractères que le programme enseigne
+ * sans en faire des mots autonomes (没, 孩…), et une phrase n'est lisible que si ceux-là sont sus
+ * aussi. Les identifiants du catalogue sont préfixés, donc les deux natures cohabitent sans
+ * ambigüité dans la même colonne.
+ */
+// Aucun index déclaré : la clé primaire (sentenceId, itemId) en crée déjà un, et son préfixe
+// sert les seules lectures faites — toutes partent d'une phrase. Les deux index « évidents »
+// qu'on serait tenté d'ajouter coûtaient 4,6 Mo dans la base livrée, sans requête pour les
+// utiliser.
+@Entity(tableName = "sentence_items", primaryKeys = ["sentenceId", "itemId"])
+data class SentenceItemEntity(
+    val sentenceId: String,
+    val itemId: String,
+    val position: Int
+)
+
 /** Projection légère pour la grille : ni tracés, ni médianes. */
 data class CharacterCell(val id: String, val glyph: String, val level: Int, val introOrder: Int)
 
@@ -63,6 +109,19 @@ data class CharacterRefRow(val id: String, val level: Int, val introOrder: Int, 
 data class CharacterDetail(
     val id: String, val glyph: String, val level: Int, val pinyin: String,
     val meanings: String, val strokeCount: Int, val radical: String?, val decomposition: String?
+)
+
+/** Pendant de [CharacterRefRow] pour les mots. `charCount` est le nombre de cases à tracer,
+ *  donc le coût de la carte. */
+data class WordRefRow(val id: String, val level: Int, val charCount: Int)
+
+/**
+ * Pendant de [CharacterRefRow] pour les phrases. `blankGlossable` vient du mot masqué : c'est lui
+ * qui décide de ce qu'on exige avant de proposer la phrase — un mot glossable a eu sa carte et
+ * doit être validé, une particule n'en aura jamais.
+ */
+data class SentenceRefRow(
+    val id: String, val level: Int, val blankVocabId: String, val blankGlossable: Boolean
 )
 
 @Dao
@@ -97,11 +156,79 @@ interface CatalogDao {
 
     @Query("SELECT COUNT(*) FROM characters")
     suspend fun characterCount(): Int
+
+    /**
+     * Candidats à la découverte de vocabulaire, dans l'ordre où on souhaite les introduire.
+     *
+     * Les mots non glossables sont écartés ici plutôt qu'en aval : ils n'ont pas de carte, donc
+     * les faire entrer dans la file consommerait le quota de nouveautés pour rien.
+     *
+     * L'ordre suit le curriculum des caractères : un mot vient au rang du dernier de ses
+     * caractères à être introduit. C'est exactement le moment où il devient jouable, puisqu'un
+     * mot ne se débloque qu'une fois tous ses caractères validés en écriture. Trier sur `id`
+     * seul ne marcherait pas — c'est une chaine, donc `vocab-hsk-100` y précède `vocab-hsk-2`.
+     */
+    @Query(
+        """SELECT v.id, v.level, COUNT(w.charId) AS charCount FROM vocabulary v
+           INNER JOIN character_words w ON w.vocabId = v.id
+           INNER JOIN characters c ON c.id = w.charId
+           WHERE v.level <= :maxLevel AND v.glossable = 1
+           GROUP BY v.id, v.level
+           ORDER BY v.level, MAX(c.introOrder), v.id LIMIT :limit OFFSET :offset"""
+    )
+    suspend fun wordRefsByLevel(maxLevel: Int, limit: Int, offset: Int): List<WordRefRow>
+
+    @Query("SELECT * FROM vocabulary WHERE id = :id")
+    suspend fun wordDetail(id: String): VocabularyEntity?
+
+    /** Les caractères du mot, dans l'ordre d'écriture : une case de tracé par ligne rendue. */
+    @Query(
+        """SELECT c.id, c.glyph, c.level, c.pinyin, c.meanings, c.strokeCount, c.radical, c.decomposition
+           FROM characters c INNER JOIN character_words w ON w.charId = c.id
+           WHERE w.vocabId = :id ORDER BY w.position"""
+    )
+    suspend fun charactersOf(id: String): List<CharacterDetail>
+
+    /**
+     * Les liens caractère → mot pour un lot de mots. Le déblocage d'un mot demande de connaître
+     * l'état FSRS de chacun de ses caractères ; interroger mot par mot ferait une requête par
+     * candidat à chaque séance.
+     */
+    @Query("SELECT * FROM character_words WHERE vocabId IN (:ids)")
+    suspend fun componentsOf(ids: List<String>): List<CharacterWordEntity>
+
+    /**
+     * Candidats à la découverte de phrases, du plus simple au plus avancé.
+     *
+     * Aucun ordre pédagogique n'est pré-calculé côté phrases : à niveau égal, la plus courte
+     * d'abord, ce qui met les phrases les plus lisibles en tête. L'identifiant Tatoeba départage,
+     * pour que deux séances identiques donnent la même liste.
+     */
+    @Query(
+        """SELECT s.id, s.level, s.blankVocabId, v.glossable AS blankGlossable
+           FROM sentences s INNER JOIN vocabulary v ON v.id = s.blankVocabId
+           WHERE s.level <= :maxLevel
+           ORDER BY s.level, LENGTH(s.hanzi), s.id LIMIT :limit OFFSET :offset"""
+    )
+    suspend fun sentenceRefsByLevel(maxLevel: Int, limit: Int, offset: Int): List<SentenceRefRow>
+
+    @Query("SELECT * FROM sentences WHERE id = :id")
+    suspend fun sentenceDetail(id: String): SentenceEntity?
+
+    /** Ce qu'un lot de phrases demande de connaitre, pour trancher leur sélection en une requête. */
+    @Query("SELECT * FROM sentence_items WHERE sentenceId IN (:ids)")
+    suspend fun itemsOf(ids: List<String>): List<SentenceItemEntity>
+
+    @Query("SELECT COUNT(*) FROM sentences")
+    suspend fun sentenceCount(): Int
 }
 
 @Database(
-    entities = [CharacterEntity::class, CharacterGraphicsEntity::class, VocabularyEntity::class, CharacterWordEntity::class],
-    version = 1,
+    entities = [
+        CharacterEntity::class, CharacterGraphicsEntity::class, VocabularyEntity::class,
+        CharacterWordEntity::class, SentenceEntity::class, SentenceItemEntity::class
+    ],
+    version = 3,
     exportSchema = true
 )
 abstract class CatalogDatabase : RoomDatabase() {

@@ -1,0 +1,62 @@
+{
+  "__doc__": [
+    "Mots qui n'auront jamais de carte de vocabulaire « sens français → tracer le mot ».",
+    "Un mot est glossable par défaut ; il n'est listé ici que s'il n'a pas de sens autonome",
+    "qu'une glose française puisse énoncer sans ambiguïté : particules, marqueurs d'aspect,",
+    "affixes, classificateurs, démonstratifs nus, adverbes de degré et modaux, dont la",
+    "traduction est soit une description grammaticale, soit un mot que plusieurs entrées du",
+    "catalogue se partagent. Ces mots restent enseignés, mais par les textes à trou, où le",
+    "contexte fait le travail que la glose ne peut pas faire.",
+    "Ne pas confondre avec une glose fausse : cela se corrige dans fr.json, pas ici.",
+    "Niveau 1 revu mot à mot ; au-delà, seules les particules manifestes sont listées."
+  ],
+
+  "的": "particule structurale, aucun sens autonome",
+  "了": "marqueur d'aspect accompli",
+  "吗": "particule interrogative finale",
+  "呢": "particule finale",
+  "吧": "particule finale de suggestion",
+  "们": "suffixe du pluriel",
+  "第": "préfixe des ordinaux",
+
+  "不": "négation, se produit avec le verbe qu'elle nie",
+  "不要": "négation de l'impératif, indissociable de son verbe",
+  "也": "adverbe grammatical",
+  "都": "adverbe de totalisation",
+  "还": "adverbe aspectuel",
+  "再": "adverbe de répétition",
+  "只": "adverbe restrictif",
+  "很": "adverbe de degré, glose partagée avec 太 et 非常",
+  "太": "adverbe de degré, glose partagée avec 很 et 非常",
+
+  "和": "conjonction, la glose CFDict est en plus fausse",
+  "在": "coverbe de localisation et marqueur de progressif",
+  "正在": "marqueur de progressif, glose partagée avec 在",
+
+  "个": "classificateur général",
+  "件": "classificateur",
+  "块": "classificateur et unité monétaire",
+  "本": "classificateur des livres",
+  "点": "unité de quantité et d'heure, glose partagée avec 一点儿",
+  "些": "quantifieur, jamais employé seul",
+  "有些": "quantifieur, glose partagée avec 一些",
+  "有的": "quantifieur, jamais employé seul",
+  "一下": "locution verbale d'atténuation",
+
+  "这": "démonstratif nu, glose partagée avec 这个",
+  "那": "démonstratif nu, glose partagée avec 那个",
+  "哪": "interrogatif nu, glose partagée avec 哪个",
+
+  "会": "modal, glose partagée avec 能 et 可以",
+  "能": "modal, glose partagée avec 会 et 可以",
+  "可以": "modal, glose partagée avec 会 et 能",
+
+  "过": "marqueur d'aspect expérientiel",
+  "着": "marqueur d'aspect duratif",
+  "之": "particule possessive et pronom littéraires",
+  "者": "suffixe nominalisateur",
+  "啊": "interjection",
+  "呀": "interjection",
+  "哦": "interjection",
+  "嘛": "particule finale"
+}

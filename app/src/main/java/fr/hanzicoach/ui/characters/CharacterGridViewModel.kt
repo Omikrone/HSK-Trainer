@@ -84,7 +84,7 @@ class CharacterGridViewModel(
  * vouloir dire « je sais l'écrire », pas « je crois l'avoir déjà vu ».
  */
 internal fun List<MasteryRow>.toMastery(now: Instant = Instant.now()): Map<String, Mastery> =
-    groupBy { it.charId }.mapValues { (_, rows) ->
+    groupBy { it.itemId }.mapValues { (_, rows) ->
         when {
             rows.any { it.lapses >= 2 } -> Mastery.STRUGGLING
             else -> {

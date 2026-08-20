@@ -58,6 +58,7 @@ abstract class BuildCatalogDb : DefaultTask() {
     @get:InputFile abstract val catalog: RegularFileProperty
     @get:InputFile abstract val schema: RegularFileProperty
     @get:InputFile abstract val decompositions: RegularFileProperty
+    @get:InputFile abstract val sentences: RegularFileProperty
     @get:OutputDirectory abstract val outputDirectory: DirectoryProperty
     @get:Inject abstract val execOperations: ExecOperations
 
@@ -69,6 +70,7 @@ abstract class BuildCatalogDb : DefaultTask() {
                 "--catalog", catalog.get().asFile.absolutePath,
                 "--schema", schema.get().asFile.absolutePath,
                 "--decompositions", decompositions.get().asFile.absolutePath,
+                "--sentences", sentences.get().asFile.absolutePath,
                 "--output", outputDirectory.get().file("catalog.db").asFile.absolutePath
             )
         }
@@ -78,8 +80,9 @@ abstract class BuildCatalogDb : DefaultTask() {
 val buildCatalogDb = tasks.register<BuildCatalogDb>("buildCatalogDb") {
     script.set(rootProject.layout.projectDirectory.file("tools/build_db.py"))
     catalog.set(rootProject.layout.projectDirectory.file("data/catalog-v1.json"))
-    schema.set(layout.projectDirectory.file("schemas/fr.hanzicoach.data.catalog.CatalogDatabase/1.json"))
+    schema.set(layout.projectDirectory.file("schemas/fr.hanzicoach.data.catalog.CatalogDatabase/3.json"))
     decompositions.set(rootProject.layout.projectDirectory.file("data/decompositions.json"))
+    sentences.set(rootProject.layout.projectDirectory.file("data/sentences-v1.json"))
     outputDirectory.set(layout.buildDirectory.dir("generated/catalog"))
     dependsOn(tasks.matching { it.name.matches(Regex("ksp.*Kotlin")) })
 }

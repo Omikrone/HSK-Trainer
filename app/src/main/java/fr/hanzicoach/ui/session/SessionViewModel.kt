@@ -18,15 +18,80 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Instant
 
-/** Tout ce qu'il faut pour afficher une carte, chargé à la demande. */
-data class LoadedCard(
-    val card: Card,
+/**
+ * Tout ce qu'il faut pour afficher une carte, chargé à la demande.
+ *
+ * Scellée parce que les natures de carte n'ont pas la même matière : un caractère a un glyphe,
+ * un radical et une décomposition, un mot a une glose française et autant de cases à tracer
+ * qu'il compte de caractères. Ce que les deux ont en commun — de quoi amorcer un état FSRS et
+ * estimer une note — remonte ici, si bien qu'aucun appelant n'a besoin de savoir laquelle il
+ * tient tant qu'il ne dessine pas l'écran.
+ */
+sealed interface LoadedCard {
+    val card: Card
+
+    /** Niveau HSK de l'objet révisé : c'est lui qu'un nouvel état FSRS porte. */
+    val level: Int
+
+    /** Traits à produire en tout, sur lesquels la note se mesure. */
+    val strokeCount: Int
+}
+
+/** Une carte de caractère : un glyphe, un modèle de tracé. */
+data class CharacterCard(
+    override val card: Card,
     val detail: CharacterDetail,
     val strokesJson: String,
     val mediansJson: String,
     /** Mots courants contenant ce caractère, pour donner du contexte. */
     val examples: List<String> = emptyList()
-)
+) : LoadedCard {
+    override val level: Int get() = detail.level
+    override val strokeCount: Int get() = detail.strokeCount
+}
+
+/** Une case de la carte mot : un caractère du mot et son modèle. */
+data class WordBox(val detail: CharacterDetail, val strokesJson: String, val mediansJson: String)
+
+/**
+ * Une carte de vocabulaire : le sens français est donné, le mot chinois se trace case par case.
+ *
+ * Aucune phase de repassage sur modèle, contrairement à la découverte d'un caractère : tous les
+ * caractères du mot sont déjà validés en écriture, sans quoi le mot ne serait pas proposé. Ce
+ * qui s'apprend ici est l'association du sens à la suite de caractères, pas leur tracé.
+ */
+data class WordCard(
+    override val card: Card,
+    val hanzi: String,
+    val pinyin: String,
+    val meanings: String,
+    override val level: Int,
+    val boxes: List<WordBox>
+) : LoadedCard {
+    override val strokeCount: Int get() = boxes.sumOf { it.detail.strokeCount }
+}
+
+/**
+ * Une phrase authentique dont un mot est masqué, à saisir au clavier.
+ *
+ * `strokeCount` vaut le nombre de caractères attendus et non un nombre de traits : c'est ce que
+ * [GradeEstimator] utilise pour juger si la réponse a été donnée vite ou lentement, et une
+ * réponse au clavier n'a pas de traits à compter.
+ */
+data class ClozeCard(
+    override val card: Card,
+    val hanzi: String,
+    val french: String,
+    override val level: Int,
+    val blankStart: Int,
+    val blankLength: Int
+) : LoadedCard {
+    override val strokeCount: Int get() = blankLength
+
+    val answer: String get() = hanzi.substring(blankStart, blankStart + blankLength)
+    val before: String get() = hanzi.take(blankStart)
+    val after: String get() = hanzi.substring(blankStart + blankLength)
+}
 
 /**
  * Ce qu'on est venu faire. La séance du jour construit l'acquisition et l'enregistre ; la
@@ -87,18 +152,55 @@ class SessionViewModel(
             _state.value = current.copy(loaded = null, finished = true)
             return
         }
-        val detail = catalog.detail(card.charId)
-        val graphics = catalog.graphics(card.charId)
-        if (detail == null || graphics == null) {
+        val loaded = when (card.itemType) {
+            ItemType.WORD -> loadWord(card)
+            ItemType.SENTENCE -> loadSentence(card)
+            ItemType.CHARACTER -> loadCharacter(card)
+        }
+        if (loaded == null) {
             // Catalogue incohérent : on saute la carte plutôt que de bloquer la séance.
             _state.value = current.copy(index = current.index + 1)
             loadCurrent()
             return
         }
-        val examples = catalog.wordsContaining(card.charId, limit = 3).map { "${it.hanzi} — ${it.meanings.substringBefore(';')}" }
         cardStartedAt = System.currentTimeMillis()
-        _state.value = current.copy(
-            loaded = LoadedCard(card, detail, graphics.strokesJson, graphics.mediansJson, examples)
+        _state.value = current.copy(loaded = loaded)
+    }
+
+    private suspend fun loadCharacter(card: Card): CharacterCard? {
+        val detail = catalog.detail(card.itemId) ?: return null
+        val graphics = catalog.graphics(card.itemId) ?: return null
+        val examples = catalog.wordsContaining(card.itemId, limit = 3)
+            .map { "${it.hanzi} — ${it.meanings.substringBefore(';')}" }
+        return CharacterCard(card, detail, graphics.strokesJson, graphics.mediansJson, examples)
+    }
+
+    /**
+     * Une case de tracé par caractère du mot, dans l'ordre d'écriture.
+     *
+     * Un caractère sans graphisme fait renoncer à la carte entière : mieux vaut la sauter que
+     * présenter un mot dont une case serait impossible à corriger.
+     */
+    private suspend fun loadWord(card: Card): WordCard? {
+        val word = catalog.wordDetail(card.itemId) ?: return null
+        val characters = catalog.charactersOf(card.itemId)
+        if (characters.isEmpty()) return null
+        val boxes = characters.map { detail ->
+            val graphics = catalog.graphics(detail.id) ?: return null
+            WordBox(detail, graphics.strokesJson, graphics.mediansJson)
+        }
+        return WordCard(card, word.hanzi, word.pinyin, word.meanings, word.level, boxes)
+    }
+
+    private suspend fun loadSentence(card: Card): ClozeCard? {
+        val sentence = catalog.sentenceDetail(card.itemId) ?: return null
+        val end = sentence.blankStart + sentence.blankLength
+        // Une phrase dont le trou déborde ne se corrigerait pas : on la saute plutôt que de
+        // planter au premier `substring`.
+        if (sentence.blankStart < 0 || end > sentence.hanzi.length) return null
+        return ClozeCard(
+            card, sentence.hanzi, sentence.french, sentence.level,
+            sentence.blankStart, sentence.blankLength
         )
     }
 
@@ -110,7 +212,7 @@ class SessionViewModel(
         viewModelScope.launch {
             val settings = settingsRepository.settings.first()
             val attempt = Attempt(
-                strokeCount = loaded.detail.strokeCount,
+                strokeCount = loaded.strokeCount,
                 // Le journal compte les erreurs de la carte : en écriture de mémoire, ce
                 // sont les vérifications ratées.
                 wrongStrokes = failedChecks,
@@ -125,7 +227,7 @@ class SessionViewModel(
                     card = loaded.card,
                     rating = rating,
                     attempt = attempt,
-                    level = loaded.detail.level,
+                    level = loaded.level,
                     retention = settings.retention,
                     now = Instant.now()
                 )
@@ -153,7 +255,7 @@ class SessionViewModel(
         val elapsed = System.currentTimeMillis() - cardStartedAt
         return GradeEstimator.estimate(
             Attempt(
-                strokeCount = loaded.detail.strokeCount,
+                strokeCount = loaded.strokeCount,
                 wrongStrokes = failedChecks,
                 hintsUsed = hintsUsed,
                 elapsedMillis = elapsed,
@@ -167,7 +269,7 @@ class SessionViewModel(
     fun previewDays(rating: Rating): Long {
         val loaded = _state.value.loaded ?: return 0
         val now = Instant.now()
-        val base = LearningState(loaded.card.charId, loaded.card.skill, loaded.detail.level)
+        val base = LearningState(loaded.card.itemId, loaded.card.skill, loaded.card.itemType, loaded.level)
         val next = FsrsScheduler().review(base, rating, now)
         return java.time.Duration.between(now, next.dueAt).toDays().coerceAtLeast(1)
     }

@@ -31,9 +31,19 @@ class AppContainer(context: Context) {
             .build()
     }
 
-    /** Progression personnelle : vraies migrations, c'est elle que la sauvegarde JSON protège. */
+    /**
+     * Progression personnelle, celle que la sauvegarde JSON protège.
+     *
+     * Migration destructive assumée tant que l'application n'est pas distribuée : le passage de
+     * `charId` à `itemId` aurait demandé de recréer les deux tables et d'y recopier les lignes,
+     * puisque minSdk 26 embarque SQLite 3.18, antérieur à `ALTER TABLE RENAME COLUMN`. Le jour où
+     * une progression réelle sera en jeu, il faudra écrire de vraies `Migration` — et l'export
+     * JSON reste le filet de sécurité d'ici là.
+     */
     val progressDatabase: ProgressDatabase by lazy {
-        Room.databaseBuilder(appContext, ProgressDatabase::class.java, "progress.db").build()
+        Room.databaseBuilder(appContext, ProgressDatabase::class.java, "progress.db")
+            .fallbackToDestructiveMigration(dropAllTables = true)
+            .build()
     }
 
     val catalog: CatalogDao by lazy { catalogDatabase.catalog() }

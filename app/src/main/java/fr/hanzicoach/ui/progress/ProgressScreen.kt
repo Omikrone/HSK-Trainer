@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.HanziCoachApp
 import fr.hanzicoach.data.progress.ProgressDao
+import fr.hanzicoach.domain.ItemType
 import fr.hanzicoach.domain.LearningState
 import fr.hanzicoach.domain.Skill
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,7 +68,7 @@ class ProgressViewModel(private val progress: ProgressDao) : ViewModel() {
 
             val writing = states.filter { it.skill == Skill.WRITING.name }
             val mastered = writing.count { it.stabilityDays >= LearningState.MASTERED_STABILITY_DAYS }
-            val struggling = states.filter { it.lapses >= 2 }.map { it.charId }.distinct().size
+            val struggling = states.filter { it.lapses >= 2 }.map { it.itemId }.distinct().size
 
             // Série : on remonte les jours consécutifs d'activité depuis aujourd'hui.
             val activeDays = events.map { Instant.ofEpochMilli(it.reviewedAt).atZone(zone).toLocalDate() }.toSet()
@@ -89,13 +90,18 @@ class ProgressViewModel(private val progress: ProgressDao) : ViewModel() {
                 })
             }
 
-            val byLevel = states.groupBy { it.level }.mapValues { (_, rows) ->
-                val ids = rows.map { it.charId }.distinct().size
-                val done = rows.filter {
-                    it.skill == Skill.WRITING.name && it.stabilityDays >= LearningState.MASTERED_STABILITY_DAYS
-                }.map { it.charId }.distinct().size
-                done to ids
-            }
+            // Ce tableau se lit comme l'avancement d'un niveau HSK, celui-là même que
+            // `countValidatedForLevel` arbitre : il ne compte donc que des caractères. Y laisser
+            // entrer les mots et les phrases afficherait un avancement que le passage de niveau
+            // ne reconnaîtrait pas.
+            val byLevel = states.filter { it.itemType == ItemType.CHARACTER.name }
+                .groupBy { it.level }.mapValues { (_, rows) ->
+                    val ids = rows.map { it.itemId }.distinct().size
+                    val done = rows.filter {
+                        it.skill == Skill.WRITING.name && it.stabilityDays >= LearningState.MASTERED_STABILITY_DAYS
+                    }.map { it.itemId }.distinct().size
+                    done to ids
+                }
 
             _state.value = ProgressUiState(
                 loading = false,

@@ -19,6 +19,20 @@ class DomainTest {
         assertEquals("ni3 hao3", AnswerNormalizer.pinyin("ni3 hao3"))
     }
 
+    @Test
+    fun `chinese answers ignore keyboard punctuation and spacing`() {
+        // Un clavier chinois pose une ponctuation pleine chasse, et un clavier pinyin glisse
+        // parfois une espace entre les syllabes : ni l'une ni l'autre n'est une faute de langue.
+        assertEquals(AnswerNormalizer.chinese("你好，我"), AnswerNormalizer.chinese("你好, 我"))
+        assertEquals("你好吗?", AnswerNormalizer.chinese(" 你 好 吗？ "))
+    }
+
+    @Test
+    fun `chinese answers stay strict on the characters themselves`() {
+        // 在 et 再 se prononcent pareil : les confondre est bien une faute, pas une variante.
+        assertNotEquals(AnswerNormalizer.chinese("在"), AnswerNormalizer.chinese("再"))
+    }
+
     @Test fun `again increases lapses and shortens the interval`() {
         val now = Instant.parse("2026-01-01T00:00:00Z")
         val result = FsrsScheduler().review(

@@ -18,9 +18,10 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from extract_decompositions import components_of
 
 DEFAULT_CATALOG = pathlib.Path("data/catalog-v1.json")
-DEFAULT_SCHEMA = pathlib.Path("app/schemas/fr.hanzicoach.data.catalog.CatalogDatabase/1.json")
+DEFAULT_SCHEMA = pathlib.Path("app/schemas/fr.hanzicoach.data.catalog.CatalogDatabase/3.json")
 DEFAULT_OUTPUT = pathlib.Path("app/src/main/assets/catalog.db")
 DEFAULT_DECOMPOSITIONS = pathlib.Path("data/decompositions.json")
+DEFAULT_SENTENCES = pathlib.Path("data/sentences-v1.json")
 
 
 def fail(message):
@@ -89,11 +90,12 @@ def introduction_order(characters, yields, decompositions):
     return ordered
 
 
-def build_rows(catalog, decompositions=None):
+def build_rows(catalog, decompositions=None, sentences=None):
     """Transforme le catalogue JSON en lignes par table, dans un ordre stable."""
     characters = catalog["characters"]
     vocabulary = catalog["vocabulary"]
     decompositions = decompositions or {}
+    sentences = sentences or []
 
     # Rendement : dans combien de mots HSK distincts le caractère apparaît.
     yields = {}
@@ -140,6 +142,8 @@ def build_rows(catalog, decompositions=None):
             "level": entry["level"],
             "pinyin": entry["pinyin"],
             "meanings": ";".join(entry["meanings"]),
+            # SQLite n'a pas de booléen : Room lit un entier.
+            "glossable": 1 if entry.get("glossable", True) else 0,
         })
         # (charId, vocabId) est la clé primaire : un caractère répété dans un mot ne doit
         # apparaître qu'une fois, à sa première position.
@@ -152,11 +156,44 @@ def build_rows(catalog, decompositions=None):
             seen.add(char_id)
             word_rows.append({"charId": char_id, "vocabId": entry["id"], "position": position})
 
+    known_items = known_characters | {entry["id"] for entry in vocabulary}
+    sentence_rows = []
+    sentence_item_rows = []
+    for entry in sorted(sentences, key=lambda s: (s["level"], s["id"])):
+        blank = entry["hanzi"][entry["blankStart"]:entry["blankStart"] + entry["blankLength"]]
+        if not blank:
+            fail(f"la phrase {entry['id']} a un trou vide")
+        if entry["blankVocabId"] not in known_items:
+            fail(f"la phrase {entry['id']} masque un mot absent: {entry['blankVocabId']}")
+        sentence_rows.append({
+            "id": entry["id"],
+            "hanzi": entry["hanzi"],
+            "french": entry["french"],
+            "level": entry["level"],
+            "blankVocabId": entry["blankVocabId"],
+            "blankStart": entry["blankStart"],
+            "blankLength": entry["blankLength"],
+        })
+        # (sentenceId, itemId) est la clé primaire : un mot répété dans la phrase ne doit
+        # apparaître qu'une fois, à sa première position.
+        seen = set()
+        for position, item_id in enumerate(entry["items"]):
+            if item_id not in known_items:
+                fail(f"la phrase {entry['id']} référence un item absent: {item_id}")
+            if item_id in seen:
+                continue
+            seen.add(item_id)
+            sentence_item_rows.append({
+                "sentenceId": entry["id"], "itemId": item_id, "position": position
+            })
+
     return {
         "characters": character_rows,
         "character_graphics": graphics_rows,
         "vocabulary": vocabulary_rows,
         "character_words": word_rows,
+        "sentences": sentence_rows,
+        "sentence_items": sentence_item_rows,
     }
 
 
@@ -189,7 +226,7 @@ def write_database(connection, schema, rows):
     connection.execute(f"PRAGMA user_version = {int(database['version'])}")
 
 
-def build(catalog_path, schema_path, output_path, decompositions_path=None):
+def build(catalog_path, schema_path, output_path, decompositions_path=None, sentences_path=None):
     catalog = json.loads(pathlib.Path(catalog_path).read_text(encoding="utf-8"))
     schema = json.loads(pathlib.Path(schema_path).read_text(encoding="utf-8"))
     decompositions = {}
@@ -197,7 +234,12 @@ def build(catalog_path, schema_path, output_path, decompositions_path=None):
         path = pathlib.Path(decompositions_path)
         if path.exists():
             decompositions = json.loads(path.read_text(encoding="utf-8"))["entries"]
-    rows = build_rows(catalog, decompositions)
+    sentences = []
+    if sentences_path is not None:
+        path = pathlib.Path(sentences_path)
+        if path.exists():
+            sentences = json.loads(path.read_text(encoding="utf-8"))["sentences"]
+    rows = build_rows(catalog, decompositions, sentences)
 
     output = pathlib.Path(output_path)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -221,8 +263,9 @@ def main():
     parser.add_argument("--schema", default=DEFAULT_SCHEMA, type=pathlib.Path)
     parser.add_argument("--output", default=DEFAULT_OUTPUT, type=pathlib.Path)
     parser.add_argument("--decompositions", default=DEFAULT_DECOMPOSITIONS, type=pathlib.Path)
+    parser.add_argument("--sentences", default=DEFAULT_SENTENCES, type=pathlib.Path)
     args = parser.parse_args()
-    counts = build(args.catalog, args.schema, args.output, args.decompositions)
+    counts = build(args.catalog, args.schema, args.output, args.decompositions, args.sentences)
     size = args.output.stat().st_size / 1_000_000
     summary = ", ".join(f"{count} {table}" for table, count in counts.items())
     print(f"{args.output} : {summary} ({size:.1f} Mo)")

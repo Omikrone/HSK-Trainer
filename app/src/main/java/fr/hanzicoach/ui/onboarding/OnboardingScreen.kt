@@ -24,13 +24,15 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class OnboardingViewModel(private val settingsRepository: SettingsRepository) : ViewModel() {
-    fun save(newPerDay: Int, sessionMinutes: Int, onSaved: () -> Unit) {
+    fun save(newCharsPerDay: Int, newWordsPerDay: Int, newSentencesPerDay: Int, sessionMinutes: Int, onSaved: () -> Unit) {
         viewModelScope.launch {
             val settings = settingsRepository.settings.first()
             settingsRepository.update(
                 settings.copy(
                     targetLevel = LevelProgression.FIRST_LEVEL,
-                    newPerDay = newPerDay,
+                    newCharsPerDay = newCharsPerDay,
+                    newWordsPerDay = newWordsPerDay,
+                    newSentencesPerDay = newSentencesPerDay,
                     sessionMinutes = sessionMinutes,
                     onboardingComplete = true
                 )
@@ -65,7 +67,9 @@ fun OnboardingScreen(
     onContinue: () -> Unit,
     viewModel: OnboardingViewModel = viewModel(factory = OnboardingViewModel.Factory)
 ) {
-    var newPerDay by remember { mutableIntStateOf(5) }
+    var newChars by remember { mutableIntStateOf(5) }
+    var newWords by remember { mutableIntStateOf(5) }
+    var newSentences by remember { mutableIntStateOf(3) }
     var minutes by remember { mutableIntStateOf(15) }
 
     Column(
@@ -86,10 +90,28 @@ fun OnboardingScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Setting("Nouveaux caractères par jour", "$newPerDay") {
-            Slider(newPerDay.toFloat(), { newPerDay = it.toInt() }, valueRange = 1f..15f, steps = 13)
+        Setting("Nouveaux caractères par jour", "$newChars") {
+            Slider(newChars.toFloat(), { newChars = it.toInt() }, valueRange = 1f..15f, steps = 13)
             Text(
                 "Cinq par jour font environ mille cinq cents caractères en un an, révisions comprises.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Setting("Nouveaux mots par jour", "$newWords") {
+            Slider(newWords.toFloat(), { newWords = it.toInt() }, valueRange = 0f..15f, steps = 14)
+            Text(
+                "Un mot n'arrive qu'une fois tous ses caractères sus ; les premiers viendront donc " +
+                    "après quelques jours.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Setting("Nouvelles phrases par jour", "$newSentences") {
+            Slider(newSentences.toFloat(), { newSentences = it.toInt() }, valueRange = 0f..10f, steps = 9)
+            Text(
+                "Les phrases à trou se tapent au clavier chinois, à la fin de la séance. " +
+                    "Mettez zéro si vous n'en avez pas installé.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -99,7 +121,7 @@ fun OnboardingScreen(
         }
 
         Button(
-            onClick = { viewModel.save(newPerDay, minutes, onContinue) },
+            onClick = { viewModel.save(newChars, newWords, newSentences, minutes, onContinue) },
             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
         ) {
             Text("Continuer")
