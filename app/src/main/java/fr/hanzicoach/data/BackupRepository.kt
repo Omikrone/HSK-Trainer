@@ -38,6 +38,7 @@ class BackupRepository(
                     .put("reminderEnabled", settings.reminderEnabled)
                     .put("reminderHour", settings.reminderHour)
                     .put("darkTheme", settings.darkTheme)
+                    .put("triageComplete", settings.triageComplete)
             )
         root.put("states", JSONArray().also { array ->
             progress.listStates().forEach { s ->
@@ -122,7 +123,11 @@ class BackupRepository(
                     reminderEnabled = row.optBoolean("reminderEnabled"),
                     reminderHour = row.optInt("reminderHour", 19).coerceIn(0, 23),
                     darkTheme = row.optBoolean("darkTheme"),
-                    onboardingComplete = true
+                    onboardingComplete = true,
+                    // Une sauvegarde antérieure au schéma 6 ne dit pas si le triage a été fait.
+                    // On le suppose : sans cela, restaurer une progression rouvrirait le triage
+                    // initial, qui redemanderait ce que la sauvegarde vient justement de rendre.
+                    triageComplete = row.optBoolean("triageComplete", true)
                 )
             )
         }
@@ -144,8 +149,8 @@ class BackupRepository(
     private fun JSONObject.optLongOrNull(key: String) = if (isNull(key)) null else getLong(key)
 
     private companion object {
-        /** Schéma 5 : un quota de nouveautés par nature — caractères, mots, phrases. */
-        const val SCHEMA_VERSION = 5
+        /** Schéma 6 : la sauvegarde emporte l'état du triage initial. */
+        const val SCHEMA_VERSION = 6
 
         /** Les sauvegardes antérieures à la séparation caractère/mot restent importables. */
         const val OLDEST_READABLE_VERSION = 2

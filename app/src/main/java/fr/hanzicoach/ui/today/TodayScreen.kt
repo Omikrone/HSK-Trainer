@@ -110,6 +110,9 @@ fun TodayScreen(
     viewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory)
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // Recalculé à chaque retour sur l'onglet, comme celui des progrès : la séance du jour a pu
+    // changer entre-temps — un import de sauvegarde, notamment, remplace tout ce qu'elle compte.
+    LaunchedEffect(Unit) { viewModel.refresh() }
 
     if (state.loading) {
         Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }

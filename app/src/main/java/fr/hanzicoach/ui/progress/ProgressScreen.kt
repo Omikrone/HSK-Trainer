@@ -184,11 +184,13 @@ fun ProgressScreen(viewModel: ProgressViewModel = viewModel(factory = ProgressVi
                 }
             }
         }
+
+        BackupSection(onImported = viewModel::refresh)
     }
 }
 
 @Composable
-private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) =
+internal fun Section(title: String, content: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         content()
