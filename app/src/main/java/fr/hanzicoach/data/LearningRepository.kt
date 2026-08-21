@@ -112,7 +112,8 @@ class LearningRepository(
             ),
             introducedToday = progress.introducedSince(startOfToday(now), ItemType.CHARACTER.name),
             introducedWordsToday = progress.introducedSince(startOfToday(now), ItemType.WORD.name),
-            introducedSentencesToday = progress.introducedSince(startOfToday(now), ItemType.SENTENCE.name)
+            introducedSentencesToday = progress.introducedSince(startOfToday(now), ItemType.SENTENCE.name),
+            answeredToday = progress.itemsAnsweredSince(startOfToday(now)).toSet()
         )
     }
 
@@ -223,7 +224,12 @@ class LearningRepository(
                     val items = itemsBySentence[candidate.id] ?: continue
                     if (!items.all(::known)) continue
                     val blank = candidate.blankVocabId
-                    val producible = if (candidate.blankGlossable) blank in validatedWords else known(blank)
+                    // Un mot d'un seul caractère n'a pas de carte de vocabulaire — sa carte
+                    // ferait doublon avec celle de son caractère —, donc rien à valider : savoir
+                    // écrire son caractère est tout ce qu'on peut exiger avant de le faire
+                    // rencontrer dans une phrase.
+                    val producible = if (candidate.blankGlossable && candidate.blankLength > 1)
+                        blank in validatedWords else known(blank)
                     if (producible) found += SentenceRef(candidate.id, candidate.level)
                 }
             }
@@ -235,10 +241,12 @@ class LearningRepository(
 
     /** Applique une note FSRS et journalise la réponse. */
     suspend fun record(card: Card, rating: Rating, attempt: Attempt, level: Int, retention: Double, now: Instant) {
-        val existing = progress.statesFor(card.itemId).firstOrNull { it.skill == card.skill.name }
+        val states = progress.statesFor(card.itemId)
+        val existing = states.firstOrNull { it.skill == card.skill.name }
         val current = existing?.toDomain() ?: LearningState(card.itemId, card.skill, card.itemType, level)
         val next = scheduler.review(current, rating, now, retention)
         progress.save(next.toEntity())
+        openPinyin(card, next, level, states)
         progress.record(
             ReviewEventEntity(
                 itemId = card.itemId,
@@ -260,6 +268,39 @@ class LearningRepository(
             progress.deleteState(card.itemId, Skill.RECOGNITION.name)
             progress.deleteState(card.itemId, Skill.TONE.name)
         }
+    }
+
+    /**
+     * Ouvre la prononciation d'un objet dès qu'on sait l'écrire.
+     *
+     * L'ordre est délibéré : demander le pinyin d'un caractère qu'on ne sait pas encore tracer
+     * ferait deux apprentissages de front. Une fois l'écriture acquise, en revanche, la lecture
+     * n'a plus de raison d'attendre — et c'est la compétence qui manquait à l'appel, le modèle
+     * la prévoyant depuis toujours sans qu'aucun exercice ne l'emploie.
+     *
+     * La première échéance est celle de la révision qui vient : la carte de prononciation arrive
+     * ainsi le jour où l'objet devait de toute façon revenir, et n'ajoute aucune journée chargée
+     * là où il n'y en avait pas. Rien n'est amorcé tant que l'écriture n'est pas validée, ni si
+     * la prononciation a déjà son état — le triage en crée pour tout ce qui est déclaré connu.
+     */
+    private suspend fun openPinyin(
+        card: Card,
+        written: LearningState,
+        level: Int,
+        states: List<LearningStateEntity>
+    ) {
+        if (card.skill != Skill.WRITING && card.skill != Skill.WORD_PRODUCTION) return
+        if (written.stabilityDays < LearningState.VALIDATED_STABILITY_DAYS) return
+        if (states.any { it.skill == Skill.TONE.name }) return
+        progress.save(
+            LearningState(
+                itemId = card.itemId,
+                skill = Skill.TONE,
+                itemType = card.itemType,
+                level = level,
+                dueAt = written.dueAt
+            ).toEntity()
+        )
     }
 
     /**

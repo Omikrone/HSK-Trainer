@@ -80,17 +80,20 @@ class CharacterGridViewModel(
 /**
  * Réduit les états par compétence à une seule couleur par caractère.
  *
- * L'écriture pèse plus lourd que la reconnaissance dans le verdict : savoir tracer un caractère
- * implique presque toujours de le reconnaître, l'inverse est faux. Une case verte doit donc
- * vouloir dire « je sais l'écrire », pas « je crois l'avoir déjà vu ».
+ * L'écriture pèse plus lourd que la reconnaissance ou la prononciation dans le verdict : savoir
+ * tracer un caractère implique presque toujours de le reconnaître, l'inverse est faux. Une case
+ * verte doit donc vouloir dire « je sais l'écrire », pas « je crois l'avoir déjà vu ».
  */
 internal fun List<MasteryRow>.toMastery(now: Instant = Instant.now()): Map<String, Mastery> =
     groupBy { it.itemId }.mapValues { (_, rows) ->
         when {
             rows.any { it.lapses >= 2 } -> Mastery.STRUGGLING
             else -> {
-                val writing = rows.firstOrNull { it.skill == Skill.WRITING.name }
-                val reference = writing ?: rows.minByOrNull { it.stabilityDays }
+                // La compétence de production tranche : l'écriture pour un caractère, le tracé
+                // du mot pour un mot. À défaut, c'est la plus fragile qui parle.
+                val production = rows.firstOrNull { it.skill == Skill.WRITING.name }
+                    ?: rows.firstOrNull { it.skill == Skill.WORD_PRODUCTION.name }
+                val reference = production ?: rows.minByOrNull { it.stabilityDays }
                 val stability = reference?.stabilityDays ?: 0.0
                 when {
                     reference == null -> Mastery.UNSEEN

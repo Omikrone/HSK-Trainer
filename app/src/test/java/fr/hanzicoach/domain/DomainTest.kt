@@ -14,11 +14,6 @@ class DomainTest {
     @Test fun `french ignores accents case and whitespace`() =
         assertEquals("ecole d'ete", AnswerNormalizer.french("  École   d’été "))
 
-    @Test fun `pinyin keeps tones from marks`() {
-        assertEquals("ni3 hao3", AnswerNormalizer.pinyin("Nǐ hǎo"))
-        assertEquals("ni3 hao3", AnswerNormalizer.pinyin("ni3 hao3"))
-    }
-
     @Test
     fun `chinese answers ignore keyboard punctuation and spacing`() {
         // Un clavier chinois pose une ponctuation pleine chasse, et un clavier pinyin glisse

@@ -48,10 +48,10 @@ data class WordGridUiState(
 /**
  * La grille de maîtrise du vocabulaire, pendant de celle des caractères.
  *
- * Elle lit les mêmes états FSRS, filtrés sur la nature `WORD` : un mot n'a qu'une compétence —
- * le produire à partir de son sens —, là où un caractère en a trois. L'échelle de couleurs est
- * partagée avec la grille des caractères, faute de quoi le vert n'y voudrait pas dire la même
- * chose d'un onglet à l'autre.
+ * Elle lit les mêmes états FSRS, filtrés sur la nature `WORD` : ce qu'un mot travaille — le
+ * produire à partir de son sens, puis le prononcer — n'a pas les mêmes échéances que les
+ * compétences d'un caractère. L'échelle de couleurs, elle, est partagée avec la grille des
+ * caractères, faute de quoi le vert n'y voudrait pas dire la même chose d'un onglet à l'autre.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class WordGridViewModel(
@@ -129,8 +129,8 @@ fun WordGridScreen(viewModel: WordGridViewModel = viewModel(factory = WordGridVi
             // Dit une fois, ici : sans cela un mot cherché et introuvable passerait pour un oubli
             // du catalogue, alors que c'est un choix — ces mots-là n'ont pas de carte à eux.
             Text(
-                "Particules, classificateurs et démonstratifs ne figurent pas ici : ils s'apprennent " +
-                    "dans les phrases à trou, pas par une carte de vocabulaire.",
+                "Les mots d'un seul caractère se suivent dans la grille des caractères. Particules, " +
+                    "classificateurs et démonstratifs, eux, s'apprennent dans les phrases à trou.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

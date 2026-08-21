@@ -73,6 +73,27 @@ data class WordCard(
 }
 
 /**
+ * Une carte de prononciation : l'objet est montré, sa lecture est à taper.
+ *
+ * Elle vaut pour un caractère comme pour un mot — c'est la même compétence, et le même clavier
+ * latin, sans le changement d'IME qu'imposent les phrases à trou.
+ *
+ * `readings` en porte plusieurs pour les caractères polyphoniques : hors contexte, 行 se lit
+ * aussi bien `xíng` que `háng`, et n'en accepter qu'une reviendrait à sanctionner une réponse
+ * juste. `strokeCount` vaut le nombre de caractères montrés : la note déduite s'en sert pour
+ * juger de la vitesse, et une réponse tapée n'a pas de traits à compter.
+ */
+data class PinyinCard(
+    override val card: Card,
+    val hanzi: String,
+    val readings: List<String>,
+    val meanings: String,
+    override val level: Int
+) : LoadedCard {
+    override val strokeCount: Int get() = hanzi.length
+}
+
+/**
  * Une phrase authentique dont un mot est masqué, à saisir au clavier.
  *
  * `strokeCount` vaut le nombre de caractères attendus et non un nombre de traits : c'est ce que
@@ -194,10 +215,13 @@ class SessionViewModel(
             _state.value = current.copy(loaded = null, finished = true)
             return
         }
-        val loaded = when (card.itemType) {
-            ItemType.WORD -> loadWord(card)
-            ItemType.SENTENCE -> loadSentence(card)
-            ItemType.CHARACTER -> loadCharacter(card)
+        // La compétence passe avant la nature : la prononciation se demande de la même façon
+        // pour un caractère et pour un mot, quand tout le reste diffère de l'une à l'autre.
+        val loaded = when {
+            card.skill == Skill.TONE -> loadPinyin(card)
+            card.itemType == ItemType.WORD -> loadWord(card)
+            card.itemType == ItemType.SENTENCE -> loadSentence(card)
+            else -> loadCharacter(card)
         }
         if (loaded == null) {
             // Catalogue incohérent : on saute la carte plutôt que de bloquer la séance.
@@ -225,13 +249,37 @@ class SessionViewModel(
      */
     private suspend fun loadWord(card: Card): WordCard? {
         val word = catalog.wordDetail(card.itemId) ?: return null
-        val characters = catalog.charactersOf(card.itemId)
-        if (characters.isEmpty()) return null
-        val boxes = characters.map { detail ->
+        // Les cases se comptent sur l'écriture du mot, pas sur la table de jointure : celle-ci a
+        // pour clé (caractère, mot) et ne peut donc pas dire qu'un caractère y paraît deux fois.
+        // 妈妈 n'y tient qu'une ligne, et sa carte ne demandait qu'une case.
+        val glyphs = word.hanzi.map { it.toString() }
+        val byGlyph = catalog.detailsForGlyphs(glyphs.distinct()).associateBy { it.glyph }
+        val boxes = glyphs.map { glyph ->
+            val detail = byGlyph[glyph] ?: return null
             val graphics = catalog.graphics(detail.id) ?: return null
             WordBox(detail, graphics.strokesJson, graphics.mediansJson)
         }
+        if (boxes.isEmpty()) return null
         return WordCard(card, word.hanzi, word.pinyin, word.meanings, word.level, boxes)
+    }
+
+    /**
+     * Les lectures attendues viennent de la liste officielle du vocabulaire, jamais du pinyin
+     * porté par le caractère : celui-ci sort du dictionnaire et donne la première lecture venue,
+     * qui pour 的, 了 ou 行 n'est pas celle qu'on emploie. Un caractère sans entrée de vocabulaire
+     * à lui seul — 乐, 觉 — retombe sur la sienne, faute de mieux.
+     */
+    private suspend fun loadPinyin(card: Card): PinyinCard? = when (card.itemType) {
+        ItemType.WORD -> catalog.wordDetail(card.itemId)?.let { word ->
+            PinyinCard(card, word.hanzi, listOf(word.pinyin), word.meanings, word.level)
+        }
+        ItemType.CHARACTER -> catalog.detail(card.itemId)?.let { detail ->
+            val readings = catalog.readingsOf(detail.glyph).ifEmpty { listOf(detail.pinyin) }
+            PinyinCard(card, detail.glyph, readings, detail.meanings, detail.level)
+        }
+        // Une phrase n'a pas de lecture à demander : le cas ne se présente pas, la compétence
+        // n'étant amorcée que par l'écriture d'un caractère ou d'un mot.
+        ItemType.SENTENCE -> null
     }
 
     private suspend fun loadSentence(card: Card): ClozeCard? {

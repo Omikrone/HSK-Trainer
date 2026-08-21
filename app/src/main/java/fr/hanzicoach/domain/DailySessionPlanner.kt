@@ -64,7 +64,18 @@ data class PlannerInput(
     /** Nouveaux mots déjà introduits aujourd'hui. */
     val introducedWordsToday: Int = 0,
     /** Nouvelles phrases déjà introduites aujourd'hui. */
-    val introducedSentencesToday: Int = 0
+    val introducedSentencesToday: Int = 0,
+    /**
+     * Ce qui a déjà été travaillé aujourd'hui dans une séance du jour.
+     *
+     * Rien de tout cela ne doit revenir avant demain, quelle que soit la compétence par laquelle
+     * on y reviendrait. C'est ce qui manquait pour qu'une séance en appelle aussitôt une autre :
+     * un caractère déclaré au triage y porte trois états échus le même jour, dont un seul — la
+     * reconnaissance — passe en vérification. La vérification faite, les deux autres cessaient
+     * d'être masqués et redevenaient éligibles sur-le-champ, si bien que la séance suivante
+     * rejouait exactement les caractères qu'on venait de terminer.
+     */
+    val answeredToday: Set<String> = emptySet()
 )
 
 data class ClaimedCharacter(val ref: CharacterRef, val claim: Claim, val dueAt: Instant)
@@ -98,6 +109,7 @@ class DailySessionPlanner(
         var spent = 0
         for (claimed in input.unverifiedClaims.sortedBy { it.dueAt }) {
             if (claimed.dueAt.isAfter(input.now)) continue
+            if (claimed.ref.id in input.answeredToday) continue
             val card = Card(claimed.ref.id, ItemType.CHARACTER, Skill.RECOGNITION, Phase.VERIFICATION, COST_RECOGNITION)
             if (spent + card.estimatedSeconds > verificationBudget) break
             cards += card
@@ -115,6 +127,7 @@ class DailySessionPlanner(
             .filter { !it.dueAt.isAfter(input.now) }
             .filter { it.level <= input.targetLevel }
             .filterNot { it.itemId in pendingVerification }
+            .filterNot { it.itemId in input.answeredToday }
             .sortedBy { it.dueAt }
 
         // 3. Découverte — les nouveaux du jour, sauf si le retard est déjà trop lourd.

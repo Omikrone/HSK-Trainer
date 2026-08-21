@@ -196,7 +196,7 @@ private fun SrsStatus(states: List<LearningState>) {
             val label = when (state.skill) {
                 Skill.RECOGNITION -> "Reconnaissance"
                 Skill.WRITING -> "Écriture"
-                Skill.TONE -> "Ton"
+                Skill.TONE -> "Prononciation"
                 // Cette fiche ne montre que des états de caractère ; ni la production de mot ni
                 // la phrase à trou n'y apparaissent, mais le `when` doit rester exhaustif.
                 Skill.WORD_PRODUCTION -> "Vocabulaire"

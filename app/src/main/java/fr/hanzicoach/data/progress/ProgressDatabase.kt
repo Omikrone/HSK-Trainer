@@ -141,6 +141,18 @@ interface ProgressDao {
     @Query("SELECT COUNT(*) FROM review_events WHERE reviewedAt >= :dayStart AND phase <> 'PRACTICE'")
     suspend fun answeredSince(dayStart: Long): Int
 
+    /**
+     * Ce qui a déjà été travaillé aujourd'hui, toutes natures et compétences confondues.
+     *
+     * La révision libre en est exclue, comme partout ailleurs : elle ne doit rien retirer de la
+     * séance du jour, sans quoi s'entraîner le matin ferait disparaître le programme du soir.
+     */
+    @Query(
+        """SELECT DISTINCT itemId FROM review_events
+           WHERE reviewedAt >= :dayStart AND phase <> 'PRACTICE'"""
+    )
+    suspend fun itemsAnsweredSince(dayStart: Long): List<String>
+
     /** Caractères déjà rencontrés, seuls candidats possibles à la révision libre. */
     @Query("SELECT COUNT(DISTINCT itemId) FROM learning_states WHERE itemType = 'CHARACTER'")
     suspend fun knownCharacterCount(): Int

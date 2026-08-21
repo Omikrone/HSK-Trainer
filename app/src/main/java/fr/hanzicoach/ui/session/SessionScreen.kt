@@ -21,6 +21,9 @@ import fr.hanzicoach.domain.CharacterValidator
 import fr.hanzicoach.domain.CharacterVerdict
 import fr.hanzicoach.domain.ItemType
 import fr.hanzicoach.domain.Phase
+import fr.hanzicoach.domain.PinyinCheck
+import fr.hanzicoach.domain.PinyinFormatter
+import fr.hanzicoach.domain.PinyinVerdict
 import fr.hanzicoach.domain.Rating
 import fr.hanzicoach.domain.StrokeVerdict
 import fr.hanzicoach.ui.tonedPinyin
@@ -94,6 +97,7 @@ private fun CardContent(loaded: LoadedCard, index: Int, mode: SessionMode, viewM
         is CharacterCard -> CharacterCardContent(loaded, index, mode, viewModel)
         is WordCard -> WordCardContent(loaded, index, mode, viewModel)
         is ClozeCard -> ClozeCardContent(loaded, index, mode, viewModel)
+        is PinyinCard -> PinyinCardContent(loaded, index, mode, viewModel)
     }
 }
 
@@ -422,6 +426,87 @@ private fun ClozeCardContent(loaded: ClozeCard, index: Int, mode: SessionMode, v
 
 /** Le trou, assez large pour se voir sans déformer la phrase. */
 private const val BLANK = "＿＿"
+
+/**
+ * Une carte de prononciation : l'objet est montré, sa lecture est à taper.
+ *
+ * Le sens français n'est pas affiché tant qu'on cherche. Il ne sert à rien pour répondre — la
+ * question porte sur le son, pas sur la traduction — mais il donnerait la moitié d'un rappel
+ * qu'on ne demande pas ici, et brouillerait ce que la carte mesure.
+ *
+ * Un ton manqué reçoit son propre message. C'est l'erreur la plus fréquente et la plus
+ * corrigeable : dire « ce n'est pas la lecture attendue » à qui a écrit `wai3` pour `wài`
+ * cacherait qu'il n'y avait qu'un chiffre à changer.
+ */
+@Composable
+private fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
+    val key = "${index}:${loaded.card.itemId}:${loaded.card.phase}"
+    var typed by remember(key) { mutableStateOf("") }
+    var attempts by remember(key) { mutableIntStateOf(0) }
+    var verdict by remember(key) { mutableStateOf<PinyinVerdict?>(null) }
+    var revealed by remember(key) { mutableStateOf(false) }
+    val solved = verdict == PinyinVerdict.Correct
+    val answered = solved || revealed
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        PhaseLabel(loaded.card)
+        AssistChip({}, { Text("Prononciation") })
+        Text(loaded.hanzi, fontSize = 56.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+
+        if (answered) {
+            Text(
+                loaded.readings.joinToString(" ou ") { PinyinFormatter.display(it) },
+                style = MaterialTheme.typography.headlineSmall,
+                color = if (solved) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+            )
+            Text(
+                loaded.meanings.split(';').filter { it.isNotBlank() }.take(3).joinToString(" · "),
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center
+            )
+            Conclusion(
+                loaded = loaded,
+                viewModel = viewModel,
+                practice = mode.isPractice,
+                failedChecks = attempts,
+                hintsUsed = 0,
+                revealed = revealed
+            )
+        } else {
+            OutlinedTextField(
+                value = typed,
+                onValueChange = { typed = it; verdict = null },
+                label = { Text("Prononciation") },
+                singleLine = true,
+                isError = verdict != null,
+                supportingText = {
+                    Text(
+                        when (verdict) {
+                            PinyinVerdict.WrongTone -> "Les syllabes sont bonnes — c'est le ton qui ne va pas."
+                            PinyinVerdict.Wrong -> "Ce n'est pas la lecture attendue."
+                            else -> "Le ton se note au chiffre ou à l'accent : wai4 comme wài."
+                        }
+                    )
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Button(
+                onClick = {
+                    val result = PinyinCheck.check(loaded.readings, typed)
+                    verdict = result
+                    if (result != PinyinVerdict.Correct) attempts++
+                },
+                enabled = typed.isNotBlank(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+            ) { Text("Vérifier") }
+            TextButton({ revealed = true }) { Text("Je ne me souviens plus") }
+        }
+    }
+}
 
 /** Vérifications ratées au bout desquelles le modèle revient en filigrane. */
 private const val MODEL_AFTER_FAILED_CHECKS = 2

@@ -126,7 +126,10 @@ data class WordRefRow(val id: String, val level: Int, val charCount: Int)
  * doit être validé, une particule n'en aura jamais.
  */
 data class SentenceRefRow(
-    val id: String, val level: Int, val blankVocabId: String, val blankGlossable: Boolean
+    val id: String, val level: Int, val blankVocabId: String, val blankGlossable: Boolean,
+    /** Longueur du mot masqué. Un mot d'un seul caractère n'a pas de carte de vocabulaire à
+     *  valider : c'est son caractère qui répond de lui. */
+    val blankLength: Int
 )
 
 @Dao
@@ -168,17 +171,26 @@ interface CatalogDao {
      * Les mots non glossables sont écartés ici plutôt qu'en aval : ils n'ont pas de carte, donc
      * les faire entrer dans la file consommerait le quota de nouveautés pour rien.
      *
+     * Les mots d'un seul caractère le sont aussi, pour une raison voisine : leur carte poserait
+     * la même question que celle de leur caractère — la glose française, puis le tracé — et
+     * ferait réviser deux fois la même chose à deux rythmes différents. Un tel mot est réputé su
+     * dès que son caractère est validé en écriture, règle qu'appliquent aussi bien le déblocage
+     * des phrases à trou que la grille de vocabulaire.
+     *
+     * `charCount` se lit sur la longueur du mot et non sur le nombre de lignes de jointure :
+     * `character_words` a pour clé (caractère, mot), si bien que 妈妈 n'y tient qu'une ligne.
+     *
      * L'ordre suit le curriculum des caractères : un mot vient au rang du dernier de ses
      * caractères à être introduit. C'est exactement le moment où il devient jouable, puisqu'un
      * mot ne se débloque qu'une fois tous ses caractères validés en écriture. Trier sur `id`
      * seul ne marcherait pas — c'est une chaine, donc `vocab-hsk-100` y précède `vocab-hsk-2`.
      */
     @Query(
-        """SELECT v.id, v.level, COUNT(w.charId) AS charCount FROM vocabulary v
+        """SELECT v.id, v.level, LENGTH(v.hanzi) AS charCount FROM vocabulary v
            INNER JOIN character_words w ON w.vocabId = v.id
            INNER JOIN characters c ON c.id = w.charId
-           WHERE v.level <= :maxLevel AND v.glossable = 1
-           GROUP BY v.id, v.level
+           WHERE v.level <= :maxLevel AND v.glossable = 1 AND LENGTH(v.hanzi) > 1
+           GROUP BY v.id, v.level, v.hanzi
            ORDER BY v.level, MAX(c.introOrder), v.id LIMIT :limit OFFSET :offset"""
     )
     suspend fun wordRefsByLevel(maxLevel: Int, limit: Int, offset: Int): List<WordRefRow>
@@ -190,16 +202,16 @@ interface CatalogDao {
      * Les mots d'un niveau pour la grille de maîtrise, dans l'ordre où le programme les
      * introduira — celui de [wordRefsByLevel], au rang du dernier de leurs caractères.
      *
-     * Seuls les mots glossables y figurent : ce sont les seuls à recevoir une carte, donc les
-     * seuls dont l'état puisse être autre chose que « non vu ». Faire figurer les particules
-     * dans une grille de maîtrise reviendrait à afficher deux cents cases grises impossibles à
-     * faire changer de couleur.
+     * N'y figure que ce qui reçoit une carte de vocabulaire, donc ce dont l'état peut être autre
+     * chose que « non vu » : ni les mots non glossables — particules, classificateurs —, ni les
+     * mots d'un seul caractère, qui se suivent dans la grille des caractères. Les uns comme les
+     * autres n'y seraient que des cases grises impossibles à faire changer de couleur.
      */
     @Query(
         """SELECT v.id, v.hanzi, v.pinyin, v.meanings, v.level FROM vocabulary v
            INNER JOIN character_words w ON w.vocabId = v.id
            INNER JOIN characters c ON c.id = w.charId
-           WHERE v.level = :level AND v.glossable = 1
+           WHERE v.level = :level AND v.glossable = 1 AND LENGTH(v.hanzi) > 1
            GROUP BY v.id, v.hanzi, v.pinyin, v.meanings, v.level
            ORDER BY MAX(c.introOrder), v.id"""
     )
@@ -212,6 +224,33 @@ interface CatalogDao {
            WHERE w.vocabId = :id ORDER BY w.position"""
     )
     suspend fun charactersOf(id: String): List<CharacterDetail>
+
+    /**
+     * Les caractères désignés par leurs glyphes.
+     *
+     * C'est ce qui permet de composer les cases d'un mot à partir de son écriture plutôt que de
+     * la table de jointure : celle-ci a pour clé (caractère, mot) et ne peut donc pas dire qu'un
+     * caractère y paraît deux fois. 妈妈 n'y tient qu'une ligne, et sa carte ne demandait qu'une
+     * case — le mot était validé sans avoir été écrit en entier.
+     */
+    @Query(
+        """SELECT id, glyph, level, pinyin, meanings, strokeCount, radical, decomposition
+           FROM characters WHERE glyph IN (:glyphs)"""
+    )
+    suspend fun detailsForGlyphs(glyphs: List<String>): List<CharacterDetail>
+
+    /**
+     * Les lectures attestées d'un caractère isolé, prises dans la liste officielle du vocabulaire.
+     *
+     * Le pinyin porté par un caractère vient du dictionnaire et n'en donne qu'une lecture, la
+     * première venue : 的 y est `di2`, 了 `liao3`, 行 `hang2` — jamais celle qu'on emploie. Les
+     * entrées de vocabulaire d'un seul caractère, elles, viennent de la liste HSK et donnent la
+     * ou les lectures réellement enseignées, 行 sous ses deux formes `xíng` et `háng`. C'est donc
+     * elles qui font foi pour interroger la prononciation, et toutes sont acceptées : hors
+     * contexte, un caractère polyphonique n'a pas de lecture unique.
+     */
+    @Query("SELECT pinyin FROM vocabulary WHERE hanzi = :hanzi")
+    suspend fun readingsOf(hanzi: String): List<String>
 
     /**
      * Les liens caractère → mot pour un lot de mots. Le déblocage d'un mot demande de connaître
@@ -229,7 +268,7 @@ interface CatalogDao {
      * pour que deux séances identiques donnent la même liste.
      */
     @Query(
-        """SELECT s.id, s.level, s.blankVocabId, v.glossable AS blankGlossable
+        """SELECT s.id, s.level, s.blankVocabId, v.glossable AS blankGlossable, s.blankLength
            FROM sentences s INNER JOIN vocabulary v ON v.id = s.blankVocabId
            WHERE s.level <= :maxLevel
            ORDER BY s.level, LENGTH(s.hanzi), s.id LIMIT :limit OFFSET :offset"""

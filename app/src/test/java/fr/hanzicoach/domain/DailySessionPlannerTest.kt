@@ -35,7 +35,8 @@ class DailySessionPlannerTest {
         newWordsPerDay: Int = 0,
         newSentencesPerDay: Int = 0,
         targetLevel: Int = 3,
-        budgetSeconds: Int = budget
+        budgetSeconds: Int = budget,
+        answeredToday: Set<String> = emptySet()
     ) = PlannerInput(
         now = now, budgetSeconds = budgetSeconds, newCharsPerDay = newCharsPerDay,
         newWordsPerDay = newWordsPerDay, newSentencesPerDay = newSentencesPerDay,
@@ -43,7 +44,8 @@ class DailySessionPlannerTest {
         states = states, unverifiedClaims = claims, neverSeen = neverSeen,
         neverSeenWords = neverSeenWords, neverSeenSentences = neverSeenSentences,
         introducedToday = introducedToday, introducedWordsToday = introducedWordsToday,
-        introducedSentencesToday = introducedSentencesToday
+        introducedSentencesToday = introducedSentencesToday,
+        answeredToday = answeredToday
     )
 
     private fun dueSentenceState(index: Int, stability: Double = 2.0, level: Int = 1) =
@@ -129,6 +131,30 @@ class DailySessionPlannerTest {
         val plan = planner.plan(input(states = states, claims = claims))
         assertEquals(1, plan.countIn(Phase.VERIFICATION))
         assertEquals(0, plan.countIn(Phase.REVIEW))
+    }
+
+    @Test
+    fun `what has already been worked today does not come back the same day`() {
+        // Le scénario qui faisait enchaîner deux séances identiques : le caractère est confirmé
+        // dans la première, et ses deux autres compétences — échues le même jour puisque le
+        // triage les a amorcées ensemble — cessaient alors d'être masquées.
+        val states = listOf(dueState(1, Skill.TONE), dueState(1, Skill.WRITING))
+        val plan = planner.plan(input(states = states, answeredToday = setOf("char-1")))
+        assertEquals(0, plan.countIn(Phase.REVIEW))
+    }
+
+    @Test
+    fun `a claim already verified today is not asked again the same day`() {
+        val claims = listOf(ClaimedCharacter(ref(1), Claim.RECOGNISED, now.minus(1, ChronoUnit.HOURS)))
+        val plan = planner.plan(input(claims = claims, answeredToday = setOf("char-1")))
+        assertEquals(0, plan.countIn(Phase.VERIFICATION))
+    }
+
+    @Test
+    fun `what was worked today does not block the rest of the queue`() {
+        val states = (1..4).map { dueState(it) }
+        val plan = planner.plan(input(states = states, answeredToday = setOf("char-1", "char-2")))
+        assertEquals(2, plan.countIn(Phase.REVIEW))
     }
 
     @Test
