@@ -10,6 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -119,11 +121,13 @@ private fun CharacterCardContent(loaded: CharacterCard, index: Int, mode: Sessio
     val writing = rememberFreeWriteState(key)
     var verdict by remember(key) { mutableStateOf<CharacterVerdict?>(null) }
     var failedChecks by remember(key) { mutableIntStateOf(0) }
+    // Le caractère a été validé à la main, la reconnaissance ayant refusé un tracé juste.
+    var overridden by remember(key) { mutableStateOf(false) }
     val medians = remember(loaded.mediansJson) { parseMedians(loaded.mediansJson) }
     val validator = remember { CharacterValidator() }
 
     val tracing = stage == DiscoveryStage.TRACE
-    val answered = !tracing && (verdict is CharacterVerdict.Accepted || revealed)
+    val answered = !tracing && (verdict is CharacterVerdict.Accepted || revealed || overridden)
     // Le modèle ne revient qu'une fois l'utilisateur visiblement bloqué, et compte alors comme
     // un indice : le montrer plus tôt supprimerait l'effort de rappel, qui est ce qui fait mémoriser.
     val modelGiven = revealed || failedChecks >= MODEL_AFTER_FAILED_CHECKS
@@ -175,6 +179,7 @@ private fun CharacterCardContent(loaded: CharacterCard, index: Int, mode: Sessio
 
             if (answered) {
                 AcceptedNote(verdict)
+                if (overridden) OverrideNote()
                 Conclusion(
                     loaded = loaded,
                     viewModel = viewModel,
@@ -204,6 +209,13 @@ private fun CharacterCardContent(loaded: CharacterCard, index: Int, mode: Sessio
                     enabled = !writing.isEmpty,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
                 ) { Text("Vérifier") }
+                // Ici, `verdict` non nul ne peut être qu'un refus : une acceptation aurait fait
+                // passer la carte en correction. Le rattrapage ne s'offre donc qu'à qui vient
+                // d'être refusé, jamais avant d'avoir fait vérifier.
+                if (verdict != null) OverrideButton {
+                    failedChecks = (failedChecks - 1).coerceAtLeast(0)
+                    overridden = true
+                }
                 TextButton({ revealed = true }) { Text("Je ne me souviens plus") }
             }
         }
@@ -274,6 +286,10 @@ private fun WordCardContent(loaded: WordCard, index: Int, mode: SessionMode, vie
                 box = box,
                 onAccepted = { boxIndex++ },
                 onFailed = { failedChecks++ },
+                onOverridden = {
+                    failedChecks = (failedChecks - 1).coerceAtLeast(0)
+                    boxIndex++
+                },
                 modelGiven = failedChecks >= MODEL_AFTER_FAILED_CHECKS
             )
             TextButton({ revealed = true }) { Text("Je ne me souviens plus") }
@@ -307,6 +323,8 @@ private fun WordBoxWriter(
     box: WordBox,
     onAccepted: () -> Unit,
     onFailed: () -> Unit,
+    /** La case est déclarée juste à la main : elle s'ouvre sur la suivante, sans compter d'échec. */
+    onOverridden: () -> Unit,
     modelGiven: Boolean
 ) {
     val writing = rememberFreeWriteState(key)
@@ -341,6 +359,9 @@ private fun WordBoxWriter(
         enabled = !writing.isEmpty,
         modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
     ) { Text("Vérifier") }
+    // Une case acceptée passe à la suivante et ce canevas disparaît : `verdict` non nul ne peut
+    // donc être ici qu'un refus, celui-là même que le rattrapage conteste.
+    if (verdict != null) OverrideButton(onOverridden)
 }
 
 /**
@@ -538,10 +559,28 @@ private fun PhaseLabel(card: fr.hanzicoach.domain.Card) {
     AssistChip(onClick = {}, label = { Text(label) }, colors = AssistChipDefaults.assistChipColors(containerColor = container))
 }
 
+/**
+ * L'en-tête d'une carte de caractère : le glyphe, sa lecture, ses sens.
+ *
+ * Ce que la réponse contient est caché mais **garde sa place**, au lieu de disparaître de la
+ * mise en page. Sans cela, le passage du repassage à l'écriture de mémoire faisait remonter le
+ * carré d'écriture d'une centaine de points juste avant qu'on y pose le doigt — et il
+ * redescendait d'autant à la correction.
+ */
 @Composable
 private fun CharacterHeader(loaded: CharacterCard, showAnswer: Boolean) {
+    // `clearAndSetSemantics` avec le glyphe : invisible ne suffit pas, un lecteur d'écran
+    // lirait la réponse pendant qu'on cherche.
+    val hiddenAnswer = Modifier
+        .alpha(if (showAnswer) 1f else 0f)
+        .clearAndSetSemantics {}
+
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (showAnswer) {
+        Column(
+            hiddenAnswer,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             Text(loaded.detail.glyph, fontSize = 64.sp, fontWeight = FontWeight.Bold)
             Text(tonedPinyin(loaded.detail.pinyin), style = MaterialTheme.typography.headlineSmall)
         }
@@ -555,12 +594,11 @@ private fun CharacterHeader(loaded: CharacterCard, showAnswer: Boolean) {
         // Le radical et la décomposition ne paraissent qu'à la correction : ils nomment les
         // composants du caractère, donc les afficher pendant l'épreuve reviendrait à en souffler
         // le tracé. Sous les yeux de l'utilisateur pendant qu'il cherche, il ne reste que le sens.
-        if (showAnswer) {
-            loaded.detail.decomposition?.let {
-                Text("Décomposition : $it  ·  Radical : ${loaded.detail.radical ?: "—"}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+        loaded.detail.decomposition?.let {
+            Text("Décomposition : $it  ·  Radical : ${loaded.detail.radical ?: "—"}",
+                modifier = hiddenAnswer,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -598,6 +636,30 @@ private fun FreeWriteStatus(verdict: CharacterVerdict?, drawnStrokes: Int, model
         )
     }
 }
+
+/**
+ * Le rattrapage manuel : « je l'avais juste ».
+ *
+ * La reconnaissance compare le tracé aux médianes du modèle et se trompe parfois — une écriture
+ * penchée, un caractère découpé autrement que le tracé officiel. Sans porte de sortie, il ne
+ * reste qu'à s'accuser d'un « Je ne me souviens plus » qui replanifie la carte au plus tôt,
+ * pour un caractère qu'on savait écrire.
+ *
+ * Discret à dessein, et jamais offert avant d'avoir fait vérifier : c'est une correction de
+ * l'application, pas un raccourci pour se dispenser d'écrire.
+ */
+@Composable
+private fun OverrideButton(onOverride: () -> Unit) =
+    TextButton(onOverride) { Text("C'était juste — valider quand même") }
+
+/** Rappel de ce que le rattrapage a fait, pour qu'une note clémente ne surprenne pas. */
+@Composable
+private fun OverrideNote() = Text(
+    "Validé à la main : la vérification contestée n'est pas comptée comme un échec.",
+    style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.tertiary,
+    textAlign = TextAlign.Center
+)
 
 /**
  * L'ordre et le sens des traits, quand ils n'étaient pas ceux du modèle.

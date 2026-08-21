@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.outlined.Grid4x4
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Today
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.*
@@ -33,6 +34,7 @@ import fr.hanzicoach.ui.onboarding.OnboardingScreen
 import fr.hanzicoach.ui.progress.ProgressScreen
 import fr.hanzicoach.ui.session.SessionMode
 import fr.hanzicoach.ui.session.SessionScreen
+import fr.hanzicoach.ui.settings.SettingsScreen
 import fr.hanzicoach.ui.today.TodayScreen
 import fr.hanzicoach.ui.today.TodayViewModel
 import fr.hanzicoach.ui.triage.TriageScreen
@@ -82,6 +84,9 @@ fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
     var openedCharacter by rememberSaveable { mutableStateOf<String?>(null) }
     // Permet de relancer le triage depuis l'application, sans repasser par l'installation.
     var retriage by rememberSaveable { mutableStateOf(false) }
+    // Les paramètres couvrent tout l'écran plutôt qu'un onglet de plus : on n'y vient que pour
+    // régler quelque chose, et la barre du bas garde ses quatre espaces d'étude.
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
 
     val stage = when {
         settings == null -> Stage.LOADING
@@ -123,9 +128,17 @@ fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
                     )
                 }
 
+                settingsOpen -> SettingsScreen(
+                    onBack = { settingsOpen = false },
+                    // Le triage remplit tout l'écran à son tour : le laisser s'ouvrir par-dessus
+                    // les paramètres ferait revenir ceux-ci une fois le triage terminé.
+                    onRestartTriage = { settingsOpen = false; retriage = true }
+                )
+
                 else -> MainScaffold(
                     tab = tab,
                     onTabChange = { tab = it },
+                    onOpenSettings = { settingsOpen = true },
                     onStartSession = { sessionRun++; session = it },
                     onOpenCharacter = { openedCharacter = it },
                     openedCharacter = openedCharacter,
@@ -136,15 +149,29 @@ fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainScaffold(
     tab: Tab,
     onTabChange: (Tab) -> Unit,
+    onOpenSettings: () -> Unit,
     onStartSession: (SessionMode) -> Unit,
     onOpenCharacter: (String) -> Unit,
     openedCharacter: String?,
     onDismissSheet: () -> Unit
 ) = Scaffold(
+    // Barre sans titre : chaque espace porte déjà le sien, et il ne s'agit que de poser
+    // l'accès aux paramètres là où on le cherche — en haut à droite.
+    topBar = {
+        TopAppBar(
+            title = {},
+            actions = {
+                IconButton(onOpenSettings) { Icon(Icons.Outlined.Settings, "Paramètres") }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+            windowInsets = WindowInsets(0)
+        )
+    },
     bottomBar = {
         NavigationBar {
             Tab.entries.forEach { entry ->

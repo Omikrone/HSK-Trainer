@@ -24,15 +24,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class OnboardingViewModel(private val settingsRepository: SettingsRepository) : ViewModel() {
-    fun save(newCharsPerDay: Int, newWordsPerDay: Int, newSentencesPerDay: Int, sessionMinutes: Int, onSaved: () -> Unit) {
+    fun save(sessionMinutes: Int, onSaved: () -> Unit) {
         viewModelScope.launch {
             val settings = settingsRepository.settings.first()
             settingsRepository.update(
                 settings.copy(
                     targetLevel = LevelProgression.FIRST_LEVEL,
-                    newCharsPerDay = newCharsPerDay,
-                    newWordsPerDay = newWordsPerDay,
-                    newSentencesPerDay = newSentencesPerDay,
                     sessionMinutes = sessionMinutes,
                     onboardingComplete = true
                 )
@@ -52,24 +49,24 @@ class OnboardingViewModel(private val settingsRepository: SettingsRepository) : 
 }
 
 /**
- * Un seul écran de réglages, puis le triage.
+ * Une seule question, puis le triage.
  *
  * La V1 enchaînait huit questions de diagnostic sur quatre compétences, et pouvait se terminer
  * en silence quand elle manquait d'items. Le triage manuel donne un signal bien plus riche —
  * quelques centaines de caractères plutôt que huit — pour un effort comparable.
  *
  * Aucun niveau visé n'est demandé : le parcours commence au HSK 1 et s'ouvre tout seul sur le
- * niveau suivant (voir [LevelProgression]). Ne restent ici que les deux réglages de rythme, les
- * seuls sur lesquels un débutant ait un avis fondé.
+ * niveau suivant (voir [LevelProgression]). Ne reste ici que le temps qu'on est prêt à y passer
+ * chaque jour : c'est le seul réglage sur lequel on ait un avis avant d'avoir travaillé une
+ * seule carte. Le rythme quotidien — combien de caractères, de mots et de phrases neufs — se
+ * règle dans les paramètres, une fois qu'on sait ce qu'une séance coûte
+ * (voir [fr.hanzicoach.ui.settings.SettingsScreen]).
  */
 @Composable
 fun OnboardingScreen(
     onContinue: () -> Unit,
     viewModel: OnboardingViewModel = viewModel(factory = OnboardingViewModel.Factory)
 ) {
-    var newChars by remember { mutableIntStateOf(5) }
-    var newWords by remember { mutableIntStateOf(5) }
-    var newSentences by remember { mutableIntStateOf(3) }
     var minutes by remember { mutableIntStateOf(15) }
 
     Column(
@@ -90,38 +87,18 @@ fun OnboardingScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Setting("Nouveaux caractères par jour", "$newChars") {
-            Slider(newChars.toFloat(), { newChars = it.toInt() }, valueRange = 1f..15f, steps = 13)
-            Text(
-                "Cinq par jour font environ mille cinq cents caractères en un an, révisions comprises.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Setting("Nouveaux mots par jour", "$newWords") {
-            Slider(newWords.toFloat(), { newWords = it.toInt() }, valueRange = 0f..15f, steps = 14)
-            Text(
-                "Un mot n'arrive qu'une fois tous ses caractères sus ; les premiers viendront donc " +
-                    "après quelques jours.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Setting("Nouvelles phrases par jour", "$newSentences") {
-            Slider(newSentences.toFloat(), { newSentences = it.toInt() }, valueRange = 0f..10f, steps = 9)
-            Text(
-                "Les phrases à trou se tapent au clavier chinois, à la fin de la séance. " +
-                    "Mettez zéro si vous n'en avez pas installé.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
         Setting("Durée d'une séance", "$minutes min") {
             Slider(minutes.toFloat(), { minutes = it.toInt() }, valueRange = 5f..45f, steps = 7)
+            Text(
+                "Combien de temps par jour vous voulez y passer. Tout le reste — nouveaux caractères, " +
+                    "mots et phrases par jour — se règle ensuite dans les paramètres, en haut à droite.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         Button(
-            onClick = { viewModel.save(newChars, newWords, newSentences, minutes, onContinue) },
+            onClick = { viewModel.save(minutes, onContinue) },
             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
         ) {
             Text("Continuer")
