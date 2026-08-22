@@ -155,6 +155,23 @@ interface CatalogDao {
     @Query("SELECT COUNT(*) FROM characters WHERE level = :level")
     suspend fun countForLevel(level: Int): Int
 
+    /**
+     * Gloses d'autres caractères du même niveau, dont une carte de reconnaissance tire ses
+     * mauvaises réponses.
+     *
+     * Le même niveau, et non tout le catalogue : des leurres pris parmi 1 940 caractères se
+     * seraient écartés d'un coup d'œil — l'un d'eux parlerait de fiscalité quand le caractère
+     * cherché est un chiffre — et la carte ne mesurerait plus la reconnaissance, seulement la
+     * capacité à repérer l'intrus plausible. Le tirage est aléatoire à chaque passage : des
+     * leurres figés se retiendraient avec le caractère, et la deuxième révision ne demanderait
+     * plus rien.
+     */
+    @Query(
+        """SELECT meanings FROM characters
+           WHERE level = :level AND id != :exclude ORDER BY RANDOM() LIMIT :limit"""
+    )
+    suspend fun rivalMeanings(level: Int, exclude: String, limit: Int): List<String>
+
     @Query(
         """SELECT v.* FROM vocabulary v
            INNER JOIN character_words w ON w.vocabId = v.id

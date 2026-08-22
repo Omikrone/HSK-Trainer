@@ -100,6 +100,19 @@ class DailySessionPlanner(
     private val backlogSuspendingNewCards: Int = 60
 ) {
 
+    /**
+     * Combien de vérifications une séance de ce budget peut réellement absorber.
+     *
+     * C'est ce que le triage a besoin de savoir pour étaler ses déclarations. En semer plus par
+     * jour que la séance n'en joue creuse une dette qui ne se résorbe jamais : la file de
+     * vérification s'allonge d'un jour sur l'autre, et l'utilisateur voit son retard grandir
+     * alors qu'il fait chaque jour ce qui lui est demandé. En semer moins laisse au contraire la
+     * part de vérification inemployée. Ce nombre est le seul qui n'ait ni l'un ni l'autre défaut,
+     * et il ne se devine pas : il dépend du budget choisi et du prix d'une carte.
+     */
+    fun verificationsPerSession(budgetSeconds: Int): Int =
+        ((budgetSeconds * verificationShare).toInt() / COST_RECOGNITION).coerceAtLeast(1)
+
     fun plan(input: PlannerInput): SessionPlan {
         val cards = mutableListOf<Card>()
         val statesByKey = input.states.associateBy { it.itemId to it.skill }
@@ -338,8 +351,16 @@ class DailySessionPlanner(
     }
 
     private companion object {
-        /** Reconnaître un sens : une carte rapide, lue et jugée. */
-        const val COST_RECOGNITION = 6
+        /**
+         * Reconnaître un sens parmi quatre : lire le caractère, parcourir les propositions,
+         * en désigner une.
+         *
+         * Le prix a longtemps été de six secondes, hérité d'une carte qui n'a jamais existé :
+         * faute d'écran propre, la reconnaissance était posée comme l'écriture, et coûtait donc
+         * le prix de celle-ci. Une séance de quinze minutes prévoyait trente vérifications à
+         * trois minutes et en demandait quinze, ce qui suffisait à la faire déborder du double.
+         */
+        const val COST_RECOGNITION = 12
 
         /** Retrouver le ton : à peine plus long. */
         const val COST_TONE = 8

@@ -14,9 +14,12 @@ data class LevelStatus(val level: Int, val validated: Int, val total: Int) {
  * premier démarrage ne pouvait de toute façon pas être choisi en connaissance de cause — on ne
  * sait pas, avant d'avoir commencé, ce que « viser le HSK 4 » représente comme travail.
  *
- * Un caractère est **validé** quand il a été retrouvé au moins une fois dans l'application et
- * que son état n'est pas retombé en réapprentissage (voir [LearningState.VALIDATED_STABILITY_DAYS]).
- * Une simple déclaration au triage ne suffit donc pas : elle doit avoir été confirmée.
+ * Un caractère est **validé** quand il a été écrit de mémoire au moins une fois dans
+ * l'application et que son état d'écriture n'est pas retombé en réapprentissage (voir
+ * [LearningState.VALIDATED_STABILITY_DAYS]). C'est bien le tracé qui est exigé, et non la
+ * reconnaissance : celle-ci se demande en désignant une glose parmi quatre, ce qui ne dit rien
+ * de ce que l'application enseigne. Une simple déclaration au triage ne suffit pas davantage :
+ * elle doit avoir été confirmée par un tracé.
  */
 object LevelProgression {
     const val FIRST_LEVEL = 1

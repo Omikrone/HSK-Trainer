@@ -158,10 +158,18 @@ interface ProgressDao {
     suspend fun knownCharacterCount(): Int
 
     /**
-     * Caractères d'un niveau validés : retrouvés au moins une fois dans l'application, et dont
-     * l'état n'est pas retombé sous le seuil. La réussite passée est exigée en plus de la
-     * stabilité courante, sinon une déclaration de triage — qui amorce un état sans qu'aucune
-     * réponse n'ait été donnée — suffirait à faire passer au niveau suivant.
+     * Caractères d'un niveau validés : **écrits de mémoire** au moins une fois dans
+     * l'application, et dont l'état d'écriture n'est pas retombé sous le seuil.
+     *
+     * La compétence est exigée, et pas seulement la réussite. Sans le filtre sur `WRITING`,
+     * n'importe quelle compétence faisait l'affaire : confirmer une déclaration de triage par une
+     * carte de reconnaissance — quatre gloses, une à désigner — validait le caractère, et un HSK 1
+     * entièrement déclaré s'achevait sans qu'un seul trait ait été tracé. Le filtre porte aussi
+     * sur l'évènement : l'état d'écriture d'une déclaration « je sais l'écrire » est amorcé sans
+     * qu'aucun tracé n'ait été demandé, et la réussite d'une autre compétence en aurait tenu lieu.
+     *
+     * La réussite passée est exigée en plus de la stabilité courante, sinon cette déclaration
+     * amorcée suffirait à elle seule à faire passer au niveau suivant.
      *
      * Les réussites en révision libre ne comptent pas : cette séance-là ne fait pas progresser
      * l'acquisition, elle entretient ce qui est déjà acquis.
@@ -172,9 +180,11 @@ interface ProgressDao {
      */
     @Query(
         """SELECT COUNT(DISTINCT s.itemId) FROM learning_states s
-           WHERE s.level = :level AND s.itemType = 'CHARACTER' AND s.stabilityDays >= :minStability
+           WHERE s.level = :level AND s.itemType = 'CHARACTER' AND s.skill = 'WRITING'
+             AND s.stabilityDays >= :minStability
              AND EXISTS (SELECT 1 FROM review_events e
-                         WHERE e.itemId = s.itemId AND e.success = 1 AND e.phase <> 'PRACTICE')"""
+                         WHERE e.itemId = s.itemId AND e.skill = 'WRITING'
+                           AND e.success = 1 AND e.phase <> 'PRACTICE')"""
     )
     suspend fun countValidatedForLevel(level: Int, minStability: Double): Int
 

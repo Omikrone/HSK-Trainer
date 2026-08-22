@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -97,9 +98,74 @@ fun SessionScreen(
 private fun CardContent(loaded: LoadedCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
     when (loaded) {
         is CharacterCard -> CharacterCardContent(loaded, index, mode, viewModel)
+        is RecognitionCard -> RecognitionCardContent(loaded, index, mode, viewModel)
         is WordCard -> WordCardContent(loaded, index, mode, viewModel)
         is ClozeCard -> ClozeCardContent(loaded, index, mode, viewModel)
         is PinyinCard -> PinyinCardContent(loaded, index, mode, viewModel)
+    }
+}
+
+/**
+ * Une carte de reconnaissance : le caractère est montré, son sens est à désigner parmi quatre.
+ *
+ * C'est la carte la plus courte de la séance, et c'est voulu. Elle sert surtout à vérifier les
+ * déclarations du triage, qui se comptent par centaines : les faire toutes écrire de mémoire
+ * revenait à demander des heures pour confirmer ce qui était déjà su — c'est précisément ce qui
+ * faisait déborder la première séance, la carte étant facturée six secondes et en coûtant trente.
+ *
+ * Une proposition écartée reste affichée, barrée : savoir ce qu'on vient d'éliminer fait partie
+ * de ce qu'on apprend, et la masquer donnerait en prime une réponse par soustraction.
+ */
+@Composable
+private fun RecognitionCardContent(loaded: RecognitionCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
+    val key = "${index}:${loaded.card.itemId}:${loaded.card.phase}"
+    var rejected by remember(key) { mutableStateOf(emptySet<String>()) }
+    var solved by remember(key) { mutableStateOf(false) }
+    var revealed by remember(key) { mutableStateOf(false) }
+    val answered = solved || revealed
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        PhaseLabel(loaded.card)
+        AssistChip({}, { Text("Reconnaissance") })
+        Text(loaded.glyph, fontSize = 96.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+
+        if (answered) {
+            Text(
+                loaded.answer,
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+                color = if (solved) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+            )
+            Conclusion(
+                loaded = loaded,
+                viewModel = viewModel,
+                practice = mode.isPractice,
+                failedChecks = rejected.size,
+                hintsUsed = 0,
+                revealed = revealed
+            )
+        } else {
+            Instruction("Que veut dire ce caractère ?")
+            loaded.options.forEach { option ->
+                val wrong = option in rejected
+                OutlinedButton(
+                    onClick = { if (option == loaded.answer) solved = true else rejected = rejected + option },
+                    enabled = !wrong,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+                ) {
+                    Text(
+                        option,
+                        textAlign = TextAlign.Center,
+                        textDecoration = if (wrong) TextDecoration.LineThrough else null
+                    )
+                }
+            }
+            TextButton({ revealed = true }) { Text("Je ne me souviens plus") }
+        }
     }
 }
 
@@ -730,7 +796,14 @@ private fun Conclusion(
     }
     val (message, color) = when (rating) {
         Rating.AGAIN -> "À revoir — ${subject} revient avant la fin de la séance." to MaterialTheme.colorScheme.error
-        Rating.HARD -> "Retrouvé, mais avec de l'aide." to MaterialTheme.colorScheme.tertiary
+        // « Avec de l'aide » ne vaut que si de l'aide a été prise. La même note se mérite aussi
+        // par la seule lenteur, et l'annoncer ainsi accusait d'un indice qui n'avait pas été
+        // demandé — visible surtout sur les cartes qui ne se tracent pas, où le temps est le seul
+        // signal que la carte mesure.
+        Rating.HARD -> when {
+            hintsUsed > 0 || failedChecks > 0 -> "Retrouvé, mais avec de l'aide."
+            else -> "Retrouvé, mais lentement."
+        } to MaterialTheme.colorScheme.tertiary
         Rating.GOOD -> "${subject.replaceFirstChar { it.uppercase() }} est juste, du premier coup." to MaterialTheme.colorScheme.secondary
         Rating.EASY -> "Sans la moindre hésitation." to MaterialTheme.colorScheme.secondary
     }

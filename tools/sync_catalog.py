@@ -4,6 +4,15 @@ import argparse, hashlib, json, pathlib, re, urllib.request
 
 LEVELS = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6}
 HAN = re.compile(r"[\u3400-\u9fff]")
+TONE_MARKS = {
+    "ā": ("a", 1), "á": ("a", 2), "ǎ": ("a", 3), "à": ("a", 4),
+    "ē": ("e", 1), "é": ("e", 2), "ě": ("e", 3), "è": ("e", 4),
+    "ī": ("i", 1), "í": ("i", 2), "ǐ": ("i", 3), "ì": ("i", 4),
+    "ō": ("o", 1), "ó": ("o", 2), "ǒ": ("o", 3), "ò": ("o", 4),
+    "ū": ("u", 1), "ú": ("u", 2), "ǔ": ("u", 3), "ù": ("u", 4),
+    "ǖ": ("v", 1), "ǘ": ("v", 2), "ǚ": ("v", 3), "ǜ": ("v", 4), "ü": ("v", 0),
+    "ń": ("n", 2), "ň": ("n", 3), "ǹ": ("n", 4), "ḿ": ("m", 2), "ê": ("e", 0),
+}
 
 def read(source: str) -> bytes:
     path = pathlib.Path(source)
@@ -14,7 +23,32 @@ def level(name: str):
     match = re.search(r"([一二三四五六])级", name or "")
     return LEVELS.get(match.group(1)) if match else None
 
+def canonical(pinyin: str):
+    """Une lecture réduite à ce qui la distingue : ses lettres et la suite de ses tons.
+
+    C'est ce qui permet de comparer les deux notations qui circulent — `da3` du dictionnaire et
+    `dǎ` de la liste HSK sont la même lecture. Le ton neutre est absent de la suite, noté `5` ou
+    pas noté du tout : `de5` doit rejoindre le `de` de la liste officielle.
+    """
+    letters, tones = [], []
+    for character in pinyin.lower().replace("u:", "v"):
+        mark = TONE_MARKS.get(character)
+        if mark:
+            letters.append(mark[0])
+            if mark[1]: tones.append(mark[1])
+        elif character in "12345":
+            if character != "5": tones.append(int(character))
+        elif "a" <= character <= "z": letters.append(character)
+    return "".join(letters), tuple(tones)
+
 def dictionary(data: bytes):
+    """Les entrées CFDICT groupées par forme simplifiée, dans l'ordre du fichier.
+
+    Une forme polyphonique en a **une par lecture**, et elles ne disent pas la même chose : 打
+    est `da2` « douzaine » et `da3` « frapper ». N'en garder qu'une — la première venue, dont
+    l'ordre dans le fichier ne doit rien à l'usage — mettait « douzaine » sur 打, « vrai » sur
+    的, « véhicule » sous la lecture `ju1` sur 车. C'est [choose] qui tranche ensuite.
+    """
     result = {}
     for raw in data.decode("utf-8-sig").splitlines():
         match = re.match(r"\S+\s+(\S+)\s+\[([^]]+)\]\s+/(.*)/$", raw.strip())
@@ -26,8 +60,27 @@ def dictionary(data: bytes):
             definition = re.sub(r"\(part\)", "particule", definition, flags=re.I)
             cleaned = re.sub(r"\s*\((?:n\.v\.|adj|adv|v|n|prop|expr|prép)[^)]*\)\s*", " ", definition, flags=re.I).strip(" ,;")
             if cleaned and cleaned not in meanings: meanings.append(cleaned)
-        if meanings: result.setdefault(simplified, (pinyin, meanings))
+        if meanings: result.setdefault(simplified, []).append((pinyin, meanings))
     return result
+
+def choose(candidates, readings):
+    """L'entrée CFDICT dont la lecture est celle qu'enseigne le HSK, à défaut la première.
+
+    Le pinyin et la définition sortent forcément **de la même entrée** : les dissocier
+    redonnerait à 打 le sens de `da2` sous la lecture `da3`. Sans lecture officielle — un
+    caractère qui n'est jamais un mot à lui seul et qu'aucune correction ne vise — on garde le
+    comportement d'origine, faute de quoi trancher.
+
+    `readings` est une liste de groupes, du plus prioritaire au moins prioritaire : un caractère
+    polyphonique dont les deux lectures sont enseignées porte celle que l'apprenant rencontre en
+    premier, 行 étant `xíng` au niveau 3 et `háng` au niveau 5. À l'intérieur d'un groupe, l'ordre
+    du dictionnaire tranche — 谁 y est donné `shuí` puis `shéi`, et rien ne les départage.
+    """
+    if not candidates: return None
+    for group in readings:
+        match = next((entry for entry in candidates if canonical(entry[0]) in group), None)
+        if match: return match
+    return candidates[0]
 
 def main():
     parser = argparse.ArgumentParser()
@@ -41,15 +94,33 @@ def main():
     french = dictionary(blobs["cfdict"]); corrections = json.loads(pathlib.Path(args.corrections).read_text(encoding="utf-8")); pinyin_corrections = json.loads(pathlib.Path(args.pinyin_corrections).read_text(encoding="utf-8")); examples = json.loads(pathlib.Path(args.examples).read_text(encoding="utf-8")); non_glossable = {key for key in json.loads(pathlib.Path(args.glossable).read_text(encoding="utf-8")) if key != "__doc__"}
     graphics = {row["character"]: row for line in blobs["graphics"].decode().splitlines() if (row := json.loads(line))["character"]}
 
+    # Les lectures qu'enseigne le HSK, prises dans ses mots d'un seul caractère : la liste
+    # officielle sait que 打 se lit `dǎ` là où le dictionnaire commence par `da2`. Les mots plus
+    # longs ne sont pas exploités ici — rattacher une syllabe à son caractère demanderait de
+    # découper le pinyin, ce qui n'est pas décidable de façon fiable ; les quelques caractères
+    # qui ne sont jamais un mot à eux seuls se corrigent à la main dans pinyin.json.
+    readings_of = {}
+    for row in words_source:
+        word = re.sub(r"\d+$", "", row.get("word", "")); hsk_level = level(row.get("levelName"))
+        if len(word) != 1 or hsk_level is None or not row.get("pinyin"): continue
+        by_level = readings_of.setdefault(word, {})
+        by_level.setdefault(hsk_level, set()).update(canonical(part) for part in row["pinyin"].split("/"))
+
     char_levels = {}
     for row in chars_source:
         match = re.fullmatch(r"HSK([1-6])", row.get("examLevelId", ""))
         if match: char_levels[row["word"]] = min(int(match.group(1)), char_levels.get(row["word"], 9))
     characters = []
     for glyph, hsk_level in sorted(char_levels.items(), key=lambda pair: (pair[1], pair[0])):
-        graphic = graphics.get(glyph); entry = french.get(glyph); meanings = corrections.get(glyph) or (entry[1] if entry else None)
+        graphic = graphics.get(glyph); forced = pinyin_corrections.get(glyph)
+        # Une correction de pinyin désigne aussi la définition : c'est le seul moyen de choisir
+        # la bonne entrée pour un caractère que le HSK n'enseigne jamais isolément.
+        by_level = readings_of.get(glyph, {})
+        groups = [{canonical(forced)}] if forced else [by_level[key] for key in sorted(by_level)]
+        entry = choose(french.get(glyph, []), groups)
+        meanings = corrections.get(glyph) or (entry[1] if entry else None)
         if not graphic or not graphic.get("strokes") or len(graphic.get("medians", [])) != len(graphic["strokes"]): raise SystemExit(f"graphisme invalide: {glyph}")
-        pinyin = pinyin_corrections.get(glyph) or (entry[0] if entry else None)
+        pinyin = forced or (entry[0] if entry else None)
         if not pinyin or not meanings: raise SystemExit(f"pinyin/définition caractère manquant: {glyph}")
         characters.append({"id": f"char-{ord(glyph):x}", "glyph": glyph, "level": hsk_level, "pinyin": pinyin, "meanings": meanings, "strokes": graphic["strokes"], "medians": graphic["medians"]})
     char_ids = {row["glyph"]: row["id"] for row in characters}
@@ -58,7 +129,9 @@ def main():
     for row in words_source:
         hsk_level = level(row.get("levelName")); raw_word = row.get("word", "")
         if hsk_level is None or not raw_word: continue
-        word = re.sub(r"\d+$", "", raw_word); entry = french.get(word); meanings = corrections.get(word) or (entry[1] if entry else None)
+        word = re.sub(r"\d+$", "", raw_word)
+        entry = choose(french.get(word, []), [{canonical(part) for part in (row.get("pinyin") or "").split("/")}])
+        meanings = corrections.get(word) or (entry[1] if entry else None)
         identifier = f"vocab-hsk-{row['id']}"
         if identifier in ids: raise SystemExit(f"identifiant dupliqué: {identifier}")
         ids.add(identifier)

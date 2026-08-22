@@ -51,6 +51,29 @@ data class CharacterCard(
     override val strokeCount: Int get() = detail.strokeCount
 }
 
+/**
+ * Une carte de reconnaissance : le glyphe est montré, son sens est à retrouver parmi quatre.
+ *
+ * C'est la compétence que le triage déclare d'un simple appui, et la seule qui ne demande pas
+ * d'écrire. Elle est posée en choix multiple faute de mieux : taper le français est exclu — les
+ * gloses ne sont pas assez normalisées pour être exigées au mot près — et se déclarer soi-même
+ * « je le savais » ne mesure rien. Quatre propositions, en revanche, se comptent : chaque
+ * mauvaise réponse est une hésitation constatée, et la troisième ne laisse plus rien à deviner.
+ *
+ * `strokeCount` vaut 1, comme pour les cartes qui se répondent sans tracer : [GradeEstimator]
+ * s'en sert pour juger de la vitesse, et il n'y a pas de trait à compter.
+ */
+data class RecognitionCard(
+    override val card: Card,
+    val glyph: String,
+    /** Les propositions dans l'ordre d'affichage, la bonne comprise. */
+    val options: List<String>,
+    val answer: String,
+    override val level: Int
+) : LoadedCard {
+    override val strokeCount: Int get() = 1
+}
+
 /** Une case de la carte mot : un caractère du mot et son modèle. */
 data class WordBox(val detail: CharacterDetail, val strokesJson: String, val mediansJson: String)
 
@@ -219,6 +242,7 @@ class SessionViewModel(
         // pour un caractère et pour un mot, quand tout le reste diffère de l'une à l'autre.
         val loaded = when {
             card.skill == Skill.TONE -> loadPinyin(card)
+            card.skill == Skill.RECOGNITION -> loadRecognition(card)
             card.itemType == ItemType.WORD -> loadWord(card)
             card.itemType == ItemType.SENTENCE -> loadSentence(card)
             else -> loadCharacter(card)
@@ -239,6 +263,48 @@ class SessionViewModel(
         val examples = catalog.wordsContaining(card.itemId, limit = 3)
             .map { "${it.hanzi} — ${it.meanings.substringBefore(';')}" }
         return CharacterCard(card, detail, graphics.strokesJson, graphics.mediansJson, examples)
+    }
+
+    /**
+     * Le sens du caractère, à retrouver parmi les gloses de ses voisins de niveau.
+     *
+     * Faute de leurres — un niveau qui n'aurait qu'un caractère, ou dont tous partageraient la
+     * même glose — la carte est sautée plutôt que posée avec une seule réponse possible.
+     */
+    private suspend fun loadRecognition(card: Card): RecognitionCard? {
+        val detail = catalog.detail(card.itemId) ?: return null
+        val answer = gloss(detail.meanings)
+        // On en demande plus que nécessaire : les doublons de glose et la bonne réponse elle-même
+        // se retirent ensuite, et un second aller-retour en base pour compléter ne vaut pas le coût.
+        val rivals = catalog.rivalMeanings(detail.level, detail.id, RECOGNITION_OPTIONS * 4)
+            .map(::gloss)
+            .filter { it.isNotBlank() && it != answer }
+            .distinct()
+            .take(RECOGNITION_OPTIONS - 1)
+        if (answer.isBlank() || rivals.isEmpty()) return null
+        return RecognitionCard(card, detail.glyph, (rivals + answer).shuffled(), answer, detail.level)
+    }
+
+    /**
+     * Les premiers sens d'une entrée, mis en une ligne lisible d'un coup d'œil.
+     *
+     * La largeur est bornée, et pas seulement pour la mise en page : dans un choix multiple, la
+     * proposition la plus longue se remarque, et si c'est toujours la bonne — ou toujours une
+     * mauvaise — la carte se répond sans lire. Les gloses grammaticales de 了 ou 的 font à elles
+     * seules quatre lignes là où « oiseau » en fait une.
+     */
+    private fun gloss(meanings: String): String {
+        val parts = meanings.split(';').map { it.trim() }.filter { it.isNotEmpty() }
+        val first = parts.firstOrNull() ?: return ""
+        val kept = mutableListOf(first)
+        var width = first.length
+        for (part in parts.drop(1).take(2)) {
+            if (width + part.length > GLOSS_WIDTH) break
+            kept += part
+            width += part.length
+        }
+        val text = kept.joinToString(" · ")
+        return if (text.length <= GLOSS_WIDTH) text else text.take(GLOSS_WIDTH).trimEnd(' ', ',', ';') + "…"
     }
 
     /**
@@ -371,6 +437,19 @@ class SessionViewModel(
     }
 
     companion object {
+        /**
+         * Propositions d'une carte de reconnaissance, la bonne comprise.
+         *
+         * Quatre : assez pour qu'un doigt posé au hasard ne tombe juste qu'une fois sur quatre,
+         * assez peu pour se lire d'un coup d'œil. C'est aussi le nombre qui accorde la carte au
+         * seuil de [GradeEstimator] — trois erreurs ne laissent plus qu'une proposition, et la
+         * note « à revoir » qu'il en déduit décrit alors exactement ce qui s'est passé.
+         */
+        private const val RECOGNITION_OPTIONS = 4
+
+        /** Largeur d'une glose de carte de reconnaissance, en caractères. */
+        private const val GLOSS_WIDTH = 64
+
         fun factory(mode: SessionMode): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as HanziCoachApp).container

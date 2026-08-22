@@ -1,3 +1,46 @@
 {
-  "岁": "suì"
+  "__doc__": [
+    "Lecture à retenir pour un caractère, quand la liste HSK ne peut pas la désigner.",
+    "",
+    "Le pinyin d'un caractère vient de CFDICT, qui a une entrée par lecture. Celle qu'il faut",
+    "lire est normalement désignée par la liste officielle, via ses mots d'un seul caractère.",
+    "Restent ceux que le HSK n'enseigne jamais isolément : leur lecture ne se déduirait que",
+    "d'un découpage du pinyin des mots composés, qui n'est pas décidable de façon fiable.",
+    "",
+    "La correction désigne aussi la définition : les deux sortent de la même entrée CFDICT,",
+    "sans quoi on remettrait le sens de 打 dá « douzaine » sous la lecture dǎ. Corriger la",
+    "seule glose, sans toucher à la lecture, se fait dans fr.json.",
+    "",
+    "Notation numérotée, comme dans le catalogue : le ton neutre s'écrit 5 ou ne s'écrit pas.",
+    "",
+    "嗯 et 呀 sont le cas inverse : le HSK les lit ǹg et yā, lectures que CFDICT ne connait pas.",
+    "On retient celles auxquelles une définition est attachée, ēn et le ya de la particule finale.",
+    "",
+    "Entre deux lectures toutes deux enseignées, c'est la plus précoce qui l'emporte — 行 est xíng",
+    "au niveau 3 avant d'être háng au niveau 5. 子, 地, 得 et 着 font exception : leur lecture la",
+    "plus précoce est une particule, dont la glose est une description grammaticale et non un sens.",
+    "Une carte de reconnaissance ne peut rien demander d'une telle glose, et le caractère perdrait",
+    "le sens qui explique sa présence dans les mots — 子 dans 好, 地 dans 地铁. On garde donc leur",
+    "lecture pleine ; la particule, elle, reste enseignée par le mot et par les phrases à trou."
+  ],
+
+  "岁": "suì",
+  "嗯": "en5",
+  "呀": "ya5",
+
+  "子": "zi3",
+  "地": "di4",
+  "得": "de2",
+  "着": "zhao2",
+  "语": "yu3",
+  "夫": "fu1",
+  "妻": "qi1",
+  "奇": "qi2",
+  "仔": "zi3",
+  "估": "gu1",
+  "叶": "ye4",
+  "术": "shu4",
+  "肚": "du4",
+  "食": "shi2",
+  "厦": "sha4"
 }

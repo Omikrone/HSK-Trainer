@@ -77,8 +77,32 @@ class LearningRepository(
             )
         }
 
-        val seen = stateRows.filter { it.itemType == ItemType.CHARACTER.name }.map { it.itemId }.toSet() +
-            claims.map { it.charId }.toSet()
+        // Ce qui interdit de proposer un caractère en découverte, c'est de savoir déjà le tracer
+        // — pas de l'avoir déclaré reconnu.
+        //
+        // Le triage propose deux marques, et un simple appui ne dit rien du tracé : « je le
+        // reconnais » veut dire « je sais ce que ça veut dire », et très souvent « je ne saurais
+        // pas l'écrire ». Écarter ces caractères de la découverte, comme le faisait un ensemble
+        // `seen` qui prenait tout état et toute déclaration, revenait à ne jamais leur enseigner
+        // ni tester l'écriture : ils tournaient indéfiniment entre reconnaissance et
+        // prononciation. Le silence était double, car le déblocage du vocabulaire exige de savoir
+        // écrire chaque caractère d'un mot — un HSK 1 balayé au simple appui verrouillait donc
+        // tout son vocabulaire, sans que rien ne l'explique.
+        //
+        // Les déclarations encore à confirmer en sont exclues elles aussi : on confirme d'abord,
+        // on enseigne le tracé ensuite. Sans cela le même caractère recevrait dans la même séance
+        // sa carte de vérification et sa carte de découverte, et une déclaration infirmée — qui
+        // renvoie justement le caractère en découverte — ferait doublon.
+        //
+        // Ce qui a déjà été travaillé aujourd'hui en est exclu de la même façon : la découverte
+        // est la seule phase à laquelle cette règle ne s'appliquait pas, faute d'en avoir jamais
+        // eu besoin — un caractère vérifié le matin ne pouvait pas être un caractère neuf. Il
+        // peut l'être maintenant, et reviendrait donc le jour même par une autre porte.
+        val answeredToday = progress.itemsAnsweredSince(startOfToday(now)).toSet()
+        val writingCovered = stateRows
+            .filter { it.itemType == ItemType.CHARACTER.name && it.skill == Skill.WRITING.name }
+            .map { it.itemId }
+            .toSet() + pending + answeredToday
         val seenWords = stateRows.filter { it.itemType == ItemType.WORD.name }.map { it.itemId }.toSet()
         val seenSentences = stateRows.filter { it.itemType == ItemType.SENTENCE.name }.map { it.itemId }.toSet()
         val validatedWords = stateRows.asSequence()
@@ -105,7 +129,7 @@ class LearningRepository(
             targetLevel = level,
             states = states,
             unverifiedClaims = unverified,
-            neverSeen = nextNew(level, seen, settings.newCharsPerDay),
+            neverSeen = nextNew(level, writingCovered, settings.newCharsPerDay),
             neverSeenWords = nextNewWords(level, seenWords, settings.newWordsPerDay, writtenChars),
             neverSeenSentences = nextNewSentences(
                 level, seenSentences, settings.newSentencesPerDay, writtenChars, validatedWords
@@ -113,16 +137,18 @@ class LearningRepository(
             introducedToday = progress.introducedSince(startOfToday(now), ItemType.CHARACTER.name),
             introducedWordsToday = progress.introducedSince(startOfToday(now), ItemType.WORD.name),
             introducedSentencesToday = progress.introducedSince(startOfToday(now), ItemType.SENTENCE.name),
-            answeredToday = progress.itemsAnsweredSince(startOfToday(now)).toSet()
+            answeredToday = answeredToday
         )
     }
 
     /**
-     * Les caractères jamais vus, dans l'ordre d'introduction. Parcouru par pages : les
+     * Les caractères à introduire, dans l'ordre d'introduction. Parcouru par pages : les
      * caractères déjà connus sont dispersés dans le catalogue, donc un simple OFFSET ne suffit
      * pas — mais quelques pages de cent lignes suffisent à en trouver cinq.
+     *
+     * @param covered ceux dont l'écriture est déjà prise en charge, à ne pas réintroduire.
      */
-    private suspend fun nextNew(targetLevel: Int, seen: Set<String>, count: Int): List<CharacterRef> {
+    private suspend fun nextNew(targetLevel: Int, covered: Set<String>, count: Int): List<CharacterRef> {
         if (count <= 0) return emptyList()
         val found = mutableListOf<CharacterRef>()
         var offset = 0
@@ -130,7 +156,7 @@ class LearningRepository(
             val page = catalog.refsByIntroOrder(targetLevel, PAGE, offset)
             if (page.isEmpty()) break
             page.asSequence()
-                .filter { it.id !in seen }
+                .filter { it.id !in covered }
                 .take(count - found.size)
                 .forEach { found += it.toDomain() }
             offset += PAGE

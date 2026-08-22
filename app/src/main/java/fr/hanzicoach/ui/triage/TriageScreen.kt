@@ -29,6 +29,7 @@ import fr.hanzicoach.data.catalog.CatalogDao
 import fr.hanzicoach.data.catalog.CharacterCell
 import fr.hanzicoach.domain.CharacterRef
 import fr.hanzicoach.domain.Claim
+import fr.hanzicoach.domain.DailySessionPlanner
 import fr.hanzicoach.domain.Declaration
 import fr.hanzicoach.ui.GlyphCell
 import fr.hanzicoach.ui.glyphStyle
@@ -57,7 +58,8 @@ data class TriageUiState(
 class TriageViewModel(
     private val catalog: CatalogDao,
     private val learning: LearningRepository,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val planner: DailySessionPlanner = DailySessionPlanner()
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(TriageUiState())
@@ -105,8 +107,15 @@ class TriageViewModel(
                     if (mark == TriageMark.WRITTEN) Claim.WRITTEN else Claim.RECOGNISED
                 )
             }
-            learning.applyTriage(declarations, Instant.now())
             val settings = settingsRepository.settings.first()
+            // L'étalement des déclarations se règle sur la séance que l'utilisateur a demandée,
+            // et non sur une constante : c'est elle qui décide du nombre de vérifications qu'une
+            // journée peut absorber, donc du rythme auquel il est honnête de les échelonner.
+            learning.applyTriage(
+                declarations,
+                Instant.now(),
+                planner.verificationsPerSession(settings.sessionMinutes * 60)
+            )
             settingsRepository.update(settings.copy(triageComplete = true, onboardingComplete = true))
             onDone()
         }
