@@ -80,9 +80,11 @@ data class WordBox(val detail: CharacterDetail, val strokesJson: String, val med
 /**
  * Une carte de vocabulaire : le sens français est donné, le mot chinois se trace case par case.
  *
- * Aucune phase de repassage sur modèle, contrairement à la découverte d'un caractère : tous les
- * caractères du mot sont déjà validés en écriture, sans quoi le mot ne serait pas proposé. Ce
- * qui s'apprend ici est l'association du sens à la suite de caractères, pas leur tracé.
+ * Ce qui s'apprend ici est l'association du sens à la suite de caractères, pas leur tracé : tous
+ * sont déjà validés en écriture, sans quoi le mot ne serait pas proposé. Sa découverte n'en passe
+ * pas moins par le modèle, comme celle d'un caractère — savoir écrire 一, 点 et 儿 ne dit pas que
+ * « un peu » s'écrit 一点儿, et sans ce temps-là la carte demandait d'écrire un mot que rien
+ * n'avait montré.
  */
 data class WordCard(
     override val card: Card,

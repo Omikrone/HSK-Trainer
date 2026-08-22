@@ -337,10 +337,16 @@ class DailySessionPlanner(
     /**
      * Découvrir un mot coûte moins cher que ses caractères pris un à un : ils sont déjà tous
      * validés en écriture, sans quoi le mot ne serait pas proposé. Ce qui reste à apprendre,
-     * c'est l'association du sens à la suite, plus le tracé de chaque case.
+     * c'est l'association du sens à la suite.
+     *
+     * La carte se joue néanmoins en deux temps, comme celle d'un caractère : on découvre le mot
+     * en repassant sur chacune de ses cases, puis on l'écrit de mémoire. Le premier temps est
+     * bien plus court que pour un caractère neuf — le tracé est déjà su, on ne fait que le
+     * reconnaître dans un mot — mais il n'est pas gratuit, et l'ignorer faisait déborder la
+     * séance de la durée de tous les mots du jour.
      */
     private fun wordDiscoveryCost(ref: WordRef) =
-        COST_WORD_DISCOVERY_BASE + ref.charCount * COST_WORD_PRODUCTION
+        COST_WORD_DISCOVERY_BASE + ref.charCount * (COST_WORD_TRACE + COST_WORD_PRODUCTION)
 
     private fun reviewCost(skill: Skill) = when (skill) {
         Skill.RECOGNITION -> COST_RECOGNITION
@@ -389,5 +395,11 @@ class DailySessionPlanner(
 
         /** Le temps de lire la glose française et de se représenter le mot, avant de tracer. */
         const val COST_WORD_DISCOVERY_BASE = 10
+
+        /**
+         * Repasser sur une case pendant la découverte d'un mot. Moins cher que la découverte
+         * d'un caractère : le tracé est déjà acquis, on ne fait que le retrouver dans le mot.
+         */
+        const val COST_WORD_TRACE = 12
     }
 }

@@ -402,6 +402,22 @@ class DailySessionPlannerTest {
     }
 
     @Test
+    fun `discovering a word is budgeted for more than reviewing it`() {
+        // La découverte d'un mot se joue en deux temps — on repasse sur chaque case, puis on
+        // écrit le mot de mémoire —, sa révision en un seul. Facturée au prix de la révision,
+        // elle faisait déborder la séance de la durée du repassage de tous les mots du jour.
+        val discovery = planner.plan(
+            input(neverSeenWords = listOf(word(1)), newCharsPerDay = 0, newWordsPerDay = 1)
+        ).cards.single { it.phase == Phase.DISCOVERY }
+        val review = planner.plan(input(states = listOf(dueWordState(1))))
+            .cards.single { it.phase == Phase.REVIEW }
+        assertTrue(
+            "découverte ${discovery.estimatedSeconds}s, révision ${review.estimatedSeconds}s",
+            discovery.estimatedSeconds > review.estimatedSeconds
+        )
+    }
+
+    @Test
     fun `a due word is reviewed as a word production card`() {
         val plan = planner.plan(input(states = listOf(dueWordState(1))))
         val review = plan.cards.single { it.phase == Phase.REVIEW }

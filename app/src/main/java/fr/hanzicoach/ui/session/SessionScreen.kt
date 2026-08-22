@@ -34,7 +34,8 @@ import kotlinx.coroutines.delay
 
 /**
  * Les deux temps d'une carte de découverte, enchaînés sans intervention : on repasse sur le
- * modèle, puis on écrit le caractère de mémoire.
+ * modèle, puis on écrit de mémoire. Un mot neuf suit le même chemin qu'un caractère neuf, case
+ * après case.
  *
  * La V1 en faisait trois onglets à choisir soi-même — « Regarder », « Repasser », « Seul » —, si
  * bien qu'on pouvait valider un nouveau caractère sans jamais l'avoir écrit, et que rien
@@ -246,6 +247,13 @@ private fun CharacterCardContent(loaded: CharacterCard, index: Int, mode: Sessio
             if (answered) {
                 AcceptedNote(verdict)
                 if (overridden) OverrideNote()
+                // Le cahier d'écriture ne s'ouvre qu'après une erreur : proposer de repasser sur
+                // un caractère écrit du premier coup n'apprendrait rien et allongerait la séance.
+                if (revealed || failedChecks > 0) ModelPractice(
+                    remember(loaded) {
+                        listOf(PracticeGlyph(loaded.detail.glyph, loaded.strokesJson, loaded.mediansJson))
+                    }
+                )
                 Conclusion(
                     loaded = loaded,
                     viewModel = viewModel,
@@ -299,25 +307,58 @@ private fun CharacterCardContent(loaded: CharacterCard, index: Int, mode: Sessio
 /**
  * Une carte de vocabulaire : le sens français est posé, le mot se trace case par case.
  *
- * Le mot n'est **jamais** affiché avant d'être trouvé — ni en chinois, ni en pinyin. C'est toute
- * la différence avec la carte caractère, où le glyphe reste visible pendant le repassage : ici
- * il n'y a rien à apprendre à tracer, seulement une association sens → forme à retrouver.
+ * Une fois le mot connu, il n'est **jamais** affiché avant d'être retrouvé — ni en chinois, ni en
+ * pinyin : il n'y a alors rien à apprendre à tracer, seulement une association sens → forme.
+ *
+ * Sa découverte, elle, se joue en deux temps comme celle d'un caractère : le mot est d'abord
+ * montré et repassé case par case, puis écrit de mémoire. Ce temps-là manquait, et la carte
+ * demandait d'écrire un mot que rien n'avait jamais enseigné. Savoir écrire 一, 点 et 儿 ne dit pas
+ * que « un peu » s'écrit 一点儿 : c'est précisément ce que la carte a à apprendre, et le déblocage
+ * par les caractères ne fait que garantir qu'aucune case ne sera un caractère neuf.
  *
  * Les cases s'enchainent : chaque caractère se valide séparément, avec le même canevas et le
  * même validateur que l'écriture d'un caractère isolé, et la case suivante ne s'ouvre qu'une
  * fois la précédente acceptée. Les échecs de toutes les cases s'additionnent en un seul compteur,
  * qui est ce que la note déduite regarde — se tromper deux fois sur la première case et une fois
- * sur la seconde doit peser comme trois échecs sur un caractère.
+ * sur la seconde doit peser comme trois échecs sur un caractère. Le **modèle**, lui, ne se partage
+ * pas : il revient dans la case où l'on bute, et dans elle seule. Compté globalement, deux échecs
+ * sur la première case offraient le modèle de toutes les suivantes, qu'on n'avait pas même
+ * essayées.
  */
 @Composable
 private fun WordCardContent(loaded: WordCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
     val key = "${index}:${loaded.card.itemId}:${loaded.card.phase}"
+    var stage by remember(key) {
+        mutableStateOf(if (loaded.card.phase == Phase.DISCOVERY) DiscoveryStage.TRACE else DiscoveryStage.FREE)
+    }
     var boxIndex by remember(key) { mutableIntStateOf(0) }
     var failedChecks by remember(key) { mutableIntStateOf(0) }
     var revealed by remember(key) { mutableStateOf(false) }
+    var progress by remember(key) { mutableStateOf(StrokeProgress(0, 0)) }
+    // Les cases où l'on s'est trompé : ce sont elles, et pas le mot entier, qu'on aura à repasser.
+    val missed = remember(key) { mutableStateListOf<Int>() }
 
-    val done = boxIndex >= loaded.boxes.size
-    val answered = done || revealed
+    val tracing = stage == DiscoveryStage.TRACE
+    val answered = !tracing && (boxIndex >= loaded.boxes.size || revealed)
+
+    // Le repassage passe d'une case à l'autre tout seul, puis rend la main à l'écriture de
+    // mémoire, qui reprend le mot depuis la première case. Le total nul marque une remise à zéro
+    // et ne déclenche rien : sans cette borne, l'effet relancé par la case suivante lirait encore
+    // le caractère complet de la précédente et sauterait une case.
+    LaunchedEffect(key, tracing, boxIndex, progress) {
+        if (!tracing || progress.total == 0 || !progress.isComplete) return@LaunchedEffect
+        delay(TRACE_HANDOVER_MILLIS)
+        progress = StrokeProgress(0, 0)
+        if (boxIndex + 1 < loaded.boxes.size) {
+            boxIndex++
+        } else {
+            boxIndex = 0
+            stage = DiscoveryStage.FREE
+            // Le rappel commence ici : ce qui précède était de la découverte, et la compter
+            // ferait passer tout mot neuf pour laborieusement retrouvé.
+            viewModel.restartClock()
+        }
+    }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -325,9 +366,46 @@ private fun WordCardContent(loaded: WordCard, index: Int, mode: SessionMode, vie
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         PhaseLabel(loaded.card)
-        WordPrompt(loaded, showAnswer = answered)
+        WordPrompt(loaded, showAnswer = tracing || answered, discovering = tracing)
 
-        if (answered) {
+        // Le rang n'est dit que s'il y a un rang à tenir : « Caractère 1 sur 1 » sur un mot
+        // d'un seul caractère n'annonce rien.
+        if (!answered && loaded.boxes.size > 1) Text(
+            "Caractère ${boxIndex + 1} sur ${loaded.boxes.size}",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        if (tracing) {
+            val box = loaded.boxes[boxIndex]
+            StrokeCanvas(
+                strokesJson = box.strokesJson,
+                mediansJson = box.mediansJson,
+                mode = GuideMode.TRACE,
+                showHint = true,
+                onProgress = { progress = it },
+                // La clé porte le rang de la case : sans elle, la case suivante rouvrirait le
+                // canevas déjà rempli par la précédente.
+                attemptKey = "$key@$boxIndex",
+                modifier = Modifier.widthIn(max = 360.dp)
+            )
+            VerdictMessage(progress.lastVerdict, progress)
+            Instruction(
+                "Repassez sur chaque caractère du mot ; vous l'écrirez ensuite de mémoire."
+            )
+        } else if (answered) {
+            // Après un mot manqué, on repasse les cases qui ont résisté. Un mot révélé les
+            // compte toutes à partir de celle où l'on a renoncé : les précédentes étaient justes.
+            val practice = remember(loaded, revealed, boxIndex) {
+                val indices = (missed + if (revealed) (boxIndex until loaded.boxes.size) else emptyList())
+                    .distinct()
+                    .sorted()
+                indices.map {
+                    val box = loaded.boxes[it]
+                    PracticeGlyph(box.detail.glyph, box.strokesJson, box.mediansJson)
+                }
+            }
+            ModelPractice(practice)
             Conclusion(
                 loaded = loaded,
                 viewModel = viewModel,
@@ -337,35 +415,31 @@ private fun WordCardContent(loaded: WordCard, index: Int, mode: SessionMode, vie
                 revealed = revealed
             )
         } else {
-            val box = loaded.boxes[boxIndex]
-            // Le rang n'est dit que s'il y a un rang à tenir : « Caractère 1 sur 1 » sur un mot
-            // d'un seul caractère n'annonce rien.
-            if (loaded.boxes.size > 1) Text(
-                "Caractère ${boxIndex + 1} sur ${loaded.boxes.size}",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
             WordBoxWriter(
-                // La clé porte le rang de la case : sans elle, la case suivante rouvrirait
-                // le canevas déjà rempli par la précédente.
                 key = "${key}#${boxIndex}",
-                box = box,
+                box = loaded.boxes[boxIndex],
                 onAccepted = { boxIndex++ },
-                onFailed = { failedChecks++ },
+                onFailed = {
+                    failedChecks++
+                    if (boxIndex !in missed) missed += boxIndex
+                },
                 onOverridden = {
                     failedChecks = (failedChecks - 1).coerceAtLeast(0)
+                    missed.remove(boxIndex)
                     boxIndex++
-                },
-                modelGiven = failedChecks >= MODEL_AFTER_FAILED_CHECKS
+                }
             )
             TextButton({ revealed = true }) { Text("Je ne me souviens plus") }
         }
     }
 }
 
-/** Le sens français, seul point de départ ; le mot lui-même n'arrive qu'à la correction. */
+/**
+ * Le sens français, seul point de départ ; le mot lui-même n'arrive qu'à la correction — ou
+ * d'emblée, quand la carte est là pour le faire découvrir.
+ */
 @Composable
-private fun WordPrompt(loaded: WordCard, showAnswer: Boolean) {
+private fun WordPrompt(loaded: WordCard, showAnswer: Boolean, discovering: Boolean = false) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             loaded.meanings.split(';').filter { it.isNotBlank() }.take(3).joinToString(" · "),
@@ -376,13 +450,20 @@ private fun WordPrompt(loaded: WordCard, showAnswer: Boolean) {
         if (showAnswer) {
             Text(loaded.hanzi, fontSize = 56.sp, fontWeight = FontWeight.Bold)
             Text(tonedPinyin(loaded.pinyin), style = MaterialTheme.typography.titleMedium)
+            if (discovering) Instruction("Voici comment ce sens s'écrit en chinois.")
         } else {
             Instruction("Écrivez ce mot en chinois, un caractère par case.")
         }
     }
 }
 
-/** Une case : le même canevas et le même validateur qu'un caractère isolé. */
+/**
+ * Une case : le même canevas et le même validateur qu'un caractère isolé.
+ *
+ * Ses échecs sont comptés ici autant que remontés à la carte : c'est cette case-là, et pas le mot
+ * entier, qui décide de rendre son modèle. Ils sont remontés malgré tout, parce que la note de la
+ * carte, elle, se juge sur le mot entier.
+ */
 @Composable
 private fun WordBoxWriter(
     key: String,
@@ -390,13 +471,14 @@ private fun WordBoxWriter(
     onAccepted: () -> Unit,
     onFailed: () -> Unit,
     /** La case est déclarée juste à la main : elle s'ouvre sur la suivante, sans compter d'échec. */
-    onOverridden: () -> Unit,
-    modelGiven: Boolean
+    onOverridden: () -> Unit
 ) {
     val writing = rememberFreeWriteState(key)
     var verdict by remember(key) { mutableStateOf<CharacterVerdict?>(null) }
+    var failures by remember(key) { mutableIntStateOf(0) }
     val medians = remember(box.mediansJson) { parseMedians(box.mediansJson) }
     val validator = remember { CharacterValidator() }
+    val modelGiven = failures >= MODEL_AFTER_FAILED_CHECKS
 
     FreeWriteCanvas(
         state = writing,
@@ -420,7 +502,10 @@ private fun WordBoxWriter(
         onClick = {
             val result = validator.validate(medians, writing.strokes.toList())
             verdict = result
-            if (result is CharacterVerdict.Accepted) onAccepted() else onFailed()
+            if (result is CharacterVerdict.Accepted) onAccepted() else {
+                failures++
+                onFailed()
+            }
         },
         enabled = !writing.isEmpty,
         modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
@@ -599,7 +684,7 @@ private fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode,
 private const val MODEL_AFTER_FAILED_CHECKS = 2
 
 /** Le temps de voir le caractère se terminer avant que le canevas ne se vide. */
-private const val TRACE_HANDOVER_MILLIS = 700L
+internal const val TRACE_HANDOVER_MILLIS = 700L
 
 @Composable
 private fun Instruction(text: String) = Text(
