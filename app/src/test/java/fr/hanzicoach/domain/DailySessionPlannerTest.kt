@@ -36,7 +36,7 @@ class DailySessionPlannerTest {
         newSentencesPerDay: Int = 0,
         targetLevel: Int = 3,
         budgetSeconds: Int = budget,
-        answeredToday: Set<String> = emptySet()
+        playedToday: List<PlayedCard> = emptyList()
     ) = PlannerInput(
         now = now, budgetSeconds = budgetSeconds, newCharsPerDay = newCharsPerDay,
         newWordsPerDay = newWordsPerDay, newSentencesPerDay = newSentencesPerDay,
@@ -45,8 +45,17 @@ class DailySessionPlannerTest {
         neverSeenWords = neverSeenWords, neverSeenSentences = neverSeenSentences,
         introducedToday = introducedToday, introducedWordsToday = introducedWordsToday,
         introducedSentencesToday = introducedSentencesToday,
-        answeredToday = answeredToday
+        playedToday = playedToday
     )
+
+    /** Une carte déjà jouée aujourd'hui : par défaut la révision d'un caractère. */
+    private fun played(
+        id: String,
+        skill: Skill = Skill.WRITING,
+        phase: Phase = Phase.REVIEW,
+        itemType: ItemType = ItemType.CHARACTER,
+        size: Int = 6
+    ) = PlayedCard(itemId = id, itemType = itemType, skill = skill, phase = phase, size = size)
 
     private fun dueSentenceState(index: Int, stability: Double = 2.0, level: Int = 1) =
         LearningState(
@@ -139,22 +148,98 @@ class DailySessionPlannerTest {
         // dans la première, et ses deux autres compétences — échues le même jour puisque le
         // triage les a amorcées ensemble — cessaient alors d'être masquées.
         val states = listOf(dueState(1, Skill.TONE), dueState(1, Skill.WRITING))
-        val plan = planner.plan(input(states = states, answeredToday = setOf("char-1")))
+        val plan = planner.plan(input(states = states, playedToday = listOf(played("char-1"))))
         assertEquals(0, plan.countIn(Phase.REVIEW))
     }
 
     @Test
     fun `a claim already verified today is not asked again the same day`() {
         val claims = listOf(ClaimedCharacter(ref(1), Claim.RECOGNISED, now.minus(1, ChronoUnit.HOURS)))
-        val plan = planner.plan(input(claims = claims, answeredToday = setOf("char-1")))
+        val played = played("char-1", skill = Skill.RECOGNITION, phase = Phase.VERIFICATION)
+        val plan = planner.plan(input(claims = claims, playedToday = listOf(played)))
         assertEquals(0, plan.countIn(Phase.VERIFICATION))
     }
 
     @Test
     fun `what was worked today does not block the rest of the queue`() {
         val states = (1..4).map { dueState(it) }
-        val plan = planner.plan(input(states = states, answeredToday = setOf("char-1", "char-2")))
+        val plan = planner.plan(input(states = states, playedToday = listOf(played("char-1"), played("char-2"))))
         assertEquals(2, plan.countIn(Phase.REVIEW))
+    }
+
+    /**
+     * Le bug de la séance sans fin : quitter après quelques cartes et revenir en reproposait
+     * autant qu'au départ. Les cartes faites disparaissaient bien de la file, mais le budget
+     * qu'elles avaient consommé était aussitôt rendu à d'autres révisions dues.
+     */
+    @Test
+    fun `resuming the day does not refill the session with fresh cards`() {
+        val states = (1..200).map { dueState(it) }
+        val full = planner.plan(input(states = states))
+        val donePart = full.cards.take(5)
+
+        val resumed = planner.plan(
+            input(states = states, playedToday = donePart.map { played(it.itemId) })
+        )
+
+        assertEquals(full.cards.size - donePart.size, resumed.cards.size)
+        assertEquals(full.cards.drop(5).map { it.itemId }.toSet(), resumed.cards.map { it.itemId }.toSet())
+    }
+
+    /**
+     * Ce que la journée a déjà coûté se déduit phase par phase, et non du seul total : les parts
+     * de vérification et de découverte se recalculent sinon sur un budget regonflé, et la journée
+     * en joue plus que ce que ses parts prévoyaient.
+     */
+    @Test
+    fun `a phase resumed mid-day keeps its share of the day, not of what is left`() {
+        val claims = (1..600).map { ClaimedCharacter(ref(it), Claim.RECOGNISED, now.minus(1, ChronoUnit.DAYS)) }
+        val full = planner.plan(input(claims = claims))
+        val doneVerifications = full.cards.filter { it.phase == Phase.VERIFICATION }.take(4)
+
+        val resumed = planner.plan(
+            input(
+                claims = claims.filterNot { claim -> doneVerifications.any { it.itemId == claim.ref.id } },
+                playedToday = doneVerifications.map {
+                    played(it.itemId, skill = Skill.RECOGNITION, phase = Phase.VERIFICATION)
+                }
+            )
+        )
+
+        assertEquals(
+            full.countIn(Phase.VERIFICATION) - doneVerifications.size,
+            resumed.countIn(Phase.VERIFICATION)
+        )
+    }
+
+    /** Le budget du jour épuisé, la séance n'a plus rien à proposer — même s'il reste des dus. */
+    @Test
+    fun `a day worked to its budget proposes nothing more`() {
+        val states = (1..200).map { dueState(it) }
+        val full = planner.plan(input(states = states))
+
+        val resumed = planner.plan(input(states = states, playedToday = full.cards.map { played(it.itemId) }))
+
+        assertTrue(resumed.cards.isEmpty())
+    }
+
+    @Test
+    fun `a new character discovered today is charged at its own price`() {
+        // Le prix d'une découverte suit le nombre de traits : le budget rendu doit être celui-là,
+        // sans quoi la part de découverte du jour se rouvrirait pour un caractère déjà appris.
+        val plan = planner.plan(
+            input(
+                neverSeen = (2..50).map { ref(it, strokes = 20) },
+                newCharsPerDay = 5,
+                introducedToday = 1,
+                playedToday = listOf(
+                    played("char-1", phase = Phase.DISCOVERY, size = 20)
+                )
+            )
+        )
+        // 15 min → 315 s de découverte, moins les 75 s d'un caractère de vingt traits : il en
+        // reste de quoi en introduire trois, pas les quatre que le quota autoriserait encore.
+        assertEquals(3, plan.countIn(Phase.DISCOVERY))
     }
 
     @Test

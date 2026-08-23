@@ -28,6 +28,22 @@ data class SessionPlan(val cards: List<Card>) {
     fun countIn(phase: Phase) = cards.count { it.phase == phase }
 }
 
+/**
+ * Une carte déjà jouée aujourd'hui, réduite à ce qui permet d'en retrouver le prix.
+ *
+ * Le journal de révision ne garde pas le coût estimé d'une carte, seulement de quoi le
+ * recalculer : c'est ce que cette vue porte. `size` est la mesure dont dépend le prix d'une
+ * découverte — le nombre de traits pour un caractère, le nombre de cases pour un mot ; les autres
+ * cartes se tarifent sur la seule compétence et l'ignorent.
+ */
+data class PlayedCard(
+    val itemId: String,
+    val itemType: ItemType,
+    val skill: Skill,
+    val phase: Phase,
+    val size: Int = 0
+)
+
 /** Ce que le planificateur doit connaître de l'état actuel. */
 data class PlannerInput(
     val now: Instant,
@@ -66,17 +82,27 @@ data class PlannerInput(
     /** Nouvelles phrases déjà introduites aujourd'hui. */
     val introducedSentencesToday: Int = 0,
     /**
-     * Ce qui a déjà été travaillé aujourd'hui dans une séance du jour.
+     * Ce qui a déjà été joué aujourd'hui dans une séance du jour, dans l'ordre.
      *
-     * Rien de tout cela ne doit revenir avant demain, quelle que soit la compétence par laquelle
+     * Cette liste sert deux fois. Elle dit d'abord ce qu'il ne faut pas reproposer : rien de ce
+     * qui a été travaillé ne doit revenir avant demain, quelle que soit la compétence par laquelle
      * on y reviendrait. C'est ce qui manquait pour qu'une séance en appelle aussitôt une autre :
      * un caractère déclaré au triage y porte trois états échus le même jour, dont un seul — la
      * reconnaissance — passe en vérification. La vérification faite, les deux autres cessaient
      * d'être masqués et redevenaient éligibles sur-le-champ, si bien que la séance suivante
      * rejouait exactement les caractères qu'on venait de terminer.
+     *
+     * Elle dit ensuite ce que la journée a **déjà coûté**, ce qui est tout aussi nécessaire : le
+     * budget est un budget de journée, pas de lancement. Sans cette déduction, les cartes faites
+     * disparaissaient bien de la séance suivante, mais le budget libéré était aussitôt rempli par
+     * d'autres révisions dues — quitter après cinq cartes et revenir en reproposait autant qu'au
+     * départ, et la séance du jour ne se terminait jamais.
      */
-    val answeredToday: Set<String> = emptySet()
-)
+    val playedToday: List<PlayedCard> = emptyList()
+) {
+    /** Les objets déjà travaillés aujourd'hui, toutes compétences confondues. */
+    val answeredToday: Set<String> = playedToday.mapTo(mutableSetOf()) { it.itemId }
+}
 
 data class ClaimedCharacter(val ref: CharacterRef, val claim: Claim, val dueAt: Instant)
 
@@ -117,8 +143,15 @@ class DailySessionPlanner(
         val cards = mutableListOf<Card>()
         val statesByKey = input.states.associateBy { it.itemId to it.skill }
 
+        // Ce que la journée a déjà dépensé, phase par phase : le budget est celui de la journée,
+        // et chaque phase reprend le sien là où la séance précédente l'avait laissé. Compté
+        // globalement, une phase entamée le matin aurait vu sa part recalculée sur le budget
+        // restant, donc regonflée, et le total du jour aurait dérivé à chaque interruption.
+        val spentToday = input.playedToday.groupingBy { it.phase }.fold(0) { acc, played -> acc + costOf(played) }
+
         // 1. Vérification — les déclarations du triage, échues, à confirmer.
-        val verificationBudget = (input.budgetSeconds * verificationShare).toInt()
+        val verificationBudget =
+            (input.budgetSeconds * verificationShare).toInt() - spentToday.getOrDefault(Phase.VERIFICATION, 0)
         var spent = 0
         for (claimed in input.unverifiedClaims.sortedBy { it.dueAt }) {
             if (claimed.dueAt.isAfter(input.now)) continue
@@ -162,16 +195,20 @@ class DailySessionPlanner(
 
         cards += discoveryCards(
             listOf(
-                newCharacters.map { Card(it.id, ItemType.CHARACTER, Skill.WRITING, Phase.DISCOVERY, discoveryCost(it)) },
-                newWords.map { Card(it.id, ItemType.WORD, Skill.WORD_PRODUCTION, Phase.DISCOVERY, wordDiscoveryCost(it)) },
+                newCharacters.map {
+                    Card(it.id, ItemType.CHARACTER, Skill.WRITING, Phase.DISCOVERY, discoveryCost(it.strokeCount))
+                },
+                newWords.map {
+                    Card(it.id, ItemType.WORD, Skill.WORD_PRODUCTION, Phase.DISCOVERY, wordDiscoveryCost(it.charCount))
+                },
                 newSentences.map { Card(it.id, ItemType.SENTENCE, Skill.CLOZE, Phase.DISCOVERY, COST_CLOZE) }
             ),
-            (input.budgetSeconds * discoveryShare).toInt()
+            (input.budgetSeconds * discoveryShare).toInt() - spentToday.getOrDefault(Phase.DISCOVERY, 0)
         )
 
         // Le reste du budget va aux révisions, y compris ce que les phases précédentes n'ont pas
         // consommé : un budget non dépensé serait du temps d'étude perdu.
-        var remaining = input.budgetSeconds - cards.sumOf { it.estimatedSeconds }
+        var remaining = input.budgetSeconds - spentToday.values.sum() - cards.sumOf { it.estimatedSeconds }
         for (state in due) {
             val cost = reviewCost(state.skill)
             if (cost > remaining) continue
@@ -248,6 +285,9 @@ class DailySessionPlanner(
      * - **Les difficultés d'abord.** L'ordre suit un score de fragilité — rechutes, difficulté
      *   FSRS, probabilité de rappel actuelle — plutôt que l'échéance, qui ne veut plus rien dire
      *   hors du calendrier de révision.
+     * - **Le budget du jour ne la concerne pas.** Elle dispose du budget entier quoi qu'on ait
+     *   déjà fait, là où la séance du jour déduit ce qu'elle a coûté : elle est justement ce qu'on
+     *   vient chercher une fois la séance du jour épuisée.
      *
      * Une seule carte par caractère : les trois compétences partagent ici le même exercice
      * d'écriture, et se les voir enchaîner sur le même caractère n'apprendrait rien de plus.
@@ -330,9 +370,24 @@ class DailySessionPlanner(
         return result
     }
 
+    /**
+     * Ce qu'une carte déjà jouée aujourd'hui a retiré au budget du jour.
+     *
+     * Le prix est reconstruit et non relu : le journal de révision garde la compétence, la nature
+     * et la phase d'une réponse, pas le coût que le planificateur lui avait donné. C'est donc ici
+     * — et seulement ici — que les deux doivent rester d'accord, sans quoi la séance du jour se
+     * rallongerait ou se raccourcirait à chaque interruption.
+     */
+    private fun costOf(played: PlayedCard): Int = when {
+        played.phase != Phase.DISCOVERY -> reviewCost(played.skill)
+        played.itemType == ItemType.CHARACTER -> discoveryCost(played.size)
+        played.itemType == ItemType.WORD -> wordDiscoveryCost(played.size)
+        else -> COST_CLOZE
+    }
+
     /** Découvrir un caractère coûte d'autant plus cher qu'il a de traits à apprendre. */
-    private fun discoveryCost(ref: CharacterRef) =
-        (COST_DISCOVERY_BASE + ref.strokeCount * COST_PER_STROKE).coerceAtMost(COST_DISCOVERY_MAX)
+    private fun discoveryCost(strokeCount: Int) =
+        (COST_DISCOVERY_BASE + strokeCount * COST_PER_STROKE).coerceAtMost(COST_DISCOVERY_MAX)
 
     /**
      * Découvrir un mot coûte moins cher que ses caractères pris un à un : ils sont déjà tous
@@ -345,8 +400,8 @@ class DailySessionPlanner(
      * reconnaître dans un mot — mais il n'est pas gratuit, et l'ignorer faisait déborder la
      * séance de la durée de tous les mots du jour.
      */
-    private fun wordDiscoveryCost(ref: WordRef) =
-        COST_WORD_DISCOVERY_BASE + ref.charCount * (COST_WORD_TRACE + COST_WORD_PRODUCTION)
+    private fun wordDiscoveryCost(charCount: Int) =
+        COST_WORD_DISCOVERY_BASE + charCount * (COST_WORD_TRACE + COST_WORD_PRODUCTION)
 
     private fun reviewCost(skill: Skill) = when (skill) {
         Skill.RECOGNITION -> COST_RECOGNITION

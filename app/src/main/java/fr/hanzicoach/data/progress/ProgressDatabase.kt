@@ -81,6 +81,9 @@ data class KnowledgeClaimEntity(
 )
 
 data class MasteryRow(val itemId: String, val skill: String, val stabilityDays: Double, val lapses: Int, val dueEpochMillis: Long)
+
+/** Une réponse du jour, réduite à ce que le planificateur en fait (voir [ProgressDao.playedSince]). */
+data class PlayedCardRow(val itemId: String, val itemType: String, val skill: String, val phase: String)
 data class LevelProgress(val level: Int, val mastered: Int, val learning: Int)
 data class DailyCount(val day: String, val total: Int)
 
@@ -123,17 +126,6 @@ interface ProgressDao {
     fun dailyCounts(since: Long): Flow<List<DailyCount>>
 
     /**
-     * Nouveautés introduites aujourd'hui, **par nature**. Les quotas sont distincts — tant de
-     * caractères neufs et tant de mots neufs par jour —, donc un compteur unique laisserait une
-     * nature dévorer le quota de l'autre.
-     */
-    @Query(
-        """SELECT COUNT(*) FROM review_events
-           WHERE phase = 'DISCOVERY' AND itemType = :itemType AND reviewedAt >= :dayStart"""
-    )
-    suspend fun introducedSince(dayStart: Long, itemType: String): Int
-
-    /**
      * Cartes de la séance du jour déjà répondues. La révision libre en est exclue : c'est elle
      * qui permet d'enchaîner les séances, elle ne peut donc pas servir à décider que la séance
      * du jour est faite.
@@ -142,16 +134,21 @@ interface ProgressDao {
     suspend fun answeredSince(dayStart: Long): Int
 
     /**
-     * Ce qui a déjà été travaillé aujourd'hui, toutes natures et compétences confondues.
+     * Les cartes de la séance du jour déjà jouées aujourd'hui, dans l'ordre où elles l'ont été.
+     *
+     * Une seule lecture répond à tout ce que le planificateur doit savoir de la journée écoulée :
+     * ce qui ne doit pas revenir, combien de nouveautés ont été introduites par nature, et ce que
+     * tout cela a coûté au budget du jour. Les répétitions comptent — une carte ratée puis
+     * rejouée en rattrapage a bien été travaillée deux fois.
      *
      * La révision libre en est exclue, comme partout ailleurs : elle ne doit rien retirer de la
      * séance du jour, sans quoi s'entraîner le matin ferait disparaître le programme du soir.
      */
     @Query(
-        """SELECT DISTINCT itemId FROM review_events
-           WHERE reviewedAt >= :dayStart AND phase <> 'PRACTICE'"""
+        """SELECT itemId, itemType, skill, phase FROM review_events
+           WHERE reviewedAt >= :dayStart AND phase <> 'PRACTICE' ORDER BY id"""
     )
-    suspend fun itemsAnsweredSince(dayStart: Long): List<String>
+    suspend fun playedSince(dayStart: Long): List<PlayedCardRow>
 
     /** Caractères déjà rencontrés, seuls candidats possibles à la révision libre. */
     @Query("SELECT COUNT(DISTINCT itemId) FROM learning_states WHERE itemType = 'CHARACTER'")

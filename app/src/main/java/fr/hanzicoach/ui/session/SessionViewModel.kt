@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
 
@@ -203,10 +204,26 @@ class SessionViewModel(
     private var startedRun: Int? = null
     private var loading: Job? = null
 
+    /**
+     * Rang de la carte déjà enregistrée, ou `null` tant que celle qui est à l'écran ne l'est pas.
+     *
+     * Une carte s'enregistre dès qu'elle est jugée, pas quand on passe à la suivante : quitter la
+     * séance sur une correction affichée effaçait sinon le travail qu'on venait de faire, et
+     * l'application reproposait la carte le lendemain comme si de rien n'était. Le rang suffit à
+     * garantir qu'elle ne compte qu'une fois — la conclusion se recompose, et une carte rejouée en
+     * rattrapage revient plus loin dans la file, donc à un autre rang.
+     */
+    private var judgedIndex: Int? = null
+
+    /** Enregistrement en cours de la carte affichée, que la suivante attend (voir [next]). */
+    private var judging: Job? = null
+
     /** Compose la séance du lancement demandé, si ce n'est pas déjà celle qui est en cours. */
     fun start(runId: Int) {
         if (startedRun == runId) return
         startedRun = runId
+        judgedIndex = null
+        judging = null
         loading?.cancel()
         // Remise à zéro immédiate : la composition suivante ne doit pas voir un instant le
         // résumé de la séance précédente pendant que la nouvelle se prépare.
@@ -233,30 +250,40 @@ class SessionViewModel(
         judgedAt = null
     }
 
+    /**
+     * Charge la carte du rang courant, en sautant celles que le catalogue ne sait pas montrer.
+     *
+     * Chaque écriture repart de l'état le plus récent plutôt que d'un instantané pris avant les
+     * appels au catalogue : l'enregistrement de la carte précédente peut se terminer pendant
+     * ceux-ci, et repartir de l'instantané effacerait ce qu'il vient d'y inscrire — le compteur de
+     * réponses de la séance et le rattrapage d'une carte ratée.
+     */
     private suspend fun loadCurrent() {
-        val current = _state.value
-        val card = current.plan.cards.getOrNull(current.index)
-        if (card == null) {
-            _state.value = current.copy(loaded = null, finished = true)
+        while (true) {
+            val current = _state.value
+            val card = current.plan.cards.getOrNull(current.index)
+            if (card == null) {
+                _state.update { it.copy(loaded = null, finished = true) }
+                return
+            }
+            // La compétence passe avant la nature : la prononciation se demande de la même façon
+            // pour un caractère et pour un mot, quand tout le reste diffère de l'une à l'autre.
+            val loaded = when {
+                card.skill == Skill.TONE -> loadPinyin(card)
+                card.skill == Skill.RECOGNITION -> loadRecognition(card)
+                card.itemType == ItemType.WORD -> loadWord(card)
+                card.itemType == ItemType.SENTENCE -> loadSentence(card)
+                else -> loadCharacter(card)
+            }
+            if (loaded == null) {
+                // Catalogue incohérent : on saute la carte plutôt que de bloquer la séance.
+                _state.update { it.copy(index = it.index + 1) }
+                continue
+            }
+            restartClock()
+            _state.update { it.copy(loaded = loaded) }
             return
         }
-        // La compétence passe avant la nature : la prononciation se demande de la même façon
-        // pour un caractère et pour un mot, quand tout le reste diffère de l'une à l'autre.
-        val loaded = when {
-            card.skill == Skill.TONE -> loadPinyin(card)
-            card.skill == Skill.RECOGNITION -> loadRecognition(card)
-            card.itemType == ItemType.WORD -> loadWord(card)
-            card.itemType == ItemType.SENTENCE -> loadSentence(card)
-            else -> loadCharacter(card)
-        }
-        if (loaded == null) {
-            // Catalogue incohérent : on saute la carte plutôt que de bloquer la séance.
-            _state.value = current.copy(index = current.index + 1)
-            loadCurrent()
-            return
-        }
-        restartClock()
-        _state.value = current.copy(loaded = loaded)
     }
 
     private suspend fun loadCharacter(card: Card): CharacterCard? {
@@ -362,13 +389,22 @@ class SessionViewModel(
         )
     }
 
-    /** Note la carte courante et passe à la suivante. */
-    fun answer(rating: Rating, failedChecks: Int, hintsUsed: Int) {
+    /**
+     * Enregistre la carte courante sur-le-champ, sans attendre qu'on demande la suivante.
+     *
+     * Appelé dès que la carte est jugée, c'est-à-dire au moment où sa correction s'affiche. La
+     * séance ne montre plus rien à faire à cet instant : ce qui suit — lire la conclusion, appuyer
+     * sur « Continuer » — ne change plus ni la note ni la mesure, et attendre ce geste pour écrire
+     * revenait à perdre la carte de qui quitte la séance une fois sa réponse corrigée.
+     */
+    fun judge(rating: Rating, failedChecks: Int, hintsUsed: Int) {
         val current = _state.value
         val loaded = current.loaded ?: return
+        if (judgedIndex == current.index) return
+        judgedIndex = current.index
         val elapsed = (judgedAt ?: System.currentTimeMillis()) - cardStartedAt
         val run = startedRun
-        viewModelScope.launch {
+        judging = viewModelScope.launch {
             val settings = settingsRepository.settings.first()
             val attempt = Attempt(
                 strokeCount = loaded.strokeCount,
@@ -394,15 +430,32 @@ class SessionViewModel(
             // La séance a pu être relancée pendant l'enregistrement : la réponse compte, mais
             // elle n'a plus à faire avancer un état qui n'est plus le sien.
             if (startedRun != run) return@launch
-            // Une carte oubliée revient en fin de séance plutôt que d'être perdue pour la journée.
-            val plan = if (rating == Rating.AGAIN) planner.requeueFailed(current.plan, loaded.card) else current.plan
-            _state.value = current.copy(
-                plan = plan,
-                index = current.index + 1,
-                answered = current.answered + 1,
-                correct = current.correct + if (rating != Rating.AGAIN) 1 else 0,
-                secondsSpent = current.secondsSpent + (elapsed / 1000).toInt()
-            )
+            // L'état est relu au dernier moment plutôt que capturé plus haut : « Continuer » a pu
+            // être demandé pendant l'enregistrement, et repartir de l'ancien état ramènerait la
+            // séance à la carte précédente.
+            _state.update { state ->
+                state.copy(
+                    // Une carte oubliée revient en fin de séance plutôt que d'être perdue pour la journée.
+                    plan = if (rating == Rating.AGAIN) planner.requeueFailed(state.plan, loaded.card) else state.plan,
+                    answered = state.answered + 1,
+                    correct = state.correct + if (rating != Rating.AGAIN) 1 else 0,
+                    secondsSpent = state.secondsSpent + (elapsed / 1000).toInt()
+                )
+            }
+        }
+    }
+
+    /**
+     * Passe à la carte suivante. Celle qu'on quitte est déjà enregistrée (voir [judge]).
+     *
+     * L'enregistrement en cours est attendu, si vite qu'on ait appuyé : c'est lui qui remet une
+     * carte ratée en fin de file, et avancer avant qu'il n'ait rendu la main sur la dernière carte
+     * de la séance afficherait le résumé d'une séance à laquelle il reste un rattrapage.
+     */
+    fun next() {
+        viewModelScope.launch {
+            judging?.join()
+            _state.update { it.copy(index = it.index + 1) }
             loadCurrent()
         }
     }

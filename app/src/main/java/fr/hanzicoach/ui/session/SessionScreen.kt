@@ -143,6 +143,7 @@ private fun RecognitionCardContent(loaded: RecognitionCard, index: Int, mode: Se
             )
             Conclusion(
                 loaded = loaded,
+                index = index,
                 viewModel = viewModel,
                 practice = mode.isPractice,
                 failedChecks = rejected.size,
@@ -256,6 +257,7 @@ private fun CharacterCardContent(loaded: CharacterCard, index: Int, mode: Sessio
                 )
                 Conclusion(
                     loaded = loaded,
+                    index = index,
                     viewModel = viewModel,
                     practice = mode.isPractice,
                     failedChecks = failedChecks,
@@ -408,6 +410,7 @@ private fun WordCardContent(loaded: WordCard, index: Int, mode: SessionMode, vie
             ModelPractice(practice)
             Conclusion(
                 loaded = loaded,
+                index = index,
                 viewModel = viewModel,
                 practice = mode.isPractice,
                 failedChecks = failedChecks,
@@ -562,6 +565,7 @@ private fun ClozeCardContent(loaded: ClozeCard, index: Int, mode: SessionMode, v
             )
             Conclusion(
                 loaded = loaded,
+                index = index,
                 viewModel = viewModel,
                 practice = mode.isPractice,
                 failedChecks = attempts,
@@ -642,6 +646,7 @@ private fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode,
             )
             Conclusion(
                 loaded = loaded,
+                index = index,
                 viewModel = viewModel,
                 practice = mode.isPractice,
                 failedChecks = attempts,
@@ -859,10 +864,20 @@ private fun VerdictMessage(verdict: StrokeVerdict?, progress: StrokeProgress) {
  * La note FSRS n'est plus demandée. La V1 posait « Vous en souveniez-vous ? » et proposait
  * quatre boutons alors qu'elle venait de mesurer, trait par trait, la réponse à sa propre
  * question : traits ratés, indices consommés, temps passé. Elle est maintenant déduite.
+ *
+ * La carte est enregistrée dès que cette conclusion paraît, et non au moment où « Continuer » est
+ * pressé : ce bouton ne fait qu'avancer. Ce qui est fait est fait — quitter la séance sur une
+ * correction affichée ne doit pas effacer la carte qu'on vient de travailler.
  */
 @Composable
 private fun Conclusion(
     loaded: LoadedCard,
+    /**
+     * Rang de la carte dans la séance. Il est ce qui distingue deux passages : une carte ratée
+     * deux fois de suite revient en rattrapage à l'identique, et l'enregistrement du second
+     * passage ne partirait pas si rien ne le séparait du premier.
+     */
+    index: Int,
     viewModel: SessionViewModel,
     /** Révision libre : la carte se corrige comme les autres, mais ne planifie rien. */
     practice: Boolean,
@@ -874,6 +889,7 @@ private fun Conclusion(
     val rating = remember(loaded, failedChecks, hintsUsed, revealed) {
         viewModel.deducedRating(failedChecks, hintsUsed, revealed)
     }
+    LaunchedEffect(index, loaded, rating) { viewModel.judge(rating, failedChecks, hintsUsed) }
     val subject = when (loaded.card.itemType) {
         ItemType.WORD -> "le mot"
         ItemType.SENTENCE -> "la phrase"
@@ -911,7 +927,7 @@ private fun Conclusion(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Button(
-            onClick = { viewModel.answer(rating, failedChecks, hintsUsed) },
+            onClick = viewModel::next,
             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
         ) {
             Text("Continuer")

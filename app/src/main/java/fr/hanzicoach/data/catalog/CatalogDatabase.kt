@@ -212,6 +212,14 @@ interface CatalogDao {
     )
     suspend fun wordRefsByLevel(maxLevel: Int, limit: Int, offset: Int): List<WordRefRow>
 
+    /**
+     * Pendant de [refsFor] pour le vocabulaire : de quoi retrouver la taille d'un mot désigné par
+     * son seul identifiant. `charCount` se lit sur l'écriture, comme dans [wordRefsByLevel], et
+     * non sur les lignes de jointure : 妈妈 n'en tient qu'une pour deux cases.
+     */
+    @Query("SELECT id, level, LENGTH(hanzi) AS charCount FROM vocabulary WHERE id IN (:ids)")
+    suspend fun wordRefsFor(ids: List<String>): List<WordRefRow>
+
     @Query("SELECT * FROM vocabulary WHERE id = :id")
     suspend fun wordDetail(id: String): VocabularyEntity?
 

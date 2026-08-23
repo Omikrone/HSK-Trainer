@@ -98,7 +98,8 @@ class LearningRepository(
         // est la seule phase à laquelle cette règle ne s'appliquait pas, faute d'en avoir jamais
         // eu besoin — un caractère vérifié le matin ne pouvait pas être un caractère neuf. Il
         // peut l'être maintenant, et reviendrait donc le jour même par une autre porte.
-        val answeredToday = progress.itemsAnsweredSince(startOfToday(now)).toSet()
+        val playedToday = playedToday(startOfToday(now))
+        val answeredToday = playedToday.mapTo(mutableSetOf()) { it.itemId }
         val writingCovered = stateRows
             .filter { it.itemType == ItemType.CHARACTER.name && it.skill == Skill.WRITING.name }
             .map { it.itemId }
@@ -134,11 +135,42 @@ class LearningRepository(
             neverSeenSentences = nextNewSentences(
                 level, seenSentences, settings.newSentencesPerDay, writtenChars, validatedWords
             ),
-            introducedToday = progress.introducedSince(startOfToday(now), ItemType.CHARACTER.name),
-            introducedWordsToday = progress.introducedSince(startOfToday(now), ItemType.WORD.name),
-            introducedSentencesToday = progress.introducedSince(startOfToday(now), ItemType.SENTENCE.name),
-            answeredToday = answeredToday
+            introducedToday = playedToday.countIntroduced(ItemType.CHARACTER),
+            introducedWordsToday = playedToday.countIntroduced(ItemType.WORD),
+            introducedSentencesToday = playedToday.countIntroduced(ItemType.SENTENCE),
+            playedToday = playedToday
         )
+    }
+
+    private fun List<PlayedCard>.countIntroduced(itemType: ItemType) =
+        count { it.phase == Phase.DISCOVERY && it.itemType == itemType }
+
+    /**
+     * Les cartes déjà jouées aujourd'hui, tarifables.
+     *
+     * Le journal ne retient pas ce qu'une carte avait coûté, seulement de quoi le recalculer — et
+     * le prix d'une découverte dépend d'une mesure qui vit dans le catalogue : le nombre de traits
+     * d'un caractère, le nombre de cases d'un mot. Ces deux relevés-là sont donc les seuls à
+     * demander un aller-retour, sur les quelques nouveautés du jour et sur elles seules.
+     */
+    private suspend fun playedToday(dayStart: Long): List<PlayedCard> {
+        val rows = progress.playedSince(dayStart)
+        val discovered = rows.filter { it.phase == Phase.DISCOVERY.name }
+        val charIds = discovered.filter { it.itemType == ItemType.CHARACTER.name }.map { it.itemId }.distinct()
+        val wordIds = discovered.filter { it.itemType == ItemType.WORD.name }.map { it.itemId }.distinct()
+        val sizes = buildMap {
+            if (charIds.isNotEmpty()) catalog.refsFor(charIds).forEach { put(it.id, it.strokeCount) }
+            if (wordIds.isNotEmpty()) catalog.wordRefsFor(wordIds).forEach { put(it.id, it.charCount) }
+        }
+        return rows.map {
+            PlayedCard(
+                itemId = it.itemId,
+                itemType = ItemType.valueOf(it.itemType),
+                skill = Skill.valueOf(it.skill),
+                phase = Phase.valueOf(it.phase),
+                size = sizes[it.itemId] ?: 0
+            )
+        }
     }
 
     /**
