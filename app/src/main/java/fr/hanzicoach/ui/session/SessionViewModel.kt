@@ -381,7 +381,13 @@ class SessionViewModel(
             PinyinCard(card, word.hanzi, listOf(word.pinyin), word.meanings, word.level)
         }
         ItemType.CHARACTER -> catalog.detail(card.itemId)?.let { detail ->
-            val readings = catalog.readingsOf(detail.glyph).ifEmpty { listOf(detail.pinyin) }
+            // Deux lectures ne sont deux réponses que si elles se prononcent différemment. Le
+            // même son écrit de deux façons — `dian3` et `diǎn` — n'en fait qu'une, et la
+            // correction annonçait « diǎn ou diǎn » là où il n'y avait rien à opposer. La forme
+            // accentuée sert de témoin : c'est celle vers laquelle les deux notations se ramènent.
+            val readings = catalog.readingsOf(detail.glyph)
+                .distinctBy(PinyinFormatter::display)
+                .ifEmpty { listOf(detail.pinyin) }
             PinyinCard(card, detail.glyph, readings, detail.meanings, detail.level)
         }
         // Une phrase n'a pas de lecture à demander : le cas ne se présente pas, la compétence
@@ -455,7 +461,11 @@ class SessionViewModel(
     /** Passe à la carte suivante. Celle qu'on quitte est déjà enregistrée (voir [judge]). */
     fun next() {
         viewModelScope.launch {
-            _state.update { it.copy(index = it.index + 1) }
+            // `judged` retombe en même temps que le rang avance, et non plus une fois la carte
+            // suivante chargée : entre les deux, la carte quittée était comptée deux fois — une
+            // fois par son rang, une fois par son jugement —, et le compte des cartes restantes
+            // perdait une unité le temps d'un aller-retour en base avant de la retrouver.
+            _state.update { it.copy(index = it.index + 1, judged = false) }
             loadCurrent()
         }
     }

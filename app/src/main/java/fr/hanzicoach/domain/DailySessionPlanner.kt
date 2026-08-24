@@ -1,6 +1,7 @@
 package fr.hanzicoach.domain
 
 import java.time.Instant
+import java.util.IdentityHashMap
 
 /** Un caractère candidat, réduit à ce dont le planificateur a besoin. */
 data class CharacterRef(val id: String, val level: Int, val introOrder: Int, val strokeCount: Int)
@@ -143,16 +144,23 @@ class DailySessionPlanner(
         val cards = mutableListOf<Card>()
         val statesByKey = input.states.associateBy { it.itemId to it.skill }
 
-        // Ce que la journée a déjà dépensé, phase par phase : le budget est celui de la journée,
-        // et chaque phase reprend le sien là où la séance précédente l'avait laissé. Compté
-        // globalement, une phase entamée le matin aurait vu sa part recalculée sur le budget
-        // restant, donc regonflée, et le total du jour aurait dérivé à chaque interruption.
-        val spentToday = input.playedToday.groupingBy { it.phase }.fold(0) { acc, played -> acc + costOf(played) }
+        // Les cartes déjà faites aujourd'hui, reconstruites telles que la séance les avait
+        // posées. Elles ne seront pas rendues — elles sont faites — mais elles sont replacées
+        // dans le plan avant d'en être retirées, et c'est ce qui donne à la journée **une seule
+        // séance** au lieu d'une nouvelle à chaque reprise. Recomposer à partir du seul reste
+        // suffisait à en changer l'ordre : les files de découverte et de vérification repartent
+        // de leur premier tour, si bien qu'un caractère et un mot échangeaient leurs places, et
+        // qu'une carte annoncée pour tout de suite se retrouvait dix cartes plus loin.
+        val played = input.playedToday.map {
+            Card(it.itemId, it.itemType, it.skill, it.phase, costOf(it))
+        }
+        val playedByPhase = played.groupBy { it.phase }
 
         // 1. Vérification — les déclarations du triage, échues, à confirmer.
-        val verificationBudget =
-            (input.budgetSeconds * verificationShare).toInt() - spentToday.getOrDefault(Phase.VERIFICATION, 0)
-        var spent = 0
+        val verificationBudget = (input.budgetSeconds * verificationShare).toInt()
+        val verified = playedByPhase[Phase.VERIFICATION].orEmpty()
+        cards += verified
+        var spent = verified.sumOf { it.estimatedSeconds }
         for (claimed in input.unverifiedClaims.sortedBy { it.dueAt }) {
             if (claimed.dueAt.isAfter(input.now)) continue
             if (claimed.ref.id in input.answeredToday) continue
@@ -193,22 +201,33 @@ class DailySessionPlanner(
         val newSentences = if ((backlog[ItemType.SENTENCE] ?: 0) >= backlogSuspendingNewCards) emptyList()
         else input.neverSeenSentences.filter { it.level <= input.targetLevel }.take(sentenceQuota)
 
+        // Chaque file de découverte reprend derrière ce que la journée y a déjà pris : les
+        // nouveautés faites en ouvrent la tête, les autres la suivent. L'entrelacement rejoue
+        // ainsi exactement la même alternance, et le budget de découverte se consomme une seule
+        // fois pour la journée — d'où la part entière, et non ce qu'il en restait.
+        val discovered = playedByPhase[Phase.DISCOVERY].orEmpty()
         cards += discoveryCards(
             listOf(
-                newCharacters.map {
+                discovered.filter { it.itemType == ItemType.CHARACTER } + newCharacters.map {
                     Card(it.id, ItemType.CHARACTER, Skill.WRITING, Phase.DISCOVERY, discoveryCost(it.strokeCount))
                 },
-                newWords.map {
+                discovered.filter { it.itemType == ItemType.WORD } + newWords.map {
                     Card(it.id, ItemType.WORD, Skill.WORD_PRODUCTION, Phase.DISCOVERY, wordDiscoveryCost(it.charCount))
                 },
-                newSentences.map { Card(it.id, ItemType.SENTENCE, Skill.CLOZE, Phase.DISCOVERY, COST_CLOZE) }
+                discovered.filter { it.itemType == ItemType.SENTENCE } +
+                    newSentences.map { Card(it.id, ItemType.SENTENCE, Skill.CLOZE, Phase.DISCOVERY, COST_CLOZE) }
             ),
-            (input.budgetSeconds * discoveryShare).toInt() - spentToday.getOrDefault(Phase.DISCOVERY, 0)
+            (input.budgetSeconds * discoveryShare).toInt()
         )
+
+        // Les révisions déjà faites et les rattrapages du jour rejoignent le plan avant que le
+        // reste du budget ne soit distribué : ils l'ont dépensé, ils doivent le retenir.
+        cards += playedByPhase[Phase.REVIEW].orEmpty()
+        cards += playedByPhase[Phase.RECOVERY].orEmpty()
 
         // Le reste du budget va aux révisions, y compris ce que les phases précédentes n'ont pas
         // consommé : un budget non dépensé serait du temps d'étude perdu.
-        var remaining = input.budgetSeconds - spentToday.values.sum() - cards.sumOf { it.estimatedSeconds }
+        var remaining = input.budgetSeconds - cards.sumOf { it.estimatedSeconds }
         for (state in due) {
             val cost = reviewCost(state.skill)
             if (cost > remaining) continue
@@ -217,8 +236,20 @@ class DailySessionPlanner(
             if (remaining <= 0) break
         }
 
-        return SessionPlan(orderForLearning(cards, statesByKey))
+        // La journée est ordonnée en entier, puis débarrassée de ce qui est fait : ce qui reste
+        // garde donc exactement les places que la séance lui avait données ce matin.
+        val done = IdentityHashMap<Card, Boolean>().apply { played.forEach { put(it, true) } }
+        return SessionPlan(orderForLearning(cards, statesByKey, played).filterNot { done.containsKey(it) })
     }
+
+    /**
+     * Ce que la journée a déjà coûté, en secondes.
+     *
+     * L'écran d'accueil en fait la part faite de la séance du jour : rapportée à ce total plus ce
+     * qu'il reste à faire, elle donne un avancement qui ne recule pas quand une carte ratée
+     * revient — la carte de rattrapage s'ajoute aux deux côtés de la fraction.
+     */
+    fun secondsSpentToday(played: List<PlayedCard>): Int = played.sumOf(::costOf)
 
     /**
      * Entrelace les deux files de découverte dans un budget commun.
@@ -339,8 +370,14 @@ class DailySessionPlanner(
      */
     private fun orderForLearning(
         cards: List<Card>,
-        states: Map<Pair<String, Skill>, LearningState>
+        states: Map<Pair<String, Skill>, LearningState>,
+        played: List<Card> = emptyList()
     ): List<Card> {
+        // Les cartes déjà jouées gardent le rang où la journée les a vues passer, devant celles
+        // qui restent : elles ont été faites dans cet ordre, et les trier de nouveau sur leur
+        // stabilité — qui vient justement de changer parce qu'on les a révisées — décalerait
+        // tout ce qui les suit.
+        val rank = IdentityHashMap<Card, Int>().apply { played.forEachIndexed { index, card -> put(card, index) } }
         // Les phrases à trou sortent du tri général : elles se répondent au clavier chinois quand
         // tout le reste se trace au doigt, et Android ne permet pas de changer d'IME par
         // programme. Les grouper en fin de séance impose un seul changement de clavier, à un
@@ -350,7 +387,10 @@ class DailySessionPlanner(
         val verification = handwritten.filter { it.phase == Phase.VERIFICATION }
         // Les cartes les plus fragiles d'abord : c'est là que la révision rapporte le plus.
         val review = handwritten.filter { it.phase == Phase.REVIEW }
-            .sortedBy { states[it.itemId to it.skill]?.stabilityDays ?: 0.0 }
+            .sortedWith(
+                compareBy<Card> { rank[it] ?: Int.MAX_VALUE }
+                    .thenBy { states[it.itemId to it.skill]?.stabilityDays ?: 0.0 }
+            )
         // Le rattrapage reste en toute fin : une carte ratée revient après le bloc au clavier,
         // quitte à redemander un changement d'IME, plutôt que d'être perdue pour la journée.
         val recovery = handwritten.filter { it.phase == Phase.RECOVERY }

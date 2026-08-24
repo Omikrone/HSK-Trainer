@@ -273,8 +273,12 @@ interface CatalogDao {
      * ou les lectures réellement enseignées, 行 sous ses deux formes `xíng` et `háng`. C'est donc
      * elles qui font foi pour interroger la prononciation, et toutes sont acceptées : hors
      * contexte, un caractère polyphonique n'a pas de lecture unique.
+     *
+     * Les doublons sont écartés en SQL : un même caractère porte une entrée par niveau où il
+     * est enseigné — 点 en a une au HSK 1 et une au HSK 2, toutes deux `diǎn` —, et la correction
+     * affichait alors « diǎn ou diǎn », comme si deux lectures s'opposaient.
      */
-    @Query("SELECT pinyin FROM vocabulary WHERE hanzi = :hanzi")
+    @Query("SELECT DISTINCT pinyin FROM vocabulary WHERE hanzi = :hanzi")
     suspend fun readingsOf(hanzi: String): List<String>
 
     /**

@@ -100,10 +100,14 @@ class LearningRepository(
         // peut l'être maintenant, et reviendrait donc le jour même par une autre porte.
         val playedToday = playedToday(startOfToday(now))
         val answeredToday = playedToday.mapTo(mutableSetOf()) { it.itemId }
+        // Le journal complète les états : un caractère dont l'écriture a déjà été demandée ne
+        // redevient jamais neuf, même si son état d'écriture a disparu entre-temps. Les deux
+        // sources devraient dire la même chose ; quand elles divergent, c'est toujours au
+        // détriment de l'utilisateur, à qui l'on réapprend ce qu'il a déjà appris.
         val writingCovered = stateRows
             .filter { it.itemType == ItemType.CHARACTER.name && it.skill == Skill.WRITING.name }
             .map { it.itemId }
-            .toSet() + pending + answeredToday
+            .toSet() + progress.writtenCharIds() + pending + answeredToday
         val seenWords = stateRows.filter { it.itemType == ItemType.WORD.name }.map { it.itemId }.toSet()
         val seenSentences = stateRows.filter { it.itemType == ItemType.SENTENCE.name }.map { it.itemId }.toSet()
         val validatedWords = stateRows.asSequence()

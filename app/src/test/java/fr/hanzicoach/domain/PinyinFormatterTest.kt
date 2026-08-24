@@ -40,4 +40,18 @@ class PinyinFormatterTest {
         assertEquals("", PinyinFormatter.applyTone("", 4))
         assertEquals("ni3 ", PinyinFormatter.applyTone("ni3 ", 4))
     }
+
+    /**
+     * Le témoin qui sert à écarter les lectures en double : `dian3` et `diǎn` sont la même
+     * lecture, écrites de deux façons. 点 porte une entrée de vocabulaire par niveau où il est
+     * enseigné, et la correction annonçait « diǎn ou diǎn » comme si deux lectures s'opposaient.
+     */
+    @Test
+    fun `the accented form is the same for both notations`() {
+        assertEquals(PinyinFormatter.display("diǎn"), PinyinFormatter.display("dian3"))
+        assertEquals(
+            1,
+            listOf("dian3", "diǎn", "diǎn").distinctBy(PinyinFormatter::display).size
+        )
+    }
 }

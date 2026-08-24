@@ -212,6 +212,64 @@ class DailySessionPlannerTest {
         )
     }
 
+    /**
+     * La journée n'a qu'une séance : la quitter et y revenir doit rendre exactement ce qu'il en
+     * restait, dans le même ordre.
+     *
+     * Le symptôme : les cartes de caractère « se déplaçaient » d'une reprise à l'autre. Chaque
+     * relance recomposait la séance à partir du seul reste, or l'entrelacement des découvertes
+     * comme celui des vérifications et des révisions repart de son premier tour — la file la
+     * moins avancée d'abord. Un caractère et un mot échangeaient donc leurs places, et une carte
+     * annoncée pour tout de suite se retrouvait plus loin dans la file.
+     */
+    @Test
+    fun `resuming the day hands back the rest of the session in the same order`() {
+        val states = (1..40).map { dueState(it, stability = it * .3) } +
+            (1..10).map { dueWordState(it + 50) } +
+            (1..10).map { dueState(it + 60, skill = Skill.TONE, stability = 3.0) }
+        val claims = (1..8).map { ClaimedCharacter(ref(it + 80), Claim.RECOGNISED, now.minus(1, ChronoUnit.HOURS)) }
+        val newChars = (1..5).map { ref(it + 100, strokes = 9) }
+        val newWords = (1..5).map { word(it + 200) }
+
+        fun sessionAfter(done: List<Card>) = planner.plan(
+            input(
+                states = states,
+                claims = claims.filterNot { claim -> done.any { it.itemId == claim.ref.id } },
+                neverSeen = newChars.filterNot { candidate -> done.any { it.itemId == candidate.id } },
+                neverSeenWords = newWords.filterNot { candidate -> done.any { it.itemId == candidate.id } },
+                newWordsPerDay = 5,
+                introducedToday = done.count { it.phase == Phase.DISCOVERY && it.itemType == ItemType.CHARACTER },
+                introducedWordsToday = done.count { it.phase == Phase.DISCOVERY && it.itemType == ItemType.WORD },
+                playedToday = done.map {
+                    played(
+                        it.itemId, skill = it.skill, phase = it.phase, itemType = it.itemType,
+                        size = if (it.itemType == ItemType.WORD) 2 else 9
+                    )
+                }
+            )
+        )
+
+        val full = sessionAfter(emptyList())
+        assertTrue("séance trop courte pour le test : ${full.cards.size}", full.cards.size > 12)
+        for (stop in listOf(1, 3, 6, 10)) {
+            assertEquals(
+                "reprise après $stop carte(s)",
+                full.cards.drop(stop),
+                sessionAfter(full.cards.take(stop)).cards
+            )
+        }
+    }
+
+    /** Ce qui a été fait ne revient pas, mais reste compté dans le temps déjà passé. */
+    @Test
+    fun `the seconds already spent today are those of the cards played`() {
+        val done = listOf(
+            played("char-1", skill = Skill.WRITING, phase = Phase.REVIEW),
+            played("char-2", skill = Skill.WRITING, phase = Phase.DISCOVERY, size = 10)
+        )
+        assertEquals(25 + (20 + 10 * 3), planner.secondsSpentToday(done))
+    }
+
     /** Le budget du jour épuisé, la séance n'a plus rien à proposer — même s'il reste des dus. */
     @Test
     fun `a day worked to its budget proposes nothing more`() {

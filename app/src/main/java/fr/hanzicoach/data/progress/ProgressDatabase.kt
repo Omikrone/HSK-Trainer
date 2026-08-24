@@ -199,6 +199,17 @@ interface ProgressDao {
     @Query("SELECT * FROM knowledge_claims WHERE revokedAt IS NULL")
     suspend fun activeClaimsOnce(): List<KnowledgeClaimEntity>
 
+    /**
+     * Caractères dont l'écriture a déjà été travaillée, quel qu'en soit le résultat.
+     *
+     * C'est le journal, et non les états FSRS, qui fait foi ici : un état peut manquer — une
+     * restauration de sauvegarde incomplète, une base recréée par migration destructive — alors
+     * que le journal, lui, garde la trace de ce qui a été enseigné. Sans ce recours, un caractère
+     * déjà tracé de mémoire repassait en découverte comme s'il était neuf.
+     */
+    @Query("SELECT DISTINCT itemId FROM review_events WHERE skill = 'WRITING' AND itemType = 'CHARACTER'")
+    suspend fun writtenCharIds(): List<String>
+
     /** Caractères déjà passés par une carte de vérification, quel qu'en soit le résultat. */
     @Query("SELECT DISTINCT itemId FROM review_events WHERE phase = 'VERIFICATION' AND itemType = 'CHARACTER'")
     suspend fun verifiedCharIds(): List<String>

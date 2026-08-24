@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,6 +37,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Instant
+import kotlin.math.roundToInt
 
 data class TodayUiState(
     val loading: Boolean = true,
@@ -47,6 +49,15 @@ data class TodayUiState(
     val budgetMinutes: Int = 0,
     /** Cartes de la séance du jour déjà répondues, révision libre exclue. */
     val answeredToday: Int = 0,
+    /**
+     * Temps déjà passé dans la séance du jour et temps qu'il lui reste, en secondes estimées.
+     *
+     * Les deux ensemble font la séance entière, ce qui donne l'avancement du jour. Le compte se
+     * fait en temps et non en cartes parce que c'est le temps qui borne la séance : cinq
+     * reconnaissances et cinq tracés de mémoire, ce sont dix cartes et deux minutes d'écart.
+     */
+    val spentSeconds: Int = 0,
+    val remainingSeconds: Int = 0,
     /** Caractères déjà rencontrés : ce que la révision libre peut rejouer. */
     val knownCount: Int = 0,
     /** Niveau HSK en cours et son avancement : il n'est pas choisi, il se franchit. */
@@ -72,6 +83,20 @@ data class TodayUiState(
 
     /** La révision libre a besoin d'un stock : sans caractère connu, elle n'a rien à montrer. */
     val canPractise: Boolean get() = knownCount > 0
+
+    /** Part de la séance du jour déjà faite, entre 0 et 1. */
+    val sessionRatio: Float
+        get() = (spentSeconds + remainingSeconds).let { total ->
+            if (total <= 0) 0f else spentSeconds.toFloat() / total
+        }
+
+    val sessionPercent: Int get() = (sessionRatio * 100).roundToInt()
+
+    /**
+     * Une séance du jour existe : il y reste à faire, ou il y a été fait. Une journée sans rien
+     * à travailler n'a pas d'avancement à montrer — une barre vide s'y lirait comme un retard.
+     */
+    val hasSession: Boolean get() = spentSeconds + remainingSeconds > 0
 }
 
 class TodayViewModel(
@@ -101,6 +126,8 @@ class TodayViewModel(
                 estimatedMinutes = (plan.estimatedSeconds + 59) / 60,
                 budgetMinutes = settings.sessionMinutes,
                 answeredToday = learning.answeredToday(input.now),
+                spentSeconds = planner.secondsSpentToday(input.playedToday),
+                remainingSeconds = plan.estimatedSeconds,
                 knownCount = learning.knownCharacterCount(),
                 level = learning.levelStatus(input.targetLevel)
             )
@@ -209,6 +236,25 @@ private fun DailySessionCard(state: TodayUiState, onStart: () -> Unit) {
                 },
                 color = onContainer
             )
+            // L'avancement de la journée, en toutes lettres et en barre : « il en reste douze »
+            // ne dit pas si l'on est au début ou à la fin, et c'est pourtant la seule question
+            // qu'on se pose en cours de séance.
+            if (state.hasSession) {
+                LinearProgressIndicator(
+                    { state.sessionRatio },
+                    Modifier.fillMaxWidth().height(8.dp),
+                    color = if (done) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                    trackColor = onContainer.copy(alpha = .22f),
+                    strokeCap = StrokeCap.Round,
+                    gapSize = 0.dp,
+                    drawStopIndicator = {}
+                )
+                Text(
+                    "${state.sessionPercent} % de la séance du jour",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = onContainer
+                )
+            }
             if (state.shorterThanBudget) Text(
                 "C'est tout ce que le programme a à proposer aujourd'hui : vos " +
                     "${state.budgetMinutes} min sont un plafond, pas un quota à remplir. " +
