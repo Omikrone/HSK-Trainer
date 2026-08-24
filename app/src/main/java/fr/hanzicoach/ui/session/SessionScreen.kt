@@ -29,6 +29,7 @@ import fr.hanzicoach.domain.PinyinFormatter
 import fr.hanzicoach.domain.PinyinVerdict
 import fr.hanzicoach.domain.Rating
 import fr.hanzicoach.domain.StrokeVerdict
+import fr.hanzicoach.ui.toneColor
 import fr.hanzicoach.ui.tonedPinyin
 import kotlinx.coroutines.delay
 
@@ -135,6 +136,10 @@ private fun RecognitionCardContent(loaded: RecognitionCard, index: Int, mode: Se
         Text(loaded.glyph, fontSize = 96.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
 
         if (answered) {
+            // La lecture accompagne le sens dès que la réponse est donnée : la carte ne
+            // l'interroge pas, mais quitter un caractère sans savoir comment il se dit laissait
+            // la moitié de ce qu'on vient d'apprendre à la porte.
+            Text(tonedPinyin(loaded.pinyin), style = MaterialTheme.typography.headlineSmall)
             Text(
                 loaded.answer,
                 style = MaterialTheme.typography.titleMedium,
@@ -237,7 +242,15 @@ private fun CharacterCardContent(loaded: CharacterCard, index: Int, mode: Sessio
             VerdictMessage(progress.lastVerdict, progress)
             Instruction("Repassez sur le modèle, trait par trait. Le point orange indique où commencer.")
         } else {
-            FreeWriteCanvas(
+            // Le cahier d'écriture ne s'ouvre qu'après une erreur : proposer de repasser sur un
+            // caractère écrit du premier coup n'apprendrait rien et allongerait la séance.
+            val practising = answered && (revealed || failedChecks > 0)
+
+            // Et quand il s'ouvre, il **remplace** le canevas de l'épreuve. Les deux montrent le
+            // même caractère à la même taille au même endroit : empilés, ils faisaient un doublon
+            // où celui du haut n'attendait plus rien et où il fallait faire défiler l'écran pour
+            // trouver celui sur lequel on peut encore écrire.
+            if (!practising) FreeWriteCanvas(
                 state = writing,
                 strokesJson = loaded.strokesJson,
                 showModel = modelGiven || answered,
@@ -248,9 +261,7 @@ private fun CharacterCardContent(loaded: CharacterCard, index: Int, mode: Sessio
             if (answered) {
                 AcceptedNote(verdict)
                 if (overridden) OverrideNote()
-                // Le cahier d'écriture ne s'ouvre qu'après une erreur : proposer de repasser sur
-                // un caractère écrit du premier coup n'apprendrait rien et allongerait la séance.
-                if (revealed || failedChecks > 0) ModelPractice(
+                if (practising) ModelPractice(
                     remember(loaded) {
                         listOf(PracticeGlyph(loaded.detail.glyph, loaded.strokesJson, loaded.mediansJson))
                     }
@@ -665,12 +676,13 @@ private fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode,
                         when (verdict) {
                             PinyinVerdict.WrongTone -> "Les syllabes sont bonnes — c'est le ton qui ne va pas."
                             PinyinVerdict.Wrong -> "Ce n'est pas la lecture attendue."
-                            else -> "Le ton se note au chiffre ou à l'accent : wai4 comme wài."
+                            else -> "Tapez la syllabe, puis touchez son ton. Le chiffre reste accepté : wai4 vaut wài."
                         }
                     )
                 },
                 modifier = Modifier.fillMaxWidth()
             )
+            TonePad { typed = PinyinFormatter.applyTone(typed, it); verdict = null }
             Button(
                 onClick = {
                     val result = PinyinCheck.check(loaded.readings, typed)
@@ -684,6 +696,38 @@ private fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode,
         }
     }
 }
+
+/**
+ * Le pavé de tons : les quatre accents, et le neutre qui les retire.
+ *
+ * Un clavier latin ordinaire ne donne pas `à` sans manœuvre, et le pinyin numéroté — `wai4` — est
+ * une convention de saisie qu'on n'écrit nulle part ailleurs. Ces cinq touches posent le ton sur
+ * la syllabe qui vient d'être tapée, si bien que la réponse s'écrit comme elle se lit. Le chiffre
+ * reste accepté : c'est plus rapide pour qui en a l'habitude, et la correction ne fait pas de
+ * différence entre les deux formes.
+ *
+ * Les touches portent la lettre `a` accentuée plutôt que l'accent seul, qui se lit mal à cette
+ * taille, et chacune prend la couleur de son ton — la même que partout ailleurs dans l'application.
+ */
+@Composable
+private fun TonePad(onTone: (Int) -> Unit) = Row(
+    Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.spacedBy(8.dp)
+) {
+    TONE_KEYS.forEachIndexed { position, label ->
+        val tone = position + 1
+        OutlinedButton(
+            onClick = { onTone(tone) },
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+            contentPadding = PaddingValues(0.dp)
+        ) {
+            Text(label, color = toneColor(tone), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        }
+    }
+}
+
+/** Les cinq tons dans l'ordre, portés par un `a` : plat, montant, creux, descendant, neutre. */
+private val TONE_KEYS = listOf("ā", "á", "ǎ", "à", "a")
 
 /** Vérifications ratées au bout desquelles le modèle revient en filigrane. */
 private const val MODEL_AFTER_FAILED_CHECKS = 2

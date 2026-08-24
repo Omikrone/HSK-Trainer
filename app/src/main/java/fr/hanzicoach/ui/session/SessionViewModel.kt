@@ -67,6 +67,11 @@ data class CharacterCard(
 data class RecognitionCard(
     override val card: Card,
     val glyph: String,
+    /**
+     * Lecture du caractère, montrée avec la correction et jamais avant : la question porte sur le
+     * sens, mais on ne quitte pas un caractère sans savoir comment il se dit.
+     */
+    val pinyin: String,
     /** Les propositions dans l'ordre d'affichage, la bonne comprise. */
     val options: List<String>,
     val answer: String,
@@ -162,12 +167,21 @@ data class SessionUiState(
     val index: Int = 0,
     val loaded: LoadedCard? = null,
     val finished: Boolean = false,
+    /**
+     * La carte affichée est jugée, donc déjà enregistrée : il ne reste qu'à lire sa correction.
+     *
+     * Le compte de cartes restantes s'en sert pour ne plus la compter. Il suivait le seul rang
+     * dans la file, si bien qu'il annonçait encore la carte en cours pendant qu'on lisait sa
+     * conclusion — quitter là faisait « disparaître » une carte, alors qu'elle était faite.
+     */
+    val judged: Boolean = false,
     val answered: Int = 0,
     val correct: Int = 0,
     val secondsSpent: Int = 0
 ) {
-    val remaining: Int get() = (plan.cards.size - index).coerceAtLeast(0)
-    val progress: Float get() = if (plan.cards.isEmpty()) 0f else index.toFloat() / plan.cards.size
+    private val done: Int get() = index + if (judged) 1 else 0
+    val remaining: Int get() = (plan.cards.size - done).coerceAtLeast(0)
+    val progress: Float get() = if (plan.cards.isEmpty()) 0f else done.toFloat() / plan.cards.size
 }
 
 class SessionViewModel(
@@ -215,15 +229,11 @@ class SessionViewModel(
      */
     private var judgedIndex: Int? = null
 
-    /** Enregistrement en cours de la carte affichée, que la suivante attend (voir [next]). */
-    private var judging: Job? = null
-
     /** Compose la séance du lancement demandé, si ce n'est pas déjà celle qui est en cours. */
     fun start(runId: Int) {
         if (startedRun == runId) return
         startedRun = runId
         judgedIndex = null
-        judging = null
         loading?.cancel()
         // Remise à zéro immédiate : la composition suivante ne doit pas voir un instant le
         // résumé de la séance précédente pendant que la nouvelle se prépare.
@@ -263,7 +273,7 @@ class SessionViewModel(
             val current = _state.value
             val card = current.plan.cards.getOrNull(current.index)
             if (card == null) {
-                _state.update { it.copy(loaded = null, finished = true) }
+                _state.update { it.copy(loaded = null, judged = false, finished = true) }
                 return
             }
             // La compétence passe avant la nature : la prononciation se demande de la même façon
@@ -281,7 +291,7 @@ class SessionViewModel(
                 continue
             }
             restartClock()
-            _state.update { it.copy(loaded = loaded) }
+            _state.update { it.copy(loaded = loaded, judged = false) }
             return
         }
     }
@@ -311,7 +321,9 @@ class SessionViewModel(
             .distinct()
             .take(RECOGNITION_OPTIONS - 1)
         if (answer.isBlank() || rivals.isEmpty()) return null
-        return RecognitionCard(card, detail.glyph, (rivals + answer).shuffled(), answer, detail.level)
+        return RecognitionCard(
+            card, detail.glyph, detail.pinyin, (rivals + answer).shuffled(), answer, detail.level
+        )
     }
 
     /**
@@ -403,8 +415,18 @@ class SessionViewModel(
         if (judgedIndex == current.index) return
         judgedIndex = current.index
         val elapsed = (judgedAt ?: System.currentTimeMillis()) - cardStartedAt
-        val run = startedRun
-        judging = viewModelScope.launch {
+        // Ce que la séance sait d'elle-même change tout de suite, sans attendre l'écriture en
+        // base : la carte est faite dès maintenant, et le compte des cartes restantes doit le
+        // dire pendant qu'on lit la correction, pas seulement une fois « Continuer » pressé.
+        _state.value = current.copy(
+            // Une carte oubliée revient en fin de séance plutôt que d'être perdue pour la journée.
+            plan = if (rating == Rating.AGAIN) planner.requeueFailed(current.plan, loaded.card) else current.plan,
+            judged = true,
+            answered = current.answered + 1,
+            correct = current.correct + if (rating != Rating.AGAIN) 1 else 0,
+            secondsSpent = current.secondsSpent + (elapsed / 1000).toInt()
+        )
+        viewModelScope.launch {
             val settings = settingsRepository.settings.first()
             val attempt = Attempt(
                 strokeCount = loaded.strokeCount,
@@ -427,34 +449,12 @@ class SessionViewModel(
                     now = Instant.now()
                 )
             }
-            // La séance a pu être relancée pendant l'enregistrement : la réponse compte, mais
-            // elle n'a plus à faire avancer un état qui n'est plus le sien.
-            if (startedRun != run) return@launch
-            // L'état est relu au dernier moment plutôt que capturé plus haut : « Continuer » a pu
-            // être demandé pendant l'enregistrement, et repartir de l'ancien état ramènerait la
-            // séance à la carte précédente.
-            _state.update { state ->
-                state.copy(
-                    // Une carte oubliée revient en fin de séance plutôt que d'être perdue pour la journée.
-                    plan = if (rating == Rating.AGAIN) planner.requeueFailed(state.plan, loaded.card) else state.plan,
-                    answered = state.answered + 1,
-                    correct = state.correct + if (rating != Rating.AGAIN) 1 else 0,
-                    secondsSpent = state.secondsSpent + (elapsed / 1000).toInt()
-                )
-            }
         }
     }
 
-    /**
-     * Passe à la carte suivante. Celle qu'on quitte est déjà enregistrée (voir [judge]).
-     *
-     * L'enregistrement en cours est attendu, si vite qu'on ait appuyé : c'est lui qui remet une
-     * carte ratée en fin de file, et avancer avant qu'il n'ait rendu la main sur la dernière carte
-     * de la séance afficherait le résumé d'une séance à laquelle il reste un rattrapage.
-     */
+    /** Passe à la carte suivante. Celle qu'on quitte est déjà enregistrée (voir [judge]). */
     fun next() {
         viewModelScope.launch {
-            judging?.join()
             _state.update { it.copy(index = it.index + 1) }
             loadCurrent()
         }

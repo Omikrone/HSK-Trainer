@@ -22,6 +22,20 @@ class PinyinCheckTest {
         assertEquals(PinyinVerdict.Correct, check("xi1'an1", "xī'ān"))
     }
 
+    /**
+     * Un `à` peut arriver composé — un seul caractère — ou décomposé : la lettre, puis l'accent.
+     * Certains claviers ne produisent que la seconde forme, et l'accent isolé n'étant pas une
+     * lettre, il était ignoré : la réponse passait alors pour une réponse sans ton, et le pinyin
+     * accentué était refusé sans que rien à l'écran ne le distingue du pinyin juste.
+     */
+    @Test
+    fun `an accent typed apart from its letter is the same answer`() {
+        // La lettre, puis l'accent combinant : U+0300 grave (4e ton), U+030C caron (3e).
+        assertEquals(PinyinVerdict.Correct, check("wa\u0300i", "w\u00e0i"))
+        assertEquals(PinyinVerdict.Correct, check("ni\u030c ha\u030co", "n\u01d0h\u01ceo"))
+        assertEquals(PinyinVerdict.WrongTone, check("wa\u0301i", "w\u00e0i"))
+    }
+
     @Test
     fun `the neutral tone reads the same written or left out`() {
         assertEquals(PinyinVerdict.Correct, check("guo", "guo5"))

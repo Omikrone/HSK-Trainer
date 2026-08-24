@@ -43,6 +43,8 @@ data class TodayUiState(
     val reviewCount: Int = 0,
     val verificationCount: Int = 0,
     val estimatedMinutes: Int = 0,
+    /** Durée de séance demandée dans les réglages : un plafond, pas un objectif à remplir. */
+    val budgetMinutes: Int = 0,
     /** Cartes de la séance du jour déjà répondues, révision libre exclue. */
     val answeredToday: Int = 0,
     /** Caractères déjà rencontrés : ce que la révision libre peut rejouer. */
@@ -51,6 +53,16 @@ data class TodayUiState(
     val level: LevelStatus = LevelStatus(1, 0, 0)
 ) {
     val hasWork: Boolean get() = newCount + reviewCount + verificationCount > 0
+
+    /**
+     * La séance du jour est nettement plus courte que la durée demandée.
+     *
+     * Le cas est normal et fréquent — l'oubli ne réclame pas tous les jours autant de temps qu'on
+     * en offre, les quotas de nouveautés sont journaliers, et les déclarations du triage sont
+     * étalées exprès sur plusieurs semaines — mais il se lit comme une panne : on a réglé vingt
+     * minutes et on en voit six. Le dire évite la question.
+     */
+    val shorterThanBudget: Boolean get() = hasWork && estimatedMinutes + 2 <= budgetMinutes
 
     /**
      * La séance du jour est faite. À distinguer d'une journée sans rien à faire : dans un cas on
@@ -87,6 +99,7 @@ class TodayViewModel(
                 reviewCount = plan.countIn(Phase.REVIEW),
                 verificationCount = plan.countIn(Phase.VERIFICATION),
                 estimatedMinutes = (plan.estimatedSeconds + 59) / 60,
+                budgetMinutes = settings.sessionMinutes,
                 answeredToday = learning.answeredToday(input.now),
                 knownCount = learning.knownCharacterCount(),
                 level = learning.levelStatus(input.targetLevel)
@@ -185,12 +198,22 @@ private fun DailySessionCard(state: TodayUiState, onStart: () -> Unit) {
                         }
                         append(parts.joinToString(" · "))
                         append("  ·  ~${state.estimatedMinutes} min")
+                        // La séance reprise n'annonce que ce qu'il lui reste : le budget du jour
+                        // est entamé, et le dire évite de croire la séance repartie de zéro.
+                        if (state.answeredToday > 0) append(" restantes")
                     }
                     done -> "${state.answeredToday} carte${if (state.answeredToday > 1) "s" else ""} " +
                         "travaillée${if (state.answeredToday > 1) "s" else ""} aujourd'hui. " +
                         "Le programme reprend demain."
                     else -> "Tout est à jour. Revenez demain."
                 },
+                color = onContainer
+            )
+            if (state.shorterThanBudget) Text(
+                "C'est tout ce que le programme a à proposer aujourd'hui : vos " +
+                    "${state.budgetMinutes} min sont un plafond, pas un quota à remplir. " +
+                    "La révision libre prend le relais si vous voulez continuer.",
+                style = MaterialTheme.typography.bodySmall,
                 color = onContainer
             )
             // Le bouton disparaît quand il n'y a plus rien à faire : un bouton grisé donne

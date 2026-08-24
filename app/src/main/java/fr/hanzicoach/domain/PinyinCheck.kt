@@ -1,5 +1,7 @@
 package fr.hanzicoach.domain
 
+import java.text.Normalizer
+
 /** Verdict rendu sur une prononciation saisie au clavier. */
 sealed interface PinyinVerdict {
     /** La syllabe et le ton sont bons. */
@@ -68,9 +70,15 @@ object PinyinCheck {
     private fun canonical(value: String): Canonical {
         val letters = StringBuilder()
         val tones = mutableListOf<Int>()
+        // La forme composée d'abord : un `à` peut arriver en un caractère ou en deux — la lettre
+        // puis l'accent —, et certains claviers ne produisent que la seconde forme. L'accent isolé
+        // n'étant pas une lettre, il était purement et simplement ignoré, si bien qu'une réponse
+        // accentuée passait pour une réponse sans ton.
+        //
         // « u: » est la façon d'écrire ü sur un clavier qui ne l'a pas ; « v » l'est aussi, et
         // c'est celle vers laquelle les deux se ramènent.
-        for (character in value.lowercase().replace("u:", "v")) {
+        val composed = Normalizer.normalize(value, Normalizer.Form.NFC)
+        for (character in composed.lowercase().replace("u:", "v")) {
             val mark = TONE_MARKS[character]
             when {
                 mark != null -> {
