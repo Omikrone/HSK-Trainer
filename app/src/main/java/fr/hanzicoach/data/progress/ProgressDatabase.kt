@@ -84,6 +84,9 @@ data class MasteryRow(val itemId: String, val skill: String, val stabilityDays: 
 
 /** Une réponse du jour, réduite à ce que le planificateur en fait (voir [ProgressDao.playedSince]). */
 data class PlayedCardRow(val itemId: String, val itemType: String, val skill: String, val phase: String)
+
+/** Combien de fois un couple (objet, compétence) a été rejoué en révision libre aujourd'hui. */
+data class PracticeCountRow(val itemId: String, val skill: String, val plays: Int)
 data class LevelProgress(val level: Int, val mastered: Int, val learning: Int)
 data class DailyCount(val day: String, val total: Int)
 
@@ -149,6 +152,24 @@ interface ProgressDao {
            WHERE reviewedAt >= :dayStart AND phase <> 'PRACTICE' ORDER BY id"""
     )
     suspend fun playedSince(dayStart: Long): List<PlayedCardRow>
+
+    /**
+     * Ce que la révision libre a déjà rejoué aujourd'hui, et combien de fois.
+     *
+     * C'est sa seule mémoire : elle n'écrit aucun état FSRS — c'est sa raison d'être —, si bien que
+     * rien d'autre ne distingue une carte qu'on vient de faire d'une carte qu'on n'a jamais
+     * touchée. Sans ce compte, quitter la révision et y revenir reposait exactement les mêmes
+     * exercices, l'ordre de fragilité étant lui aussi inchangé.
+     *
+     * Le compte, et pas seulement la présence : c'est lui qui donne des **tours**. Une fois tout
+     * rejoué une fois, tout redevient éligible ensemble, et la révision libre reste ce qu'elle
+     * promet — une porte qui ne se ferme pas.
+     */
+    @Query(
+        """SELECT itemId, skill, COUNT(*) AS plays FROM review_events
+           WHERE reviewedAt >= :dayStart AND phase = 'PRACTICE' GROUP BY itemId, skill"""
+    )
+    suspend fun practicedSince(dayStart: Long): List<PracticeCountRow>
 
     /**
      * Objets déjà rencontrés, seuls candidats possibles à la révision libre.

@@ -188,9 +188,19 @@ class LearningRepository(
             introducedToday = playedToday.countIntroduced(ItemType.CHARACTER),
             introducedWordsToday = playedToday.countIntroduced(ItemType.WORD),
             introducedSentencesToday = playedToday.countIntroduced(ItemType.SENTENCE),
-            playedToday = playedToday
+            playedToday = playedToday,
+            practicedToday = practicedToday(startOfToday(now))
         )
     }
+
+    /**
+     * Ce que la révision libre a rejoué aujourd'hui, et combien de fois.
+     *
+     * C'est la seule trace qu'elle laisse, faute d'écrire le moindre état FSRS : sans elle, la
+     * quitter et y revenir reproposait exactement les mêmes cartes, dans le même ordre.
+     */
+    private suspend fun practicedToday(dayStart: Long): Map<Pair<String, Skill>, Int> =
+        progress.practicedSince(dayStart).associate { (it.itemId to Skill.valueOf(it.skill)) to it.plays }
 
     private fun List<PlayedCard>.countIntroduced(itemType: ItemType) =
         count { it.phase == Phase.DISCOVERY && it.itemType == itemType }

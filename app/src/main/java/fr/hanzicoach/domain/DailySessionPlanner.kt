@@ -99,7 +99,13 @@ data class PlannerInput(
      * d'autres révisions dues — quitter après cinq cartes et revenir en reproposait autant qu'au
      * départ, et la séance du jour ne se terminait jamais.
      */
-    val playedToday: List<PlayedCard> = emptyList()
+    val playedToday: List<PlayedCard> = emptyList(),
+    /**
+     * Ce que la révision libre a rejoué aujourd'hui, par couple (objet, compétence) et avec son
+     * nombre de passages. Elle seule s'en sert : la séance du jour ignore la révision libre de
+     * bout en bout, sans quoi s'entraîner le matin ferait disparaître le programme du soir.
+     */
+    val practicedToday: Map<Pair<String, Skill>, Int> = emptyMap()
 ) {
     /** Les objets déjà travaillés aujourd'hui, toutes compétences confondues. */
     val answeredToday: Set<String> = playedToday.mapTo(mutableSetOf()) { it.itemId }
@@ -324,6 +330,16 @@ class DailySessionPlanner(
      * - **Le budget du jour ne la concerne pas.** Elle dispose du budget entier quoi qu'on ait
      *   déjà fait, là où la séance du jour déduit ce qu'elle a coûté : elle est justement ce qu'on
      *   vient chercher une fois la séance du jour épuisée.
+     * - **Elle reprend où on l'a laissée.** Ce qui a déjà été rejoué aujourd'hui passe son tour :
+     *   quitter la révision après dix cartes et y revenir donne les dix suivantes, pas les dix
+     *   mêmes. Rien d'autre ne pouvait le dire — la révision libre n'écrit aucun état FSRS, donc
+     *   ni l'échéance ni la fragilité ne bougent, et la séance recomposée était à l'identique.
+     *
+     * Ce tri par tours est ce qui concilie la reprise et la répétition. Rien de ce qu'on vient de
+     * faire ne repasse tant qu'il reste du jamais-rejoué ; mais dès que tout a été vu une fois, un
+     * nouveau tour s'ouvre de lui-même, et la révision libre reste la porte qui ne se ferme pas —
+     * celle qui permet de travailler une heure de plus sans attendre demain. Le compte repart à
+     * chaque journée, comme tout le reste de l'application.
      *
      * Les phrases à trou finissent la séance comme dans la séance du jour, et pour la même
      * raison : elles se répondent au clavier chinois, qu'Android ne sait pas basculer par
@@ -333,7 +349,14 @@ class DailySessionPlanner(
     fun freeReview(input: PlannerInput): SessionPlan {
         val cards = mutableListOf<Card>()
         var remaining = input.budgetSeconds
-        for (state in input.states.sortedByDescending { fragility(it, input.now) }) {
+        // Le nombre de passages du jour passe avant la fragilité : ce qui n'a pas encore été rejoué
+        // aujourd'hui vient d'abord, le plus fragile en tête. C'est un tri et non un filtre — les
+        // tours suivants complètent la séance dès que le premier est épuisé, de sorte qu'un objet
+        // que le catalogue ne sait pas afficher, et qui n'est donc jamais enregistré, ne fige pas
+        // la révision libre sur un tour qui ne s'achèverait jamais.
+        val order = compareBy<LearningState> { input.practicedToday[it.itemId to it.skill] ?: 0 }
+            .thenByDescending { fragility(it, input.now) }
+        for (state in input.states.sortedWith(order)) {
             val cost = reviewCost(state.skill)
             if (remaining < cost) continue
             cards += Card(state.itemId, state.itemType, state.skill, Phase.PRACTICE, cost)

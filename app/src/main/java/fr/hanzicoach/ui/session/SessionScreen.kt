@@ -12,7 +12,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -628,7 +630,9 @@ private const val BLANK = "＿＿"
 @Composable
 private fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
     val key = "${index}:${loaded.card.itemId}:${loaded.card.phase}"
-    var typed by remember(key) { mutableStateOf("") }
+    // Le texte est tenu avec son curseur, et non seul : le pavé de tons accentue la syllabe que
+    // le curseur désigne, ce qu'un simple `String` ne permet pas de savoir.
+    var typed by remember(key) { mutableStateOf(TextFieldValue()) }
     var attempts by remember(key) { mutableIntStateOf(0) }
     var verdict by remember(key) { mutableStateOf<PinyinVerdict?>(null) }
     var revealed by remember(key) { mutableStateOf(false) }
@@ -682,14 +686,18 @@ private fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode,
                 },
                 modifier = Modifier.fillMaxWidth()
             )
-            TonePad { typed = PinyinFormatter.applyTone(typed, it); verdict = null }
+            TonePad { tone ->
+                val edit = PinyinFormatter.applyTone(typed.text, tone, typed.selection.start)
+                typed = TextFieldValue(edit.text, TextRange(edit.cursor))
+                verdict = null
+            }
             Button(
                 onClick = {
-                    val result = PinyinCheck.check(loaded.readings, typed)
+                    val result = PinyinCheck.check(loaded.readings, typed.text)
                     verdict = result
                     if (result != PinyinVerdict.Correct) attempts++
                 },
-                enabled = typed.isNotBlank(),
+                enabled = typed.text.isNotBlank(),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
             ) { Text("Vérifier") }
             TextButton({ revealed = true }) { Text("Je ne me souviens plus") }

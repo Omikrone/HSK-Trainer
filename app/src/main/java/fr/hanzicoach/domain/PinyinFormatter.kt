@@ -27,18 +27,36 @@ object PinyinFormatter {
     }.joinToString("")
 
     /**
-     * Pose un ton sur la syllabe en cours de saisie.
+     * Pose un ton sur la syllabe où se trouve le curseur.
      *
      * C'est ce qui permet de répondre `wài` sans clavier accentué : on tape les lettres, on touche
-     * le ton. Seule la dernière syllabe est reprise — celle qui suit le dernier caractère qui n'est
-     * pas une lettre —, si bien qu'un mot se compose syllabe par syllabe sans jamais revenir en
-     * arrière. Le ton neutre efface l'accent au lieu d'en poser un, ce qui donne aussi de quoi
-     * corriger une frappe.
+     * le ton. La syllabe visée est celle que le curseur touche — la suite de lettres qui l'entoure,
+     * bornée par tout ce qui n'est pas une lettre : une espace, ou un chiffre déjà tapé. Le curseur
+     * étant en fin de texte tant qu'on écrit à la suite, un mot se compose syllabe par syllabe sans
+     * rien avoir à viser ; mais **revenir en arrière corrige la syllabe qu'on désigne**, et c'est
+     * tout l'intérêt. La dernière syllabe était seule reprise auparavant, quelle que soit la
+     * position du curseur : replacer celui-ci sur `nǐ` pour rectifier son ton accentuait `hǎo`,
+     * et le seul recours était d'effacer la fin de la réponse pour la retaper.
+     *
+     * Le ton neutre efface l'accent au lieu d'en poser un, ce qui donne aussi de quoi corriger une
+     * frappe. Le curseur, lui, ne bouge pas tant que la syllabe garde sa longueur — poser un accent
+     * n'en change pas le compte de lettres —, si bien qu'on reste là où l'on travaillait.
      */
-    fun applyTone(value: String, tone: Int): String {
-        val start = value.indexOfLast { !it.isLetter() } + 1
-        val syllable = stripTones(value.substring(start))
-        if (syllable.isEmpty()) return value
-        return value.take(start) + display("$syllable$tone")
+    fun applyTone(value: String, tone: Int, cursor: Int = value.length): TonedInput {
+        val position = cursor.coerceIn(0, value.length)
+        var start = position
+        while (start > 0 && value[start - 1].isLetter()) start--
+        var end = position
+        while (end < value.length && value[end].isLetter()) end++
+        val syllable = stripTones(value.substring(start, end))
+        if (syllable.isEmpty()) return TonedInput(value, position)
+        val toned = display("$syllable$tone")
+        return TonedInput(
+            text = value.take(start) + toned + value.substring(end),
+            cursor = if (toned.length == end - start) position else start + toned.length
+        )
     }
 }
+
+/** Un champ de saisie de pinyin : son texte, et où s'y trouve le curseur. */
+data class TonedInput(val text: String, val cursor: Int)
