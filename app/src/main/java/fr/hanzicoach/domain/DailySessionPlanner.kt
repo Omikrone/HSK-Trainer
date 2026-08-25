@@ -304,15 +304,20 @@ class DailySessionPlanner(
     }
 
     /**
-     * Compose une séance de révision libre : uniquement des caractères déjà rencontrés, les plus
+     * Compose une séance de révision libre : uniquement ce qui a déjà été rencontré, les plus
      * fragiles d'abord.
      *
      * Elle existe pour qu'une journée ne se termine pas sur une porte fermée. La séance du jour
      * est bornée par ce que l'oubli réclame, et c'est très bien ainsi ; mais quelqu'un qui veut
-     * travailler une heure de plus ne doit pas avoir à attendre demain. D'où deux règles :
+     * travailler une heure de plus ne doit pas avoir à attendre demain. D'où quatre règles :
      *
      * - **Rien de neuf.** Aucune carte de découverte, aucune vérification de triage. On ne
      *   rejoue que ce qui a déjà un état, donc ce qui a déjà été vu au moins une fois.
+     * - **Toutes les compétences.** Une carte par état, et non une par objet : la prononciation
+     *   et les phrases à trou sont des exercices à part entière, et les réserver à la séance du
+     *   jour privait la révision libre des deux seules compétences qui ne se tracent pas. Un
+     *   caractère dont on sait le tracé mais pas le ton n'avait aucun moyen d'être travaillé là
+     *   où il flanche, puisque son unique carte redemandait le tracé.
      * - **Les difficultés d'abord.** L'ordre suit un score de fragilité — rechutes, difficulté
      *   FSRS, probabilité de rappel actuelle — plutôt que l'échéance, qui ne veut plus rien dire
      *   hors du calendrier de révision.
@@ -320,28 +325,22 @@ class DailySessionPlanner(
      *   déjà fait, là où la séance du jour déduit ce qu'elle a coûté : elle est justement ce qu'on
      *   vient chercher une fois la séance du jour épuisée.
      *
-     * Une seule carte par caractère : les trois compétences partagent ici le même exercice
-     * d'écriture, et se les voir enchaîner sur le même caractère n'apprendrait rien de plus.
+     * Les phrases à trou finissent la séance comme dans la séance du jour, et pour la même
+     * raison : elles se répondent au clavier chinois, qu'Android ne sait pas basculer par
+     * programme. Le choix des cartes, lui, reste fait sur la seule fragilité — le regroupement
+     * n'est qu'un ordre de présentation.
      */
     fun freeReview(input: PlannerInput): SessionPlan {
-        val byItem = input.states
-            .groupBy { it.itemId to it.itemType }
-            .mapValues { (_, states) -> states.maxOf { fragility(it, input.now) } }
         val cards = mutableListOf<Card>()
         var remaining = input.budgetSeconds
-        for ((item, _) in byItem.entries.sortedByDescending { it.value }) {
-            val (itemId, itemType) = item
-            val skill = when (itemType) {
-                ItemType.WORD -> Skill.WORD_PRODUCTION
-                ItemType.SENTENCE -> Skill.CLOZE
-                ItemType.CHARACTER -> Skill.WRITING
-            }
-            val cost = reviewCost(skill)
-            if (remaining < cost) break
-            cards += Card(itemId, itemType, skill, Phase.PRACTICE, cost)
+        for (state in input.states.sortedByDescending { fragility(it, input.now) }) {
+            val cost = reviewCost(state.skill)
+            if (remaining < cost) continue
+            cards += Card(state.itemId, state.itemType, state.skill, Phase.PRACTICE, cost)
             remaining -= cost
         }
-        return SessionPlan(cards)
+        val (cloze, rest) = cards.partition { it.skill == Skill.CLOZE }
+        return SessionPlan(rest + cloze)
     }
 
     /**

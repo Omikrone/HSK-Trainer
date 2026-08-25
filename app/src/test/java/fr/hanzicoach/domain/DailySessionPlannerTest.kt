@@ -372,11 +372,24 @@ class DailySessionPlannerTest {
     }
 
     @Test
-    fun `free review proposes each character once whatever its skills`() {
-        val states = Skill.entries.map { dueState(1, skill = it) } + dueState(2)
+    fun `free review works every skill, not just handwriting`() {
+        // La prononciation et la reconnaissance sont des exercices à part entière : les réserver
+        // à la séance du jour laissait la révision libre incapable de travailler ce qui ne se
+        // trace pas.
+        val states = listOf(Skill.WRITING, Skill.RECOGNITION, Skill.TONE).map { dueState(1, skill = it) }
         val plan = planner.freeReview(input(states = states))
-        assertEquals(2, plan.cards.size)
-        assertEquals(2, plan.cards.map { it.itemId }.distinct().size)
+        assertEquals(3, plan.cards.size)
+        assertEquals(states.map { it.skill }.toSet(), plan.cards.map { it.skill }.toSet())
+    }
+
+    @Test
+    fun `free review ends on the cloze cards like the daily session does`() {
+        // Un seul basculement de clavier, ici comme dans la séance du jour.
+        val plan = planner.freeReview(
+            input(states = listOf(dueSentenceState(1), dueState(2), dueWordState(3), dueSentenceState(4)))
+        )
+        val cloze = plan.cards.map { it.skill == Skill.CLOZE }
+        assertEquals(listOf(false, false, true, true), cloze)
     }
 
     @Test

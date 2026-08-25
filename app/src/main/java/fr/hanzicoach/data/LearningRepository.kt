@@ -28,14 +28,56 @@ class LearningRepository(
 ) {
 
     /**
-     * Avancement du niveau demandé : combien de ses caractères sont validés, sur combien.
-     * Le total vient du catalogue, le compte des états de progression.
+     * Avancement du niveau demandé, dans ses deux moitiés : caractères validés sur caractères du
+     * niveau, mots validés sur mots à carte du niveau. Les totaux viennent du catalogue, les
+     * comptes des états de progression.
      */
     suspend fun levelStatus(level: Int): LevelStatus = LevelStatus(
         level = level,
         validated = progress.countValidatedForLevel(level, LearningState.VALIDATED_STABILITY_DAYS),
-        total = catalog.countForLevel(level)
+        total = characterCount(level),
+        validatedWords = progress.countValidatedWordsForLevel(level, LearningState.VALIDATED_STABILITY_DAYS),
+        totalWords = wordCardCount(level)
     )
+
+    /**
+     * Combien de mots neufs par jour pour que le vocabulaire d'un niveau s'achève en même temps
+     * que ses caractères.
+     *
+     * Le rythme n'est pas réglable, il se déduit : c'est celui des caractères, multiplié par ce
+     * que le niveau compte de mots par caractère. Ce rapport n'a rien d'une constante — 0,6 mot
+     * par caractère au HSK 1, 3,7 au HSK 6 —, si bien qu'un nombre fixe choisi une fois pour
+     * toutes est forcément faux presque partout : cinq mots par jour au HSK 6, c'est huit mois
+     * de vocabulaire après le dernier caractère du niveau. Et depuis qu'un niveau ne se franchit
+     * qu'une fois ses mots sus, ce retard n'est plus seulement un déséquilibre : c'est le niveau
+     * suivant qui n'arrive jamais.
+     *
+     * Le quota reste un plafond, comme celui des caractères : la part de découverte du budget de
+     * séance borne ce qui entre réellement, et un mot ne se propose de toute façon qu'une fois
+     * tous ses caractères validés.
+     */
+    suspend fun wordsPerDay(level: Int, newCharsPerDay: Int): Int {
+        if (newCharsPerDay <= 0) return 0
+        val characters = characterCount(level)
+        val words = wordCardCount(level)
+        if (characters <= 0 || words <= 0) return 0
+        return ((newCharsPerDay * words + characters - 1) / characters).coerceAtLeast(1)
+    }
+
+    /**
+     * Les deux totaux d'un niveau, retenus une fois pour toutes : le catalogue est en lecture
+     * seule, ces comptes ne changent donc jamais d'une séance à l'autre, et ils sont demandés à
+     * chaque ouverture de l'accueil comme de la séance.
+     */
+    private val levelTotals = java.util.concurrent.ConcurrentHashMap<Int, Pair<Int, Int>>()
+
+    private suspend fun characterCount(level: Int): Int = totalsOf(level).first
+
+    private suspend fun wordCardCount(level: Int): Int = totalsOf(level).second
+
+    private suspend fun totalsOf(level: Int): Pair<Int, Int> =
+        levelTotals[level] ?: (catalog.countForLevel(level) to catalog.countWordCardsForLevel(level))
+            .also { levelTotals[level] = it }
 
     /**
      * Niveau HSK travaillé aujourd'hui, avancé et enregistré si le précédent est terminé.
@@ -125,17 +167,21 @@ class LearningRepository(
             .map { it.itemId }
             .toSet()
 
+        // Le rythme du vocabulaire n'est pas réglé, il est calé sur celui des caractères pour que
+        // les deux moitiés du niveau s'achèvent ensemble (voir [wordsPerDay]).
+        val wordsPerDay = wordsPerDay(level, settings.newCharsPerDay)
+
         PlannerInput(
             now = now,
             budgetSeconds = settings.sessionMinutes * 60,
             newCharsPerDay = settings.newCharsPerDay,
-            newWordsPerDay = settings.newWordsPerDay,
+            newWordsPerDay = wordsPerDay,
             newSentencesPerDay = settings.newSentencesPerDay,
             targetLevel = level,
             states = states,
             unverifiedClaims = unverified,
             neverSeen = nextNew(level, writingCovered, settings.newCharsPerDay),
-            neverSeenWords = nextNewWords(level, seenWords, settings.newWordsPerDay, writtenChars),
+            neverSeenWords = nextNewWords(level, seenWords, wordsPerDay, writtenChars),
             neverSeenSentences = nextNewSentences(
                 level, seenSentences, settings.newSentencesPerDay, writtenChars, validatedWords
             ),
@@ -223,7 +269,8 @@ class LearningRepository(
         val found = mutableListOf<WordRef>()
         var offset = 0
         var pages = 0
-        while (found.size < count && pages < MAX_WORD_PAGES) {
+        val budget = MAX_WORD_PAGES + seen.size / PAGE
+        while (found.size < count && pages < budget) {
             val page = catalog.wordRefsByLevel(targetLevel, PAGE, offset)
             if (page.isEmpty()) break
             val candidates = page.filter { it.id !in seen }
@@ -269,7 +316,8 @@ class LearningRepository(
         val found = mutableListOf<SentenceRef>()
         var offset = 0
         var pages = 0
-        while (found.size < count && pages < MAX_SENTENCE_PAGES) {
+        val budget = MAX_SENTENCE_PAGES + seen.size / PAGE
+        while (found.size < count && pages < budget) {
             val page = catalog.sentenceRefsByLevel(targetLevel, PAGE, offset)
             if (page.isEmpty()) break
             val candidates = page.filter { it.id !in seen }
@@ -393,8 +441,8 @@ class LearningRepository(
     /** Cartes de la séance du jour déjà répondues : c'est ce qui distingue « terminée » de « rien à faire ». */
     suspend fun answeredToday(now: Instant): Int = progress.answeredSince(startOfToday(now))
 
-    /** Nombre de caractères déjà rencontrés, donc rejouables en révision libre. */
-    suspend fun knownCharacterCount(): Int = progress.knownCharacterCount()
+    /** Nombre d'objets déjà rencontrés, donc rejouables en révision libre. */
+    suspend fun knownItemCount(): Int = progress.knownItemCount()
 
     /** Enregistre les déclarations du triage sous forme d'états FSRS étalés. */
     suspend fun applyTriage(declarations: List<Declaration>, now: Instant, verificationsPerDay: Int = 30) {
@@ -415,9 +463,15 @@ class LearningRepository(
         const val PAGE = 100
 
         /**
-         * Combien de pages de mots explorer avant d'abandonner. L'ordre du catalogue suit le
-         * curriculum des caractères, donc les mots débloqués sont groupés en tête : dépasser
-         * quelques pages signifie qu'il n'y en a plus à trouver.
+         * Combien de pages de mots explorer **au-delà de ce qui est déjà vu** avant d'abandonner.
+         * L'ordre du catalogue suit le curriculum des caractères, donc les mots débloqués sont
+         * groupés en tête : dépasser quelques pages signifie qu'il n'y en a plus à trouver.
+         *
+         * La borne est relative et non absolue, parce que le parcours repart de l'offset zéro à
+         * chaque séance et que les mots déjà vus en occupent la tête. Une borne fixe de vingt
+         * pages devenait un plafond de deux mille mots : au-delà, le parcours n'atteignait plus
+         * que du déjà-vu, aucun mot neuf n'était trouvé, et le vocabulaire du HSK 5 s'arrêtait
+         * net — un niveau qui, depuis, ne se franchit pas sans lui.
          */
         const val MAX_WORD_PAGES = 20
 

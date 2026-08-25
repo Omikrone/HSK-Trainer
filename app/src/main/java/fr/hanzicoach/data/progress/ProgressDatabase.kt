@@ -13,8 +13,8 @@ enum class Skill { RECOGNITION, WRITING, TONE, WORD_PRODUCTION, CLOZE }
 /**
  * Nature de l'objet révisé. Les états FSRS et le journal de révision sont communs aux trois :
  * c'est le même moteur d'oubli qui les planifie. En revanche, tout agrégat qui parle de
- * « caractères » — progression de niveau HSK, quota de nouveautés, grille — doit filtrer sur
- * `CHARACTER`, sinon les mots et les phrases s'y compteraient en douce.
+ * « caractères » — quota de nouveautés, grille, moitié « caractères » d'un niveau — doit filtrer
+ * sur `CHARACTER`, sinon les mots et les phrases s'y compteraient en douce.
  */
 enum class ItemType { CHARACTER, WORD, SENTENCE }
 
@@ -150,9 +150,15 @@ interface ProgressDao {
     )
     suspend fun playedSince(dayStart: Long): List<PlayedCardRow>
 
-    /** Caractères déjà rencontrés, seuls candidats possibles à la révision libre. */
-    @Query("SELECT COUNT(DISTINCT itemId) FROM learning_states WHERE itemType = 'CHARACTER'")
-    suspend fun knownCharacterCount(): Int
+    /**
+     * Objets déjà rencontrés, seuls candidats possibles à la révision libre.
+     *
+     * Toutes natures confondues : celle-ci rejoue désormais les mots et les phrases comme les
+     * caractères, et un compte limité aux caractères aurait déclaré la révision libre vide pour
+     * qui n'aurait travaillé que du vocabulaire.
+     */
+    @Query("SELECT COUNT(DISTINCT itemId) FROM learning_states")
+    suspend fun knownItemCount(): Int
 
     /**
      * Caractères d'un niveau validés : **écrits de mémoire** au moins une fois dans
@@ -184,6 +190,25 @@ interface ProgressDao {
                            AND e.success = 1 AND e.phase <> 'PRACTICE')"""
     )
     suspend fun countValidatedForLevel(level: Int, minStability: Double): Int
+
+    /**
+     * Mots d'un niveau validés : **écrits de mémoire** depuis leur sens français au moins une
+     * fois, et dont l'état de production n'est pas retombé sous le seuil.
+     *
+     * Exactement les mêmes exigences que pour un caractère, à la compétence près : un niveau HSK
+     * ne se franchit plus sur ses seuls caractères, il demande aussi son vocabulaire. Savoir
+     * tracer 电 et 脑 ne dit pas qu'« ordinateur » s'écrit 电脑, et c'est pourtant la moitié de ce
+     * qu'un niveau enseigne.
+     */
+    @Query(
+        """SELECT COUNT(DISTINCT s.itemId) FROM learning_states s
+           WHERE s.level = :level AND s.itemType = 'WORD' AND s.skill = 'WORD_PRODUCTION'
+             AND s.stabilityDays >= :minStability
+             AND EXISTS (SELECT 1 FROM review_events e
+                         WHERE e.itemId = s.itemId AND e.skill = 'WORD_PRODUCTION'
+                           AND e.success = 1 AND e.phase <> 'PRACTICE')"""
+    )
+    suspend fun countValidatedWordsForLevel(level: Int, minStability: Double): Int
 
     @Upsert suspend fun save(state: LearningStateEntity)
     @Upsert suspend fun saveAll(states: List<LearningStateEntity>)

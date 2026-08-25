@@ -100,34 +100,19 @@ class StrokeValidatorTest {
 class GradeEstimatorTest {
 
     @Test
-    fun `a clean quick stroke is easy`() {
-        val attempt = Attempt(strokeCount = 4, wrongStrokes = 0, hintsUsed = 0, elapsedMillis = 3_000)
-        assertEquals(Rating.EASY, GradeEstimator.estimate(attempt))
+    fun `a clean answer is good, however long it took`() {
+        // Le temps ne note plus rien : trois secondes ou trois minutes, la carte a été retrouvée
+        // sans aide, et c'est tout ce que la note dit.
+        val quick = Attempt(strokeCount = 4, wrongStrokes = 0, hintsUsed = 0, elapsedMillis = 3_000)
+        val slow = Attempt(strokeCount = 4, wrongStrokes = 0, hintsUsed = 0, elapsedMillis = 120_000)
+        assertEquals(Rating.GOOD, GradeEstimator.estimate(quick))
+        assertEquals(Rating.GOOD, GradeEstimator.estimate(slow))
     }
 
     @Test
-    fun `a short character written promptly is not laboured`() {
-        // 八 : deux traits, six secondes en comptant la lecture du sens et l'appui sur Vérifier.
-        // Le seuil par trait seul en faisait une carte laborieuse.
-        val attempt = Attempt(strokeCount = 2, wrongStrokes = 0, hintsUsed = 0, elapsedMillis = 6_000)
-        assertEquals(Rating.GOOD, GradeEstimator.estimate(attempt))
-    }
-
-    @Test
-    fun `a long character laboured over stays hard`() {
+    fun `a long character laboured over is no longer penalised for it`() {
+        // Un caractère de huit traits tracé en trente secondes : appliqué, pas hésitant.
         val attempt = Attempt(strokeCount = 8, wrongStrokes = 0, hintsUsed = 0, elapsedMillis = 30_000)
-        assertEquals(Rating.HARD, GradeEstimator.estimate(attempt))
-    }
-
-    @Test
-    fun `a clean but laboured stroke is hard`() {
-        val attempt = Attempt(strokeCount = 4, wrongStrokes = 0, hintsUsed = 0, elapsedMillis = 12_000)
-        assertEquals(Rating.HARD, GradeEstimator.estimate(attempt))
-    }
-
-    @Test
-    fun `a clean stroke at ordinary pace is good`() {
-        val attempt = Attempt(strokeCount = 4, wrongStrokes = 0, hintsUsed = 0, elapsedMillis = 6_000)
         assertEquals(Rating.GOOD, GradeEstimator.estimate(attempt))
     }
 

@@ -58,7 +58,7 @@ data class TodayUiState(
      */
     val spentSeconds: Int = 0,
     val remainingSeconds: Int = 0,
-    /** Caractères déjà rencontrés : ce que la révision libre peut rejouer. */
+    /** Objets déjà rencontrés : ce que la révision libre peut rejouer. */
     val knownCount: Int = 0,
     /** Niveau HSK en cours et son avancement : il n'est pas choisi, il se franchit. */
     val level: LevelStatus = LevelStatus(1, 0, 0)
@@ -81,7 +81,7 @@ data class TodayUiState(
      */
     val doneForToday: Boolean get() = !hasWork && answeredToday > 0
 
-    /** La révision libre a besoin d'un stock : sans caractère connu, elle n'a rien à montrer. */
+    /** La révision libre a besoin d'un stock : sans rien de connu, elle n'a rien à montrer. */
     val canPractise: Boolean get() = knownCount > 0
 
     /** Part de la séance du jour déjà faite, entre 0 et 1. */
@@ -128,7 +128,7 @@ class TodayViewModel(
                 answeredToday = learning.answeredToday(input.now),
                 spentSeconds = planner.secondsSpentToday(input.playedToday),
                 remainingSeconds = plan.estimatedSeconds,
-                knownCount = learning.knownCharacterCount(),
+                knownCount = learning.knownItemCount(),
                 level = learning.levelStatus(input.targetLevel)
             )
         }
@@ -166,8 +166,11 @@ fun TodayScreen(
         Text("你好 !", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Text("HSK ${state.level.level}", style = MaterialTheme.typography.headlineMedium)
         LinearProgressIndicator({ state.level.ratio }, Modifier.fillMaxWidth())
+        // Les deux moitiés du niveau, dites séparément : la barre les additionne, mais un niveau
+        // se franchit sur les deux, et c'est celle qui traîne qu'on a besoin de voir.
         Text(
-            "${state.level.validated} / ${state.level.total} caractères validés" +
+            "${state.level.validated} / ${state.level.total} caractères  ·  " +
+                "${state.level.validatedWords} / ${state.level.totalWords} mots" +
                 if (state.level.level < LevelProgression.LAST_LEVEL) "  ·  ensuite HSK ${state.level.level + 1}" else "",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -288,9 +291,10 @@ private fun FreeReviewCard(state: TodayUiState, onStart: () -> Unit) = OutlinedC
         Text("Révision libre", style = MaterialTheme.typography.titleMedium)
         Text(
             if (state.canPractise)
-                "Reprenez les caractères déjà rencontrés, les plus difficiles d'abord. " +
-                    "Sans effet sur votre progression ni sur vos échéances."
-            else "Aucun caractère à reprendre pour l'instant : commencez par une séance.",
+                "Reprenez tout ce que vous avez déjà rencontré — tracé, sens, prononciation, " +
+                    "phrases à trou —, les plus difficiles d'abord. Sans effet sur votre " +
+                    "progression ni sur vos échéances."
+            else "Rien à reprendre pour l'instant : commencez par une séance.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

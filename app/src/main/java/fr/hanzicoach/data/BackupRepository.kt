@@ -32,7 +32,6 @@ class BackupRepository(
                     .put("targetLevel", settings.targetLevel)
                     .put("sessionMinutes", settings.sessionMinutes)
                     .put("newCharsPerDay", settings.newCharsPerDay)
-                    .put("newWordsPerDay", settings.newWordsPerDay)
                     .put("newSentencesPerDay", settings.newSentencesPerDay)
                     .put("retention", settings.retention)
                     .put("reminderEnabled", settings.reminderEnabled)
@@ -114,11 +113,11 @@ class BackupRepository(
                 UserSettings(
                     targetLevel = row.optInt("targetLevel", 1).coerceIn(1, 6),
                     sessionMinutes = row.optInt("sessionMinutes", 15).coerceIn(5, 45),
-                    // Les sauvegardes de schéma 3 et antérieures ne connaissent qu'un quota,
-                    // celui des caractères ; le quota de mots repart alors à sa valeur par défaut.
+                    // Le quota de mots qu'écrivaient les sauvegardes antérieures est ignoré : le
+                    // rythme du vocabulaire ne se règle plus, il se déduit de celui des
+                    // caractères et de la composition du niveau.
                     newCharsPerDay = row.optInt("newCharsPerDay", row.optInt("newPerDay", 5)).coerceIn(0, 30),
-                    newWordsPerDay = row.optInt("newWordsPerDay", 5).coerceIn(0, 30),
-                    newSentencesPerDay = row.optInt("newSentencesPerDay", 3).coerceIn(0, 30),
+                    newSentencesPerDay = row.optInt("newSentencesPerDay", 6).coerceIn(0, 30),
                     retention = row.optDouble("retention", .9).coerceIn(.7, .99),
                     reminderEnabled = row.optBoolean("reminderEnabled"),
                     reminderHour = row.optInt("reminderHour", 19).coerceIn(0, 23),

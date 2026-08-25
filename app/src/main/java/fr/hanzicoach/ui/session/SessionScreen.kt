@@ -941,15 +941,12 @@ private fun Conclusion(
     }
     val (message, color) = when (rating) {
         Rating.AGAIN -> "À revoir — ${subject} revient avant la fin de la séance." to MaterialTheme.colorScheme.error
-        // « Avec de l'aide » ne vaut que si de l'aide a été prise. La même note se mérite aussi
-        // par la seule lenteur, et l'annoncer ainsi accusait d'un indice qui n'avait pas été
-        // demandé — visible surtout sur les cartes qui ne se tracent pas, où le temps est le seul
-        // signal que la carte mesure.
-        Rating.HARD -> when {
-            hintsUsed > 0 || failedChecks > 0 -> "Retrouvé, mais avec de l'aide."
-            else -> "Retrouvé, mais lentement."
-        } to MaterialTheme.colorScheme.tertiary
+        // La note « difficile » ne se mérite plus que par de l'aide prise ou un essai manqué :
+        // la lenteur ne compte plus, faute de mesurer la mémoire plutôt que la situation.
+        Rating.HARD -> "Retrouvé, mais avec de l'aide." to MaterialTheme.colorScheme.tertiary
         Rating.GOOD -> "${subject.replaceFirstChar { it.uppercase() }} est juste, du premier coup." to MaterialTheme.colorScheme.secondary
+        // Plus jamais déduit : cette note ne se gagnait que par la vitesse. Le cas reste écrit
+        // parce qu'une carte peut être relue depuis une sauvegarde qui en porte encore.
         Rating.EASY -> "Sans la moindre hésitation." to MaterialTheme.colorScheme.secondary
     }
     val days = if (practice) 0L else viewModel.previewDays(rating)
@@ -991,7 +988,7 @@ private fun SessionSummary(state: SessionUiState, onFinished: () -> Unit) = Colu
         when {
             state.answered > 0 && state.mode.isPractice -> "Révision libre terminée"
             state.answered > 0 -> "Séance terminée"
-            state.mode.isPractice -> "Aucun caractère à réviser"
+            state.mode.isPractice -> "Rien à réviser pour l'instant"
             else -> "Rien à réviser aujourd'hui"
         },
         style = MaterialTheme.typography.headlineSmall,

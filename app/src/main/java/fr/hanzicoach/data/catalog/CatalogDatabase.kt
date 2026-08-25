@@ -156,6 +156,34 @@ interface CatalogDao {
     suspend fun countForLevel(level: Int): Int
 
     /**
+     * Les mots d'un niveau qui portent une carte, donc ceux dont on peut exiger la production
+     * pour déclarer le niveau acquis.
+     *
+     * Trois filtres, et les trois sont nécessaires :
+     *
+     * - **glossable**, sinon particules et classificateurs entreraient dans un total qu'aucune
+     *   carte ne peut faire avancer ;
+     * - **plus d'un caractère**, pour la même raison : un mot d'un seul caractère n'a pas de
+     *   carte à lui, c'est celle de son caractère qui répond de lui ;
+     * - **aucun caractère d'un niveau supérieur**. Quatre mots du HSK 1 s'écrivent avec un
+     *   caractère du HSK 2 ou 3 — 饭店, 商店, 书店, 饺子 —, et un mot ne se débloque qu'une fois
+     *   tous ses caractères validés. Les compter au HSK 1 rendait le niveau impossible à
+     *   terminer : il aurait fallu, pour le franchir, savoir écrire des caractères que seul le
+     *   niveau suivant enseigne. Ils restent enseignés le moment venu, ils ne barrent
+     *   simplement plus la route.
+     */
+    @Query(
+        """SELECT COUNT(*) FROM (
+               SELECT v.id FROM vocabulary v
+               INNER JOIN character_words w ON w.vocabId = v.id
+               INNER JOIN characters c ON c.id = w.charId
+               WHERE v.level = :level AND v.glossable = 1 AND LENGTH(v.hanzi) > 1
+               GROUP BY v.id HAVING MAX(c.level) <= :level
+           )"""
+    )
+    suspend fun countWordCardsForLevel(level: Int): Int
+
+    /**
      * Gloses d'autres caractères du même niveau, dont une carte de reconnaissance tire ses
      * mauvaises réponses.
      *

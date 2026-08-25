@@ -9,29 +9,25 @@ import kotlinx.coroutines.flow.map
 data class UserSettings(
     /**
      * Niveau HSK travaillé. Il n'est pas choisi par l'utilisateur : le parcours commence au
-     * HSK 1 et le niveau suivant s'ouvre quand tous les caractères du précédent sont validés
-     * (voir `LevelProgression`).
+     * HSK 1 et le niveau suivant s'ouvre quand le précédent est acquis en entier — ses caractères
+     * comme son vocabulaire (voir `LevelProgression`).
      */
     val targetLevel: Int = 1,
     val sessionMinutes: Int = 15,
     /** Nouveaux caractères introduits par jour (§4 du plan). */
     val newCharsPerDay: Int = 5,
     /**
-     * Nouveaux mots introduits par jour, compté séparément des caractères.
-     *
-     * Un quota unique ne marcherait pas : les mots ne se débloquent qu'une fois tous leurs
-     * caractères validés, si bien qu'ils arrivent par vagues. Une vague viderait le quota commun
-     * et l'introduction de caractères neufs s'interromprait pour plusieurs jours.
-     */
-    val newWordsPerDay: Int = 5,
-    /**
      * Nouvelles phrases à trou par jour.
      *
-     * Compté à part comme les deux autres, et pour une raison de plus : ces cartes se répondent
-     * au clavier chinois, que tout le monde n'a pas installé. Le réglage à zéro doit rester une
-     * option praticable, sans quoi la séance devient injouable.
+     * Compté à part des caractères, et pour une raison de plus que le vocabulaire : ces cartes se
+     * répondent au clavier chinois, que tout le monde n'a pas installé. Le réglage à zéro doit
+     * rester une option praticable, sans quoi la séance devient injouable.
+     *
+     * Il n'y a en revanche pas de quota de mots ici : celui-là se déduit du rythme des caractères
+     * et de la composition du niveau, pour que les deux moitiés d'un niveau HSK s'achèvent
+     * ensemble (voir `LearningRepository.wordsPerDay`).
      */
-    val newSentencesPerDay: Int = 3,
+    val newSentencesPerDay: Int = 6,
     val retention: Double = .9,
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 19,
@@ -54,8 +50,11 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
         val minutes = intPreferencesKey("session_minutes")
         // La clé garde son ancien nom : la renommer remettrait à cinq le rythme déjà choisi.
         val newCharsPerDay = intPreferencesKey("new_per_day")
-        val newWordsPerDay = intPreferencesKey("new_words_per_day")
-        val newSentencesPerDay = intPreferencesKey("new_sentences_per_day")
+        // La clé est renommée là où celle des caractères garde son ancien nom, et pour la raison
+        // inverse : on veut justement que le rythme de phrases déjà enregistré — trois par jour,
+        // trop peu pour ce que les phrases enseignent — cède la place au nouveau défaut. Une fois
+        // le curseur touché, c'est de nouveau le choix de l'utilisateur qui prime.
+        val newSentencesPerDay = intPreferencesKey("new_sentences_per_day_v2")
         val retention = doublePreferencesKey("retention")
         val reminder = booleanPreferencesKey("reminder")
         val hour = intPreferencesKey("reminder_hour")
@@ -69,8 +68,7 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
             targetLevel = it[Keys.level] ?: 1,
             sessionMinutes = it[Keys.minutes] ?: 15,
             newCharsPerDay = it[Keys.newCharsPerDay] ?: 5,
-            newWordsPerDay = it[Keys.newWordsPerDay] ?: 5,
-            newSentencesPerDay = it[Keys.newSentencesPerDay] ?: 3,
+            newSentencesPerDay = it[Keys.newSentencesPerDay] ?: 6,
             retention = it[Keys.retention] ?: .9,
             reminderEnabled = it[Keys.reminder] ?: false,
             reminderHour = it[Keys.hour] ?: 19,
@@ -85,7 +83,6 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
             it[Keys.level] = value.targetLevel
             it[Keys.minutes] = value.sessionMinutes
             it[Keys.newCharsPerDay] = value.newCharsPerDay
-            it[Keys.newWordsPerDay] = value.newWordsPerDay
             it[Keys.newSentencesPerDay] = value.newSentencesPerDay
             it[Keys.retention] = value.retention
             it[Keys.reminder] = value.reminderEnabled

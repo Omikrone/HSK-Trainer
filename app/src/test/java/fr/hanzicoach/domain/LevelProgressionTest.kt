@@ -18,6 +18,42 @@ class LevelProgressionTest {
     }
 
     @Test
+    fun `a level whose vocabulary is unfinished does not open the next one`() {
+        // Un niveau, c'est des caractères et un vocabulaire : savoir tracer 电 et 脑 ne dit pas
+        // qu'« ordinateur » s'écrit 电脑.
+        val status = LevelStatus(
+            level = 1, validated = 246, total = 246, validatedWords = 100, totalWords = 153
+        )
+        assertFalse(status.isComplete)
+        assertEquals(1, LevelProgression.next(status))
+    }
+
+    @Test
+    fun `a level opens the next one once both halves are validated`() {
+        val status = LevelStatus(
+            level = 1, validated = 246, total = 246, validatedWords = 153, totalWords = 153
+        )
+        assertTrue(status.isComplete)
+        assertEquals(2, LevelProgression.next(status))
+    }
+
+    @Test
+    fun `a validated vocabulary is not enough on its own`() {
+        val status = LevelStatus(
+            level = 1, validated = 200, total = 246, validatedWords = 153, totalWords = 153
+        )
+        assertFalse(status.isComplete)
+    }
+
+    @Test
+    fun `the progress ratio counts both halves of the level`() {
+        val status = LevelStatus(
+            level = 1, validated = 123, total = 246, validatedWords = 0, totalWords = 154
+        )
+        assertEquals(.3075f, status.ratio, 1e-4f)
+    }
+
+    @Test
     fun `the last level has no successor`() {
         val status = LevelStatus(level = LevelProgression.LAST_LEVEL, validated = 413, total = 413)
         assertEquals(LevelProgression.LAST_LEVEL, LevelProgression.next(status))

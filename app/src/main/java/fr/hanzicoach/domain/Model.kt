@@ -23,16 +23,17 @@ enum class Skill { RECOGNITION, WRITING, TONE, WORD_PRODUCTION, CLOZE }
  * Nature de l'objet révisé : un caractère isolé, un mot du vocabulaire, une phrase à trou.
  *
  * Les trois partagent le même moteur FSRS et la même séance. Ce qu'ils ne partagent pas, ce sont
- * les agrégats : la progression de niveau HSK, le quota de nouveautés du jour et le seuil de
- * retard qui suspend la découverte se comptent **par nature**, faute de quoi une nature avalerait
- * silencieusement la place de l'autre.
+ * les agrégats : le quota de nouveautés du jour et le seuil de retard qui suspend la découverte se
+ * comptent **par nature**, faute de quoi une nature avalerait silencieusement la place de l'autre.
+ * La progression de niveau HSK, elle, compte les caractères et les mots séparément, et exige les
+ * deux (voir [LevelStatus]) ; les phrases n'y entrent pas, leur stock étant sans fin.
  */
 enum class ItemType { CHARACTER, WORD, SENTENCE }
 
 /**
  * Phase de la séance dont provient une carte.
  *
- * `PRACTICE` est à part : c'est la révision libre, qui rejoue des caractères déjà connus une fois
+ * `PRACTICE` est à part : c'est la révision libre, qui rejoue ce qui est déjà connu une fois
  * la séance du jour terminée. Elle est journalisée comme le reste — l'activité du jour reste
  * juste — mais elle ne touche ni les états FSRS ni la validation d'un niveau : s'entraîner autant
  * qu'on veut ne doit pas faire avancer l'acquisition plus vite que l'oubli ne l'exige.
@@ -42,6 +43,14 @@ enum class Phase { VERIFICATION, DISCOVERY, REVIEW, RECOVERY, PRACTICE }
 /** Ce que l'utilisateur a déclaré au triage initial. */
 enum class Claim { RECOGNISED, WRITTEN }
 
+/**
+ * Note FSRS d'une réponse.
+ *
+ * [EASY] n'est plus jamais déduit : il ne se méritait que par la vitesse, et la vitesse a cessé
+ * d'être notée (voir [GradeEstimator]). Il reste ici parce que le moteur FSRS-6 est défini sur
+ * quatre grades — une sauvegarde antérieure peut en porter, et le planificateur doit savoir les
+ * relire.
+ */
 enum class Rating { AGAIN, HARD, GOOD, EASY }
 
 /** État de mémorisation FSRS d'un couple (objet révisé, compétence). */

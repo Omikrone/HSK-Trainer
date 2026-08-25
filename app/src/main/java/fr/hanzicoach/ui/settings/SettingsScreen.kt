@@ -18,20 +18,40 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.HanziCoachApp
+import fr.hanzicoach.data.LearningRepository
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.data.UserSettings
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-class SettingsViewModel(private val repository: SettingsRepository) : ViewModel() {
+class SettingsViewModel(
+    private val repository: SettingsRepository,
+    private val learning: LearningRepository
+) : ViewModel() {
 
     val settings: StateFlow<UserSettings?> =
         repository.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /**
+     * Le rythme de vocabulaire qui découle du réglage des caractères, ou `null` tant qu'il n'est
+     * pas connu.
+     *
+     * Il n'est pas réglable, mais il est montré : sans cela, le nombre de mots proposés chaque
+     * jour changerait de niveau en niveau sans que rien ne l'annonce, et rien ne dirait qu'il
+     * suit le curseur juste au-dessus.
+     */
+    val wordsPerDay: StateFlow<Int?> = repository.settings
+        // Le niveau est lu tel qu'il est enregistré, sans passer par `currentLevel` : celui-ci
+        // peut écrire le niveau franchi, et une écriture déclenchée par la lecture du même flux
+        // se rappellerait elle-même.
+        .map { learning.wordsPerDay(it.targetLevel.coerceIn(1, 6), it.newCharsPerDay) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
      * Relit avant d'écrire plutôt que de repartir de l'état affiché : deux réglages changés coup
@@ -45,7 +65,7 @@ class SettingsViewModel(private val repository: SettingsRepository) : ViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as HanziCoachApp).container
-                SettingsViewModel(container.settings)
+                SettingsViewModel(container.settings, container.learning)
             }
         }
     }
@@ -71,6 +91,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val wordsPerDay by viewModel.wordsPerDay.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -101,20 +122,14 @@ fun SettingsScreen(
                 help = "Cinq par jour font environ mille cinq cents caractères en un an, révisions comprises.",
                 onCommit = { value -> viewModel.update { it.copy(newCharsPerDay = value) } }
             )
-            SliderSetting(
-                title = "Nouveaux mots par jour",
-                value = current.newWordsPerDay,
-                range = 0..15,
-                help = "Un mot n'arrive qu'une fois tous ses caractères sus ; les premiers viendront " +
-                    "donc après quelques jours.",
-                onCommit = { value -> viewModel.update { it.copy(newWordsPerDay = value) } }
-            )
+            WordPaceNote(wordsPerDay)
             SliderSetting(
                 title = "Nouvelles phrases par jour",
                 value = current.newSentencesPerDay,
-                range = 0..10,
+                range = 0..15,
                 help = "Les phrases à trou se tapent au clavier chinois, à la fin de la séance. " +
-                    "Mettez zéro si vous n'en avez pas installé.",
+                    "Ce sont elles qui enseignent les particules — 的, 了, 吗 — qu'aucune glose ne " +
+                    "peut décrire. Mettez zéro si vous n'avez pas de clavier chinois.",
                 onCommit = { value -> viewModel.update { it.copy(newSentencesPerDay = value) } }
             )
 
@@ -165,6 +180,36 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * Le rythme du vocabulaire, montré et non réglé.
+ *
+ * Il se déduit de deux choses : le nombre de caractères par jour choisi juste au-dessus, et ce
+ * que le niveau en cours compte de mots par caractère. Un curseur de plus n'aurait pas de bonne
+ * position — le HSK 1 demande 0,6 mot par caractère, le HSK 6 en demande 3,7 —, et un niveau ne
+ * se franchit plus tant que son vocabulaire n'est pas su.
+ */
+@Composable
+private fun WordPaceNote(wordsPerDay: Int?) = OutlinedCard(Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Nouveaux mots par jour", style = MaterialTheme.typography.titleMedium)
+            Text(
+                wordsPerDay?.toString() ?: "…",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        Text(
+            "Calé automatiquement sur le rythme des caractères, pour que le vocabulaire du niveau " +
+                "s'achève en même temps que ses caractères — les niveaux élevés en comptent " +
+                "jusqu'à quatre par caractère. Un mot n'arrive qu'une fois tous ses caractères " +
+                "sus, et la durée de séance borne ce qui entre réellement chaque jour.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

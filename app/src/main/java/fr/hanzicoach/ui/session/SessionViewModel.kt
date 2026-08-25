@@ -62,7 +62,7 @@ data class CharacterCard(
  * mauvaise réponse est une hésitation constatée, et la troisième ne laisse plus rien à deviner.
  *
  * `strokeCount` vaut 1, comme pour les cartes qui se répondent sans tracer : [GradeEstimator]
- * s'en sert pour juger de la vitesse, et il n'y a pas de trait à compter.
+ * rapporte les erreurs à ce nombre, et il n'y a pas de trait à compter ici.
  */
 data class RecognitionCard(
     override val card: Card,
@@ -111,8 +111,8 @@ data class WordCard(
  *
  * `readings` en porte plusieurs pour les caractères polyphoniques : hors contexte, 行 se lit
  * aussi bien `xíng` que `háng`, et n'en accepter qu'une reviendrait à sanctionner une réponse
- * juste. `strokeCount` vaut le nombre de caractères montrés : la note déduite s'en sert pour
- * juger de la vitesse, et une réponse tapée n'a pas de traits à compter.
+ * juste. `strokeCount` vaut le nombre de caractères montrés : la note déduite y rapporte les
+ * erreurs, une réponse tapée n'ayant pas de traits à compter.
  */
 data class PinyinCard(
     override val card: Card,
@@ -127,9 +127,9 @@ data class PinyinCard(
 /**
  * Une phrase authentique dont un mot est masqué, à saisir au clavier.
  *
- * `strokeCount` vaut le nombre de caractères attendus et non un nombre de traits : c'est ce que
- * [GradeEstimator] utilise pour juger si la réponse a été donnée vite ou lentement, et une
- * réponse au clavier n'a pas de traits à compter.
+ * `strokeCount` vaut le nombre de caractères attendus et non un nombre de traits : c'est à lui
+ * que [GradeEstimator] rapporte les erreurs, une réponse au clavier n'ayant pas de traits à
+ * compter.
  */
 data class ClozeCard(
     override val card: Card,
@@ -154,7 +154,7 @@ enum class SessionMode {
     /** La séance composée par le planificateur : découverte, vérification, révision. */
     DAILY,
 
-    /** Reprise libre des caractères déjà connus, les plus fragiles d'abord. */
+    /** Reprise libre de ce qui est déjà connu, toutes compétences, les plus fragiles d'abord. */
     PRACTICE;
 
     val isPractice: Boolean get() = this == PRACTICE
@@ -248,12 +248,11 @@ class SessionViewModel(
     }
 
     /**
-     * Repart de zéro pour mesurer le rappel de la carte courante.
+     * Repart de zéro pour chronométrer la carte courante.
      *
-     * La découverte d'un caractère se joue en deux temps : on repasse d'abord sur le modèle,
-     * puis on l'écrit de mémoire. Seul le second temps mesure quelque chose. Compter le premier
-     * — trente secondes de repassage, parfois plus — faisait déclarer « retrouvé, mais avec de
-     * l'aide » un caractère écrit du premier coup, à chaque découverte.
+     * La durée ne note plus rien — c'est le journal d'activité qui la garde, et lui seul —, mais
+     * elle doit rester juste : la découverte d'un caractère se joue en deux temps, on repasse
+     * d'abord sur le modèle, puis on l'écrit de mémoire, et seul le second est du rappel.
      */
     fun restartClock() {
         cardStartedAt = System.currentTimeMillis()
@@ -471,21 +470,22 @@ class SessionViewModel(
     }
 
     /**
-     * Note déduite de ce qui vient d'être mesuré. L'utilisateur ne s'auto-évalue plus : la
-     * séance a compté les essais ratés, les indices et le temps, ce qui répond à la question
-     * mieux qu'un jugement porté après coup sur son propre souvenir.
+     * Note déduite de ce qui vient d'être constaté. L'utilisateur ne s'auto-évalue plus : la
+     * séance a compté les essais ratés et les indices, ce qui répond à la question mieux qu'un
+     * jugement porté après coup sur son propre souvenir. Le temps, lui, n'y entre plus.
      */
     fun deducedRating(failedChecks: Int, hintsUsed: Int, revealed: Boolean): Rating {
         val loaded = _state.value.loaded ?: return Rating.GOOD
-        // La carte est jugée maintenant : l'heure est retenue pour que le journal enregistre le
-        // temps de la résolution, et non celui passé ensuite à lire la correction.
-        val elapsed = (judgedAt ?: System.currentTimeMillis().also { judgedAt = it }) - cardStartedAt
+        // La carte est jugée maintenant : l'heure est retenue ici, où la conclusion s'affiche,
+        // pour que le journal enregistre le temps de la résolution et non celui passé ensuite à
+        // lire la correction. La note, elle, ne la regarde pas.
+        if (judgedAt == null) judgedAt = System.currentTimeMillis()
         return GradeEstimator.estimate(
             Attempt(
                 strokeCount = loaded.strokeCount,
                 wrongStrokes = failedChecks,
                 hintsUsed = hintsUsed,
-                elapsedMillis = elapsed,
+                elapsedMillis = (judgedAt ?: 0L) - cardStartedAt,
                 revealed = revealed,
                 failedChecks = failedChecks
             )
