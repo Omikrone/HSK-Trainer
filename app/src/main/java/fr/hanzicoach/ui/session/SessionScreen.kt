@@ -302,7 +302,12 @@ private fun CharacterCardContent(loaded: CharacterCard, index: Int, mode: Sessio
                 // passer la carte en correction. Le rattrapage ne s'offre donc qu'à qui vient
                 // d'être refusé, jamais avant d'avoir fait vérifier.
                 if (verdict != null) OverrideButton {
-                    failedChecks = (failedChecks - 1).coerceAtLeast(0)
+                    // Toutes les vérifications tombent, et pas seulement celle qu'on conteste :
+                    // ce que le rattrapage constate, c'est que le caractère était su, et un
+                    // caractère su ne se note pas « à revoir » parce que la reconnaissance a
+                    // buté dessus. Le compte remis à zéro retire du même coup l'indice du
+                    // modèle — il n'est offert qu'au bout de deux échecs, il n'en reste aucun.
+                    failedChecks = 0
                     overridden = true
                 }
                 TextButton({ revealed = true }) { Text("Je ne me souviens plus") }
@@ -439,8 +444,11 @@ private fun WordCardContent(loaded: WordCard, index: Int, mode: SessionMode, vie
                     failedChecks++
                     if (boxIndex !in missed) missed += boxIndex
                 },
-                onOverridden = {
-                    failedChecks = (failedChecks - 1).coerceAtLeast(0)
+                onOverridden = { refused ->
+                    // Toute la case est blanchie, pas seulement sa dernière vérification : ce
+                    // qu'on conteste, c'est que la reconnaissance ait refusé un caractère su.
+                    // Les autres cases gardent les leurs — le rattrapage ne parle que de celle-ci.
+                    failedChecks = (failedChecks - refused).coerceAtLeast(0)
                     missed.remove(boxIndex)
                     boxIndex++
                 }
@@ -486,8 +494,13 @@ private fun WordBoxWriter(
     box: WordBox,
     onAccepted: () -> Unit,
     onFailed: () -> Unit,
-    /** La case est déclarée juste à la main : elle s'ouvre sur la suivante, sans compter d'échec. */
-    onOverridden: () -> Unit
+    /**
+     * La case est déclarée juste à la main : elle s'ouvre sur la suivante sans laisser d'échec
+     * derrière elle. Le nombre de vérifications qu'elle a essuyées est porté par l'appel, car
+     * c'est la carte qui tient le compte du mot entier : la case sait combien elle en a refusé,
+     * elle seule peut dire combien il y a à rendre.
+     */
+    onOverridden: (Int) -> Unit
 ) {
     val writing = rememberFreeWriteState(key)
     var verdict by remember(key) { mutableStateOf<CharacterVerdict?>(null) }
@@ -528,7 +541,7 @@ private fun WordBoxWriter(
     ) { Text("Vérifier") }
     // Une case acceptée passe à la suivante et ce canevas disparaît : `verdict` non nul ne peut
     // donc être ici qu'un refus, celui-là même que le rattrapage conteste.
-    if (verdict != null) OverrideButton(onOverridden)
+    if (verdict != null) OverrideButton { onOverridden(failures) }
 }
 
 /**
@@ -863,7 +876,7 @@ private fun OverrideButton(onOverride: () -> Unit) =
 /** Rappel de ce que le rattrapage a fait, pour qu'une note clémente ne surprenne pas. */
 @Composable
 private fun OverrideNote() = Text(
-    "Validé à la main : la vérification contestée n'est pas comptée comme un échec.",
+    "Validé à la main : la carte compte comme une réussite exacte, sans échec ni indice.",
     style = MaterialTheme.typography.bodySmall,
     color = MaterialTheme.colorScheme.tertiary,
     textAlign = TextAlign.Center
