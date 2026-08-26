@@ -83,4 +83,20 @@ class LevelProgressionTest {
         assertTrue(failed.stabilityDays < LearningState.VALIDATED_STABILITY_DAYS)
         assertTrue(passed.stabilityDays >= LearningState.VALIDATED_STABILITY_DAYS)
     }
+
+    @Test
+    fun `the goal level caps the progression`() {
+        // Un HSK 1 terminé ouvre le HSK 2 — sauf si le HSK 1 était justement l'objectif : le
+        // niveau doit alors rester en place pour que le HSK blanc ait quelque chose à constater.
+        val done = LevelStatus(level = 1, validated = 246, total = 246, validatedWords = 153, totalWords = 153)
+        assertEquals(2, LevelProgression.next(done))
+        assertEquals(1, LevelProgression.next(done, ceiling = 1))
+        assertEquals(2, LevelProgression.next(done, ceiling = 3))
+    }
+
+    @Test
+    fun `a ceiling beyond the last level does not open a seventh`() {
+        val done = LevelStatus(level = 6, validated = 413, total = 413, validatedWords = 10, totalWords = 10)
+        assertEquals(6, LevelProgression.next(done, ceiling = 99))
+    }
 }

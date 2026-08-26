@@ -25,7 +25,10 @@ import fr.hanzicoach.data.LearningRepository
 import fr.hanzicoach.data.PaceExplanation
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.data.UserSettings
+import fr.hanzicoach.domain.GoalOutlook
 import fr.hanzicoach.domain.Intensity
+import fr.hanzicoach.domain.LevelProgression
+import fr.hanzicoach.ui.formatGoalDate
 import fr.hanzicoach.domain.PaceDecision
 import fr.hanzicoach.domain.PaceReason
 import kotlinx.coroutines.flow.SharingStarted
@@ -59,6 +62,11 @@ class SettingsViewModel(
      */
     val pace: StateFlow<PaceExplanation?> = repository.settings
         .map { learning.paceSnapshot(it, Instant.now()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Ce que l'objectif exige aujourd'hui, relu comme le rythme : montré, jamais réglé. */
+    val goal: StateFlow<GoalOutlook?> = repository.settings
+        .map { learning.goalOutlook(it, Instant.now()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
@@ -102,6 +110,7 @@ fun SettingsScreen(
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val pace by viewModel.pace.collectAsStateWithLifecycle()
+    val goal by viewModel.goal.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -124,6 +133,15 @@ fun SettingsScreen(
             Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            Group("Objectif")
+            GoalSetting(
+                goalLevel = current.goalLevel,
+                goalEpochDay = current.goalEpochDay,
+                outlook = goal,
+                onLevel = { value -> viewModel.update { it.copy(goalLevel = value) } },
+                onDate = { value -> viewModel.update { it.copy(goalEpochDay = value) } }
+            )
+
             Group("Rythme quotidien")
             // Changer d'intensité rouvre la journée : sans cela le nouveau plafond n'aurait pris
             // effet que demain, et l'écran aurait continué d'annoncer douze caractères par jour à
@@ -416,3 +434,82 @@ private fun SettingCard(
         }
     }
 }
+
+/**
+ * L'objectif, changeable après coup, et ce qu'il exige aujourd'hui.
+ *
+ * Il vit ici pour la même raison que le triage : c'est une déclaration faite à l'installation, et
+ * une déclaration se révise. Une date choisie deux mois plus tôt sur une idée vague de ce que
+ * représentait le HSK 3 ne doit pas rester gravée pour autant.
+ *
+ * Comme les rythmes juste au-dessus, l'exigence est **montrée** et non réglée : ce que la date
+ * demande est un calcul, pas une préférence. Ce qui se règle, ce sont ses deux données — le
+ * niveau et la date.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GoalSetting(
+    goalLevel: Int,
+    goalEpochDay: Long,
+    outlook: GoalOutlook?,
+    onLevel: (Int) -> Unit,
+    onDate: (Long) -> Unit
+) {
+    var picking by remember { mutableStateOf(false) }
+    val today = remember { java.time.LocalDate.now().toEpochDay() }
+
+    SettingCard(
+        title = "Objectif",
+        help = "Le niveau visé et la date de l'examen. Ensemble, ils donnent le travail " +
+            "quotidien à fournir — et le niveau visé borne la découverte : rien au-delà ne sera " +
+            "introduit avant que le HSK blanc ait été passé."
+    ) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            val levels = LevelProgression.FIRST_LEVEL..LevelProgression.LAST_LEVEL
+            levels.forEachIndexed { index, level ->
+                SegmentedButton(
+                    selected = level == goalLevel,
+                    onClick = { onLevel(level) },
+                    shape = SegmentedButtonDefaults.itemShape(index, levels.count())
+                ) { Text("$level") }
+            }
+        }
+        OutlinedButton(
+            onClick = { picking = true },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text(if (goalEpochDay > 0) formatGoalDate(goalEpochDay) else "Choisir une date") }
+
+        outlook?.let {
+            Text(
+                if (it.done) "Niveau acquis : il ne reste que des révisions, et le HSK blanc."
+                else "Demandé ${it.requiredCharPace} caractère${if (it.requiredCharPace > 1) "s" else ""} " +
+                    "par jour, tenu ${it.actualCharPace}. Séance recommandée : " +
+                    "${it.recommendedMinutes} min.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+
+    if (picking) {
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = goalEpochDay.coerceAtLeast(today) * MILLIS_PER_DAY,
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) =
+                    utcTimeMillis / MILLIS_PER_DAY > today
+            }
+        )
+        DatePickerDialog(
+            onDismissRequest = { picking = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { onDate(it / MILLIS_PER_DAY) }
+                    picking = false
+                }) { Text("Valider") }
+            },
+            dismissButton = { TextButton(onClick = { picking = false }) { Text("Annuler") } }
+        ) { DatePicker(pickerState) }
+    }
+}
+
+private const val MILLIS_PER_DAY = 86_400_000L

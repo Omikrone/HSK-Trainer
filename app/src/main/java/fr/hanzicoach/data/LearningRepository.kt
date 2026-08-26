@@ -7,6 +7,7 @@ import fr.hanzicoach.data.catalog.WordRefRow
 import fr.hanzicoach.data.progress.KnowledgeClaimEntity
 import fr.hanzicoach.data.progress.LearningStateEntity
 import fr.hanzicoach.data.progress.ProgressDao
+import fr.hanzicoach.data.progress.ExamResultEntity
 import fr.hanzicoach.data.progress.ReviewEventEntity
 import fr.hanzicoach.domain.*
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +15,8 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
+import kotlin.random.Random
 
 /**
  * Les rythmes du jour et ce qui les explique.
@@ -48,7 +51,19 @@ data class DayResolution(val settings: UserSettings, val explanation: PaceExplan
  * progression, que la séance lit de toute façon. Les demander séparément relisait toute la table
  * des états une seconde fois pour n'en tirer qu'une phrase d'explication.
  */
-data class DayPlan(val input: PlannerInput, val pace: PaceExplanation)
+/**
+ * La journée arrêtée : de quoi composer la séance, les rythmes qui l'ont décidée, et l'objectif.
+ *
+ * L'objectif voyage avec le reste plutôt que d'être demandé à part, pour qu'il soit lu sur les
+ * **mêmes** réglages et le **même** rythme que la séance elle-même. Le calculer de son côté
+ * repartait des réglages d'avant la résolution du jour : l'accueil pouvait annoncer « tenu : 4 »
+ * juste au-dessus d'une séance composée à 5, le jour où le rythme venait de monter d'un cran.
+ */
+data class DayPlan(
+    val input: PlannerInput,
+    val pace: PaceExplanation,
+    val goal: GoalOutlook? = null
+)
 
 /**
  * Assemble les données des deux bases pour le planificateur, et enregistre les réponses.
@@ -56,6 +71,33 @@ data class DayPlan(val input: PlannerInput, val pace: PaceExplanation)
  * Les deux bases ne peuvent pas être jointes par SQLite : ce recoupement se fait donc ici, mais
  * sur des volumes délibérément petits — les états de progression, pas le catalogue entier.
  */
+/**
+ * Un HSK blanc passé, tel que les écrans le relisent.
+ *
+ * Le détail par partie voyage en JSON dans une seule colonne : il ne se filtre ni ne s'agrège, il
+ * se réaffiche. Une clé inconnue — une sauvegarde faite par une version qui découpait le blanc
+ * autrement — est ignorée plutôt que de faire échouer la lecture de tout l'historique.
+ */
+data class ExamRecord(
+    val level: Int,
+    val score: Int,
+    val correct: Int,
+    val total: Int,
+    val byPart: Map<ExamPart, Int>,
+    val passed: Boolean,
+    val takenAt: Instant
+)
+
+internal fun encodeParts(byPart: Map<ExamPart, Int>): String =
+    org.json.JSONObject().apply { byPart.forEach { (part, score) -> put(part.name, score) } }.toString()
+
+internal fun decodeParts(json: String): Map<ExamPart, Int> = runCatching {
+    val row = org.json.JSONObject(json)
+    ExamPart.entries.mapNotNull { part ->
+        if (row.has(part.name)) part to row.getInt(part.name) else null
+    }.toMap()
+}.getOrDefault(emptyMap())
+
 class LearningRepository(
     private val catalog: CatalogDao,
     private val progress: ProgressDao,
@@ -101,6 +143,124 @@ class LearningRepository(
     }
 
     /**
+     * Ce qu'il reste à faire pour atteindre le niveau visé, tous niveaux inférieurs compris.
+     *
+     * On somme les niveaux 1 à [goalLevel] plutôt que le seul niveau visé : « viser le HSK 3 »
+     * veut dire savoir aussi ce que les HSK 1 et 2 enseignent, et un débutant qui se donne le
+     * HSK 3 pour objectif a bien les trois programmes devant lui. Ne compter que le dernier lui
+     * annonçait une charge deux fois trop faible, et une durée de séance qui allait avec.
+     *
+     * Les déclarations de triage en attente entrent dans le compte parce qu'elles coûtent une
+     * carte chacune : ce sont elles qui, sur un triage généreux, décident de la durée de séance
+     * bien avant la découverte.
+     */
+    suspend fun goalWorkload(goalLevel: Int): GoalWorkload {
+        var remainingChars = 0
+        var remainingWords = 0
+        var toDiscoverChars = 0
+        var toDiscoverWords = 0
+        for (level in LevelProgression.FIRST_LEVEL..goalLevel) {
+            val status = levelStatus(level)
+            remainingChars += (status.total - status.validated).coerceAtLeast(0)
+            remainingWords += (status.totalWords - status.validatedWords).coerceAtLeast(0)
+            // Ce qui est déjà commencé ne repassera pas par la découverte, validé ou non.
+            toDiscoverChars += (status.total - progress.countStartedForLevel(level)).coerceAtLeast(0)
+            toDiscoverWords += (status.totalWords - progress.countStartedWordsForLevel(level)).coerceAtLeast(0)
+        }
+        return GoalWorkload(
+            remainingChars = remainingChars,
+            remainingWords = remainingWords,
+            toDiscoverChars = toDiscoverChars,
+            toDiscoverWords = toDiscoverWords,
+            pendingClaims = pendingVerification().size,
+            // Un catalogue amputé rendrait `null` : on retombe alors sur des valeurs qui ne
+            // produisent ni séance vide ni séance interminable, plutôt que de refuser de calculer.
+            averageStrokes = catalog.averageStrokeCount(goalLevel)?.roundToInt() ?: DEFAULT_STROKES,
+            averageWordChars = catalog.averageWordLength(goalLevel)?.roundToInt() ?: DEFAULT_WORD_CHARS
+        )
+    }
+
+    /**
+     * L'écart entre ce que l'objectif demande et ce que le rythme mesuré tient, ou `null` si
+     * aucun objectif n'a été fixé.
+     *
+     * S'appuie sur [paceSnapshot] et non sur `resolveDay` : l'accueil et les réglages lisent les
+     * réglages en flux, et une écriture déclenchée par cette lecture se rappellerait sans fin.
+     * C'est le même soin que prend déjà [paceSnapshot] lui-même.
+     */
+    suspend fun goalOutlook(settings: UserSettings, now: Instant): GoalOutlook? =
+        outlookOf(settings, paceSnapshot(settings, now).charPace, now)
+
+    private suspend fun outlookOf(settings: UserSettings, pace: Int, now: Instant): GoalOutlook? {
+        if (settings.goalLevel <= 0 || settings.goalEpochDay <= 0) return null
+        return GoalPlanner.outlook(
+            workload = goalWorkload(settings.goalLevel),
+            goalLevel = settings.goalLevel,
+            goalEpochDay = settings.goalEpochDay,
+            today = today(now),
+            sessionMinutes = settings.sessionMinutes,
+            intensity = settings.intensity,
+            pace = pace
+        )
+    }
+
+    /**
+     * Compose un HSK blanc pour ce niveau.
+     *
+     * Le vivier est tiré large — bien plus que les trente questions posées — parce que le
+     * composeur écarte beaucoup : une phrase dont aucune autre n'est disjointe ne peut pas
+     * fournir de leurre, et une phrase à trou dont le niveau ne compte pas assez de mots de même
+     * longueur non plus. Tirer trente phrases pour trente questions rendait des copies de dix.
+     */
+    suspend fun composeExam(level: Int, random: Random = Random.Default): ExamPaper =
+        withContext(Dispatchers.Default) {
+            val rows = catalog.examSentences(level, EXAM_SENTENCE_POOL)
+            val items = catalog.itemsOf(rows.map { it.id })
+                .groupBy({ it.sentenceId }, { it.itemId })
+            val sentences = rows.map { row ->
+                ExamSentence(
+                    id = row.id,
+                    hanzi = row.hanzi,
+                    french = row.french,
+                    blankStart = row.blankStart,
+                    blankLength = row.blankLength,
+                    blankWord = row.blankWord,
+                    items = items[row.id].orEmpty().toSet()
+                )
+            }
+            val words = catalog.examWords(level, EXAM_WORD_POOL).map { ExamWord(it.id, it.hanzi) }
+            ExamComposer.compose(level, sentences, words, random)
+        }
+
+    /** Enregistre une copie corrigée. Rien d'autre n'est écrit : un examen ne révise pas. */
+    suspend fun recordExam(outcome: ExamOutcome, now: Instant) {
+        progress.recordExam(
+            ExamResultEntity(
+                level = outcome.level,
+                score = outcome.score,
+                correct = outcome.correct,
+                total = outcome.total,
+                byPart = encodeParts(outcome.byPart),
+                passed = outcome.passed,
+                takenAt = now.toEpochMilli()
+            )
+        )
+    }
+
+    /** Les HSK blancs déjà passés, du plus récent au plus ancien. */
+    suspend fun examHistory(): List<ExamRecord> = progress.examResults().map { row ->
+        ExamRecord(
+            level = row.level,
+            score = row.score,
+            correct = row.correct,
+            total = row.total,
+            byPart = decodeParts(row.byPart),
+            passed = row.passed,
+            takenAt = Instant.ofEpochMilli(row.takenAt)
+        )
+    }
+
+    /**
      * Les deux totaux d'un niveau, retenus une fois pour toutes : le catalogue est en lecture
      * seule, ces comptes ne changent donc jamais d'une séance à l'autre, et ils sont demandés à
      * chaque ouverture de l'accueil comme de la séance.
@@ -129,8 +289,12 @@ class LearningRepository(
      */
     private suspend fun currentLevel(settings: UserSettings): Int {
         var level = settings.targetLevel.coerceIn(LevelProgression.FIRST_LEVEL, LevelProgression.LAST_LEVEL)
+        // Le niveau visé plafonne la montée : un objectif atteint ne doit pas ouvrir le niveau
+        // suivant de lui-même, sinon le HSK blanc arriverait après coup, sur un programme déjà
+        // reparti. Sans objectif, le parcours va jusqu'au HSK 6 comme avant.
+        val ceiling = settings.goalLevel.takeIf { it > 0 } ?: LevelProgression.LAST_LEVEL
         while (true) {
-            val next = LevelProgression.next(levelStatus(level))
+            val next = LevelProgression.next(levelStatus(level), ceiling)
             if (next == level) break
             level = next
         }
@@ -336,7 +500,7 @@ class LearningRepository(
 
         val pace = day.explanation
 
-        DayPlan(pace = pace, input = PlannerInput(
+        DayPlan(pace = pace, goal = outlookOf(day.settings, pace.charPace, now), input = PlannerInput(
             now = now,
             budgetSeconds = settings.sessionMinutes * 60,
             newCharsPerDay = pace.charPace,
@@ -667,8 +831,32 @@ class LearningRepository(
     private fun startOfToday(now: Instant): Long =
         now.atZone(ZoneId.systemDefault()).toLocalDate().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
+    /** Le jour courant en jours depuis l'époque, dans le fuseau de l'appareil. */
+    private fun today(now: Instant): Long =
+        now.atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+
     private companion object {
         const val PAGE = 100
+
+        /**
+         * Ce qu'on prend pour un caractère et un mot « moyens » si le catalogue ne répond pas.
+         *
+         * Le cas ne se produit qu'avec un catalogue amputé, mais il ne doit pas empêcher de
+         * calculer une durée de séance : sans repli, un objectif fixé sur un catalogue vide
+         * renvoyait une charge nulle, donc cinq minutes par jour pour apprendre le HSK 6.
+         */
+        const val DEFAULT_STROKES = 8
+        const val DEFAULT_WORD_CHARS = 2
+
+        /**
+         * Taille des viviers d'un HSK blanc.
+         *
+         * Très au-dessus des trente questions posées : le composeur écarte toute phrase à
+         * laquelle il ne trouve pas de leurre acceptable, et un vivier serré rendait des copies
+         * incomplètes — dix questions au lieu de trente, sans que rien ne l'explique.
+         */
+        const val EXAM_SENTENCE_POOL = 400
+        const val EXAM_WORD_POOL = 200
 
         /**
          * Fenêtre sur laquelle la réussite est mesurée.

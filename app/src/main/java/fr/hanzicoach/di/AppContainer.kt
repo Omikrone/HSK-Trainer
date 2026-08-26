@@ -2,6 +2,9 @@ package fr.hanzicoach.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.SQLiteConnection
+import androidx.sqlite.execSQL
 import fr.hanzicoach.data.BackupRepository
 import fr.hanzicoach.data.LearningRepository
 import fr.hanzicoach.data.DataStoreSettingsRepository
@@ -34,14 +37,19 @@ class AppContainer(context: Context) {
     /**
      * Progression personnelle, celle que la sauvegarde JSON protège.
      *
-     * Migration destructive assumée tant que l'application n'est pas distribuée : le passage de
-     * `charId` à `itemId` aurait demandé de recréer les deux tables et d'y recopier les lignes,
-     * puisque minSdk 26 embarque SQLite 3.18, antérieur à `ALTER TABLE RENAME COLUMN`. Le jour où
-     * une progression réelle sera en jeu, il faudra écrire de vraies `Migration` — et l'export
-     * JSON reste le filet de sécurité d'ici là.
+     * Le repli destructif reste en place pour les versions antérieures : le passage de `charId` à
+     * `itemId` aurait demandé de recréer les deux tables et d'y recopier les lignes, puisque
+     * minSdk 26 embarque SQLite 3.18, antérieur à `ALTER TABLE RENAME COLUMN`. Il n'y avait donc
+     * jamais eu de vraie `Migration`, et l'export JSON tenait lieu de filet.
+     *
+     * [MIGRATION_2_3] est la première, et elle existe parce que l'occasion s'y prêtait enfin :
+     * ajouter la table des HSK blancs n'est qu'un `CREATE TABLE`, sans une seule ligne à
+     * recopier ni une colonne à renommer. S'en passer aurait effacé la progression de tous ceux
+     * qui mettent l'application à jour, pour la seule raison qu'une table s'ajoutait à côté.
      */
     val progressDatabase: ProgressDatabase by lazy {
         Room.databaseBuilder(appContext, ProgressDatabase::class.java, "progress.db")
+            .addMigrations(MIGRATION_2_3)
             .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
     }
@@ -52,4 +60,32 @@ class AppContainer(context: Context) {
     val reminders: ReminderScheduler by lazy { ReminderScheduler(appContext) }
     val backup: BackupRepository by lazy { BackupRepository(progressDatabase, progress, settings) }
     val learning: LearningRepository by lazy { LearningRepository(catalog, progress, settings) }
+
+    private companion object {
+        /**
+         * Ajoute la table des HSK blancs, sans toucher à rien d'autre.
+         *
+         * Le SQL est celui que Room a exporté dans `app/schemas/…ProgressDatabase/3.json` : il
+         * doit en être la copie exacte, sinon Room refuse d'ouvrir la base au démarrage suivant
+         * en constatant que le schéma trouvé ne correspond pas à celui qu'il attend.
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `exam_results` (" +
+                        "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`level` INTEGER NOT NULL, `score` INTEGER NOT NULL, " +
+                        "`correct` INTEGER NOT NULL, `total` INTEGER NOT NULL, " +
+                        "`byPart` TEXT NOT NULL, `passed` INTEGER NOT NULL, " +
+                        "`takenAt` INTEGER NOT NULL)"
+                )
+                connection.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_exam_results_takenAt` ON `exam_results` (`takenAt`)"
+                )
+                connection.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_exam_results_level` ON `exam_results` (`level`)"
+                )
+            }
+        }
+    }
 }

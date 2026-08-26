@@ -141,8 +141,8 @@ data class ClaimedCharacter(val ref: CharacterRef, val claim: Claim, val dueAt: 
  * pendant des semaines.
  */
 class DailySessionPlanner(
-    private val verificationShare: Float = .20f,
-    private val discoveryShare: Float = .35f,
+    private val verificationShare: Float = VERIFICATION_SHARE,
+    private val discoveryShare: Float = DISCOVERY_SHARE,
     /** Au-delà de ce retard, on cesse d'introduire du nouveau : la dette prime. */
     private val backlogSuspendingNewCards: Int = 60
 ) {
@@ -481,7 +481,23 @@ class DailySessionPlanner(
         if (played.phase.teaches) CardCost.teaching(played.itemType, played.size)
         else CardCost.review(played.skill)
 
-    private companion object {
+    companion object {
+        /**
+         * Part du budget réservée à la vérification des déclarations du triage.
+         */
+        const val VERIFICATION_SHARE = .20f
+
+        /**
+         * Part du budget réservée aux nouveautés.
+         *
+         * Ces deux parts sont publiques parce qu'elles ne servent plus seulement à composer une
+         * séance : elles disent combien de révision une séance de découverte engendre, et c'est
+         * exactement ce dont `GoalPlanner` a besoin pour traduire une date d'examen en durée de
+         * séance quotidienne. Les recopier là-bas aurait fait deux vérités pour un seul chiffre,
+         * et la première retouche de l'une aurait fait mentir l'autre en silence.
+         */
+        const val DISCOVERY_SHARE = .35f
+
         /**
          * Combien de ré-enseignements une séance accepte au plus.
          *

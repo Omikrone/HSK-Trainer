@@ -20,6 +20,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.HanziCoachApp
+import fr.hanzicoach.data.ExamRecord
+import fr.hanzicoach.data.LearningRepository
 import fr.hanzicoach.data.catalog.CatalogDao
 import fr.hanzicoach.data.progress.ProgressDao
 import fr.hanzicoach.data.toDomain
@@ -34,6 +36,8 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 data class DayLoad(val date: LocalDate, val count: Int)
 
@@ -63,12 +67,15 @@ data class ProgressUiState(
     val activity: List<DayLoad> = emptyList(),
     val forecast: List<DayLoad> = emptyList(),
     val byLevel: Map<Int, Pair<Int, Int>> = emptyMap(),
-    val resisting: List<Difficulty> = emptyList()
+    val resisting: List<Difficulty> = emptyList(),
+    /** Les HSK blancs déjà passés, du plus récent au plus ancien. */
+    val exams: List<ExamRecord> = emptyList()
 )
 
 class ProgressViewModel(
     private val progress: ProgressDao,
-    private val catalog: CatalogDao
+    private val catalog: CatalogDao,
+    private val learning: LearningRepository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ProgressUiState())
@@ -140,7 +147,8 @@ class ProgressViewModel(
                 activity = activity,
                 forecast = forecast,
                 byLevel = byLevel,
-                resisting = resisting
+                resisting = resisting,
+                exams = learning.examHistory()
             )
         }
     }
@@ -191,7 +199,7 @@ class ProgressViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as HanziCoachApp).container
-                ProgressViewModel(container.progress, container.catalog)
+                ProgressViewModel(container.progress, container.catalog, container.learning)
             }
         }
     }
@@ -293,6 +301,8 @@ fun ProgressScreen(
             }
         }
 
+        ExamHistory(state.exams)
+
         BackupSection(onImported = viewModel::refresh)
     }
 }
@@ -378,4 +388,43 @@ private fun Chart(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
+}
+
+/**
+ * Les HSK blancs déjà passés.
+ *
+ * Un examen blanc ne vaut que comparé aux précédents : un 62 sur 100 ne dit rien tout seul, et
+ * beaucoup après un 48 il y a trois semaines. La liste est donc gardée entière plutôt que réduite
+ * au dernier score.
+ */
+@Composable
+private fun ExamHistory(records: List<ExamRecord>) {
+    if (records.isEmpty()) return
+    val zone = remember { ZoneId.systemDefault() }
+    val formatter = remember { DateTimeFormatter.ofPattern("d MMM yyyy", Locale.FRENCH) }
+
+    Section("HSK blancs") {
+        records.forEach { record ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("HSK ${record.level}", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        record.takenAt.atZone(zone).toLocalDate().format(formatter),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    "${record.score} / 100",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (record.passed) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.error
+                )
+            }
+        }
+    }
 }

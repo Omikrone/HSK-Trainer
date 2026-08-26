@@ -42,12 +42,21 @@ data class LevelStatus(
 }
 
 /**
- * Fait avancer le niveau HSK travaillé.
+ * Fait avancer le niveau HSK travaillé, sans jamais dépasser le niveau visé.
  *
- * L'utilisateur ne fixe aucun objectif : on commence au HSK 1, et le niveau suivant s'ouvre de
- * lui-même quand tout le niveau courant est validé. Un objectif demandé au premier démarrage ne
- * pouvait de toute façon pas être choisi en connaissance de cause — on ne sait pas, avant d'avoir
- * commencé, ce que « viser le HSK 4 » représente comme travail.
+ * Le niveau suivant s'ouvre de lui-même quand tout le niveau courant est validé. Il a longtemps
+ * été impossible de s'arrêter quelque part : l'utilisateur ne fixait aucun objectif, au motif
+ * qu'un objectif demandé au premier démarrage ne pouvait pas être choisi en connaissance de
+ * cause — on ne sait pas, avant d'avoir commencé, ce que « viser le HSK 4 » représente comme
+ * travail. L'objection était juste, et c'est elle qui a dicté la forme qu'a prise l'objectif : on
+ * ne demande pas un niveau nu mais un niveau **et une date**, et c'est l'application qui répond à
+ * la question, en chiffrant la durée de séance que cette date exige (voir `GoalPlanner`). Le
+ * choix se fait donc en connaissance de cause parce que le calcul est fait à la place de celui
+ * qui choisit, pas parce qu'il aurait appris entre-temps.
+ *
+ * Le plafond, lui, n'est pas qu'un confort : sans lui, un HSK 1 terminé ouvrirait le HSK 2 dans
+ * la seconde, et le HSK blanc qui doit constater l'arrivée n'aurait plus rien à constater — on
+ * l'aurait dépassé avant de l'avoir passé.
  *
  * Un caractère est **validé** quand il a été écrit de mémoire au moins une fois dans
  * l'application et que son état d'écriture n'est pas retombé en réapprentissage (voir
@@ -61,7 +70,13 @@ object LevelProgression {
     const val FIRST_LEVEL = 1
     const val LAST_LEVEL = 6
 
-    /** Le niveau qui succède à celui de [status] compte tenu de son avancement, ou lui-même. */
-    fun next(status: LevelStatus): Int =
-        if (status.isComplete && status.level < LAST_LEVEL) status.level + 1 else status.level
+    /**
+     * Le niveau qui succède à celui de [status] compte tenu de son avancement, ou lui-même.
+     *
+     * [ceiling] est le niveau visé : la progression s'y arrête. Sa valeur par défaut laisse le
+     * parcours aller jusqu'au bout, ce qui est le comportement de qui n'a pas d'objectif.
+     */
+    fun next(status: LevelStatus, ceiling: Int = LAST_LEVEL): Int =
+        if (status.isComplete && status.level < minOf(ceiling, LAST_LEVEL)) status.level + 1
+        else status.level
 }

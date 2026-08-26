@@ -61,7 +61,25 @@ data class UserSettings(
     val darkTheme: Boolean = false,
     val onboardingComplete: Boolean = false,
     /** Le triage initial a été parcouru au moins une fois ; il reste relançable. */
-    val triageComplete: Boolean = false
+    val triageComplete: Boolean = false,
+    /**
+     * Niveau HSK que l'on s'est donné pour objectif, ou zéro tant qu'aucun n'a été choisi.
+     *
+     * À distinguer de [targetLevel], qui est le niveau travaillé **aujourd'hui** et que
+     * l'application fait avancer toute seule. Celui-ci est une déclaration de l'utilisateur, et il
+     * ne bouge que s'il la change. Il sert à deux choses : plafonner la progression, pour qu'un
+     * niveau terminé n'ouvre pas le suivant avant que le HSK blanc ait été passé, et donner au
+     * calcul de charge le terme qu'il lui manquait — « ce qui reste à faire » n'a pas de sens sans
+     * un point d'arrivée.
+     */
+    val goalLevel: Int = 0,
+    /**
+     * Date visée pour l'examen, en jours depuis l'époque, ou zéro si aucune.
+     *
+     * C'est elle qui transforme l'objectif en quantité de travail par jour. Un objectif sans date
+     * ne se calcule pas : « viser le HSK 4 » ne dit rien tant qu'on ne sait pas quand.
+     */
+    val goalEpochDay: Long = 0
 ) {
     /** Le rythme de phrases réellement appliqué : nul tant que le clavier chinois manque. */
     val effectiveSentencePace: Int get() = if (sentencesEnabled) sentencePace else 0
@@ -95,6 +113,8 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
         val dark = booleanPreferencesKey("dark_theme")
         val onboarding = booleanPreferencesKey("onboarding_complete")
         val triage = booleanPreferencesKey("triage_complete")
+        val goalLevel = intPreferencesKey("goal_level")
+        val goalEpochDay = longPreferencesKey("goal_epoch_day")
     }
 
     override val settings = context.userDataStore.data.map {
@@ -116,7 +136,9 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
             reminderHour = it[Keys.hour] ?: 19,
             darkTheme = it[Keys.dark] ?: false,
             onboardingComplete = it[Keys.onboarding] ?: false,
-            triageComplete = it[Keys.triage] ?: false
+            triageComplete = it[Keys.triage] ?: false,
+            goalLevel = it[Keys.goalLevel] ?: 0,
+            goalEpochDay = it[Keys.goalEpochDay] ?: 0
         )
     }
 
@@ -135,6 +157,8 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
             it[Keys.dark] = value.darkTheme
             it[Keys.onboarding] = value.onboardingComplete
             it[Keys.triage] = value.triageComplete
+            it[Keys.goalLevel] = value.goalLevel
+            it[Keys.goalEpochDay] = value.goalEpochDay
         }
     }
 }

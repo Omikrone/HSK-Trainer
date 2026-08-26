@@ -1,6 +1,7 @@
 package fr.hanzicoach.data
 
 import androidx.room.withTransaction
+import fr.hanzicoach.data.progress.ExamResultEntity
 import fr.hanzicoach.data.progress.KnowledgeClaimEntity
 import fr.hanzicoach.data.progress.LearningStateEntity
 import fr.hanzicoach.data.progress.ProgressDao
@@ -10,7 +11,7 @@ import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class ImportReport(val states: Int, val events: Int, val claims: Int)
+data class ImportReport(val states: Int, val events: Int, val claims: Int, val exams: Int = 0)
 
 /**
  * Sauvegarde et restauration de la progression.
@@ -30,6 +31,8 @@ class BackupRepository(
             .put(
                 "settings", JSONObject()
                     .put("targetLevel", settings.targetLevel)
+                    .put("goalLevel", settings.goalLevel)
+                    .put("goalEpochDay", settings.goalEpochDay)
                     .put("sessionMinutes", settings.sessionMinutes)
                     .put("charPace", settings.charPace)
                     .put("sentencePace", settings.sentencePace)
@@ -74,11 +77,33 @@ class BackupRepository(
                 )
             }
         })
+        root.put("exams", JSONArray().also { array ->
+            progress.examResults().forEach { e ->
+                array.put(
+                    JSONObject().put("level", e.level).put("score", e.score)
+                        .put("correct", e.correct).put("total", e.total)
+                        .put("byPart", e.byPart).put("passed", e.passed)
+                        .put("takenAt", e.takenAt)
+                )
+            }
+        })
         return root.toString(2).toByteArray(Charsets.UTF_8)
     }
 
-    suspend fun import(bytes: ByteArray): ImportReport {
+    /**
+     * Relit une sauvegarde et remplace la progression par la sienne.
+     *
+     * [keepGoal] sert au seul cas de l'installation. L'import y remplace *tous* les réglages, y
+     * compris l'objectif — or celui-ci vient d'être choisi à l'écran précédent, trente secondes
+     * plus tôt : le laisser écraser reviendrait à perdre la seule chose que l'utilisateur ait
+     * déclarée depuis le début, sans qu'il l'ait demandé. L'objectif du moment est donc réappliqué
+     * par-dessus, et l'installation reprend à l'étape de la durée. Depuis l'onglet Progrès, au
+     * contraire, l'import est une restauration complète et rend l'objectif sauvegardé : c'est
+     * précisément ce qu'on lui demande là-bas.
+     */
+    suspend fun import(bytes: ByteArray, keepGoal: Boolean = false): ImportReport {
         require(bytes.size <= MAX_BACKUP_BYTES) { "Sauvegarde trop volumineuse" }
+        val current = settingsRepository.settings.first()
         val root = JSONObject(bytes.toString(Charsets.UTF_8))
         val version = root.getInt("schemaVersion")
         require(version in OLDEST_READABLE_VERSION..SCHEMA_VERSION) { "Version de sauvegarde incompatible" }
@@ -107,9 +132,21 @@ class BackupRepository(
             )
         }
 
+        // Absent des sauvegardes antérieures au schéma 7, et c'est sans conséquence : n'avoir
+        // passé aucun HSK blanc est un état parfaitement ordinaire.
+        val exams = root.optJSONArray("exams").orEmptyArray().objects().map { row ->
+            ExamResultEntity(
+                level = row.getInt("level"), score = row.getInt("score"),
+                correct = row.getInt("correct"), total = row.getInt("total"),
+                byPart = row.optString("byPart", "{}"), passed = row.getBoolean("passed"),
+                takenAt = row.getLong("takenAt")
+            )
+        }
+
         database.withTransaction {
-            progress.clearEvents(); progress.clearStates(); progress.clearClaims()
+            progress.clearEvents(); progress.clearStates(); progress.clearClaims(); progress.clearExams()
             progress.saveAll(states); progress.recordAll(events); progress.claimAll(claims)
+            progress.recordExams(exams)
         }
         root.optJSONObject("settings")?.let { row ->
             settingsRepository.update(
@@ -139,15 +176,19 @@ class BackupRepository(
                     reminderEnabled = row.optBoolean("reminderEnabled"),
                     reminderHour = row.optInt("reminderHour", 19).coerceIn(0, 23),
                     darkTheme = row.optBoolean("darkTheme"),
-                    onboardingComplete = true,
+                    // Pendant l'installation, l'import ne clôt pas l'installation : il reste
+                    // l'étape de la durée, qui n'a de sens qu'une fois la progression connue.
+                    onboardingComplete = !keepGoal,
                     // Une sauvegarde antérieure au schéma 6 ne dit pas si le triage a été fait.
                     // On le suppose : sans cela, restaurer une progression rouvrirait le triage
                     // initial, qui redemanderait ce que la sauvegarde vient justement de rendre.
-                    triageComplete = row.optBoolean("triageComplete", true)
+                    triageComplete = row.optBoolean("triageComplete", true),
+                    goalLevel = if (keepGoal) current.goalLevel else row.optInt("goalLevel", 0).coerceIn(0, 6),
+                    goalEpochDay = if (keepGoal) current.goalEpochDay else row.optLong("goalEpochDay", 0)
                 )
             )
         }
-        return ImportReport(states.size, events.size, claims.size)
+        return ImportReport(states.size, events.size, claims.size, exams.size)
     }
 
     /**
@@ -165,8 +206,8 @@ class BackupRepository(
     private fun JSONObject.optLongOrNull(key: String) = if (isNull(key)) null else getLong(key)
 
     private companion object {
-        /** Schéma 6 : la sauvegarde emporte l'état du triage initial. */
-        const val SCHEMA_VERSION = 6
+        /** Schéma 7 : la sauvegarde emporte l'objectif et les HSK blancs déjà passés. */
+        const val SCHEMA_VERSION = 7
 
         /** Les sauvegardes antérieures à la séparation caractère/mot restent importables. */
         const val OLDEST_READABLE_VERSION = 2

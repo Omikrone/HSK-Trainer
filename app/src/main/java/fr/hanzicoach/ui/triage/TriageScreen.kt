@@ -32,6 +32,7 @@ import fr.hanzicoach.domain.Claim
 import fr.hanzicoach.domain.DailySessionPlanner
 import fr.hanzicoach.domain.Declaration
 import fr.hanzicoach.ui.GlyphCell
+import fr.hanzicoach.ui.progress.ImportControl
 import fr.hanzicoach.ui.glyphStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -116,7 +117,12 @@ class TriageViewModel(
                 Instant.now(),
                 planner.verificationsPerSession(settings.sessionMinutes * 60)
             )
-            settingsRepository.update(settings.copy(triageComplete = true, onboardingComplete = true))
+            // Seul le triage est marqué fait. `onboardingComplete` ne veut plus dire « la durée
+            // est réglée » mais « l'installation est finie », et l'installation ne l'est pas
+            // encore : reste l'écran de la durée, qui n'a de sens qu'ici, la charge restante
+            // étant enfin connue. Le forcer à vrai — ce qu'il faisait, par prudence, du temps où
+            // le triage était la dernière étape — sautait purement et simplement cet écran.
+            settingsRepository.update(settings.copy(triageComplete = true))
             onDone()
         }
     }
@@ -176,6 +182,16 @@ fun TriageScreen(
                         "ils reviendront rapidement en révision pour être confirmés, étalés sur plusieurs semaines.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                // La seconde façon de déclarer son niveau, et la plus exacte quand elle est
+                // possible : une sauvegarde sait ce que le triage ne fait que supposer. Elle
+                // n'était offerte que tout au fond de l'onglet Progrès, là où quelqu'un qui
+                // vient d'installer l'application ne va pas — de sorte qu'une réinstallation
+                // commençait par cocher à la main ce que le fichier disait déjà.
+                ImportControl(
+                    onImported = onDone,
+                    keepGoal = true,
+                    modifier = Modifier.padding(top = 4.dp)
                 )
             }
 

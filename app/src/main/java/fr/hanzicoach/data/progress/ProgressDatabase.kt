@@ -80,6 +80,31 @@ data class KnowledgeClaimEntity(
     val revokedAt: Long? = null
 )
 
+/**
+ * Un HSK blanc passé, avec son score et son détail par partie.
+ *
+ * Sa propre table, et non une `Phase` de plus dans le journal de révision. Un examen ne décale
+ * aucune échéance, ne fait avancer aucun état FSRS, et ne doit peser sur aucune des mesures qui
+ * décident du rythme : y entrer par `review_events` aurait obligé à l'exclure explicitement de
+ * `answeredSince`, `playedSince`, `outcomesSince` et des deux comptes de validation — cinq
+ * requêtes à ne pas oublier, dont l'oubli se serait vu des semaines plus tard, sous la forme d'un
+ * rythme qui ralentit sans raison après un examen raté.
+ *
+ * `byPart` est un JSON compact plutôt que trois colonnes : ce détail ne se filtre ni ne s'agrège,
+ * il ne fait que se réafficher tel quel, et les parties du blanc changeront avant le schéma.
+ */
+@Entity(tableName = "exam_results", indices = [Index("takenAt"), Index("level")])
+data class ExamResultEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val level: Int,
+    val score: Int,
+    val correct: Int,
+    val total: Int,
+    val byPart: String,
+    val passed: Boolean,
+    val takenAt: Long
+)
+
 data class MasteryRow(val itemId: String, val skill: String, val stabilityDays: Double, val lapses: Int, val dueEpochMillis: Long)
 
 /** Une réponse du jour, réduite à ce que le planificateur en fait (voir [ProgressDao.playedSince]). */
@@ -259,6 +284,31 @@ interface ProgressDao {
     )
     suspend fun countValidatedWordsForLevel(level: Int, minStability: Double): Int
 
+
+    /**
+     * Objets d'un niveau dont l'apprentissage est **commencé** : un état de la compétence qui
+     * enseigne existe déjà, quelle que soit sa solidité.
+     *
+     * À ne pas confondre avec [countValidatedForLevel], qui exige en plus un tracé réussi. Les
+     * deux comptes servent à deux questions différentes : « le niveau est-il acquis ? » se juge
+     * sur la validation, mais « combien reste-t-il à **introduire** ? » se juge ici. Un caractère
+     * déclaré « je sais l'écrire » au triage n'est pas validé — aucune preuve n'a été faite — et
+     * ne sera pourtant jamais proposé en découverte : le compter comme neuf faisait facturer une
+     * découverte complète à chacun des deux cents caractères d'un triage généreux, et
+     * l'application réclamait trente-cinq minutes par jour là où le quart suffisait.
+     */
+    @Query(
+        """SELECT COUNT(DISTINCT itemId) FROM learning_states
+           WHERE level = :level AND itemType = 'CHARACTER' AND skill = 'WRITING'"""
+    )
+    suspend fun countStartedForLevel(level: Int): Int
+
+    @Query(
+        """SELECT COUNT(DISTINCT itemId) FROM learning_states
+           WHERE level = :level AND itemType = 'WORD' AND skill = 'WORD_PRODUCTION'"""
+    )
+    suspend fun countStartedWordsForLevel(level: Int): Int
+
     @Upsert suspend fun save(state: LearningStateEntity)
     @Upsert suspend fun saveAll(states: List<LearningStateEntity>)
     @Insert suspend fun record(event: ReviewEventEntity)
@@ -295,12 +345,30 @@ interface ProgressDao {
     @Query("SELECT * FROM review_events ORDER BY id") suspend fun listEvents(): List<ReviewEventEntity>
     @Query("DELETE FROM learning_states") suspend fun clearStates()
     @Query("DELETE FROM review_events") suspend fun clearEvents()
+
+    @Insert suspend fun recordExam(result: ExamResultEntity)
+    @Insert suspend fun recordExams(results: List<ExamResultEntity>)
+
+    /** Les examens passés, du plus récent au plus ancien. */
+    @Query("SELECT * FROM exam_results ORDER BY takenAt DESC")
+    suspend fun examResults(): List<ExamResultEntity>
+
+    /** Le meilleur score obtenu à ce niveau, ou `null` si aucun examen n'y a été passé. */
+    @Query("SELECT MAX(score) FROM exam_results WHERE level = :level")
+    suspend fun bestExamScore(level: Int): Int?
+
+    @Query("DELETE FROM exam_results") suspend fun clearExams()
     @Insert suspend fun recordAll(events: List<ReviewEventEntity>)
 }
 
 @Database(
-    entities = [LearningStateEntity::class, ReviewEventEntity::class, KnowledgeClaimEntity::class],
-    version = 2,
+    entities = [
+        LearningStateEntity::class,
+        ReviewEventEntity::class,
+        KnowledgeClaimEntity::class,
+        ExamResultEntity::class
+    ],
+    version = 3,
     exportSchema = true
 )
 abstract class ProgressDatabase : RoomDatabase() {

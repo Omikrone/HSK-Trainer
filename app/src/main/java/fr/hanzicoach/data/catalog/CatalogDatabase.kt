@@ -135,6 +135,19 @@ data class SentenceRefRow(
     val blankLength: Int
 )
 
+/** Une phrase telle qu'un HSK blanc l'utilise (voir [CatalogDao.examSentences]). */
+data class ExamSentenceRow(
+    val id: String,
+    val hanzi: String,
+    val french: String,
+    val blankStart: Int,
+    val blankLength: Int,
+    val blankWord: String
+)
+
+/** Un mot candidat au rôle de leurre (voir [CatalogDao.examWords]). */
+data class ExamWordRow(val id: String, val hanzi: String)
+
 @Dao
 interface CatalogDao {
     @Query("SELECT id, glyph, level, introOrder FROM characters WHERE level = :level ORDER BY introOrder")
@@ -157,6 +170,30 @@ interface CatalogDao {
 
     @Query("SELECT COUNT(*) FROM characters WHERE level = :level")
     suspend fun countForLevel(level: Int): Int
+
+    /**
+     * Nombre de traits moyen des caractères jusqu'à ce niveau.
+     *
+     * Sert à chiffrer ce que coûtera une journée de découverte quand on ne sait pas encore quels
+     * caractères elle contiendra (voir `GoalPlanner`). Un caractère moyen fixé une fois pour
+     * toutes aurait fait l'affaire au HSK 1 et sous-estimé d'un tiers la charge des niveaux
+     * hauts, dont les caractères sont sensiblement plus longs à tracer.
+     */
+    @Query("SELECT AVG(strokeCount) FROM characters WHERE level <= :maxLevel")
+    suspend fun averageStrokeCount(maxLevel: Int): Double?
+
+    /**
+     * Longueur moyenne, en caractères, des mots qui portent une carte jusqu'à ce niveau.
+     *
+     * Mêmes filtres que [countWordCardsForLevel], à l'exception du niveau des caractères : la
+     * moyenne d'une longueur supporte les quatre mots dont un caractère déborde du niveau, là où
+     * un total exigé ne le pouvait pas.
+     */
+    @Query(
+        """SELECT AVG(LENGTH(hanzi)) FROM vocabulary
+           WHERE level <= :maxLevel AND glossable = 1 AND LENGTH(hanzi) > 1"""
+    )
+    suspend fun averageWordLength(maxLevel: Int): Double?
 
     /**
      * Les mots d'un niveau qui portent une carte, donc ceux dont on peut exiger la production
@@ -355,6 +392,34 @@ interface CatalogDao {
     /** Ce qu'un lot de phrases demande de connaitre, pour trancher leur sélection en une requête. */
     @Query("SELECT * FROM sentence_items WHERE sentenceId IN (:ids)")
     suspend fun itemsOf(ids: List<String>): List<SentenceItemEntity>
+
+
+    /**
+     * De quoi fabriquer les questions d'un HSK blanc : la phrase, sa traduction, son trou, et la
+     * forme chinoise du mot masqué.
+     *
+     * Le tirage est aléatoire et borné : deux passages du même examen blanc ne doivent pas poser
+     * les mêmes questions, sans quoi le second ne mesurerait que le souvenir du premier. Le corpus
+     * le permet largement — 1 185 phrases au seul niveau 1 pour trente questions.
+     */
+    @Query(
+        """SELECT s.id, s.hanzi, s.french, s.blankStart, s.blankLength, v.hanzi AS blankWord
+           FROM sentences s INNER JOIN vocabulary v ON v.id = s.blankVocabId
+           WHERE s.level <= :maxLevel
+           ORDER BY RANDOM() LIMIT :limit"""
+    )
+    suspend fun examSentences(maxLevel: Int, limit: Int): List<ExamSentenceRow>
+
+    /**
+     * Mots candidats aux leurres d'une banque : ceux qui portent une carte, donc ceux dont on
+     * peut attendre qu'ils soient reconnus à l'écrit.
+     */
+    @Query(
+        """SELECT id, hanzi FROM vocabulary
+           WHERE level <= :maxLevel AND glossable = 1 AND LENGTH(hanzi) > 1
+           ORDER BY RANDOM() LIMIT :limit"""
+    )
+    suspend fun examWords(maxLevel: Int, limit: Int): List<ExamWordRow>
 
     @Query("SELECT COUNT(*) FROM sentences")
     suspend fun sentenceCount(): Int

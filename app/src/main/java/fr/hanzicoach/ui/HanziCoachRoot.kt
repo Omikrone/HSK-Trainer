@@ -30,7 +30,9 @@ import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.data.UserSettings
 import fr.hanzicoach.ui.characters.CharacterGridScreen
 import fr.hanzicoach.ui.characters.CharacterSheet
-import fr.hanzicoach.ui.onboarding.OnboardingScreen
+import fr.hanzicoach.ui.exam.ExamScreen
+import fr.hanzicoach.ui.onboarding.DurationScreen
+import fr.hanzicoach.ui.onboarding.GoalScreen
 import fr.hanzicoach.ui.progress.ProgressScreen
 import fr.hanzicoach.ui.session.SessionMode
 import fr.hanzicoach.ui.session.SessionScreen
@@ -54,7 +56,7 @@ enum class Tab(val label: String, val icon: ImageVector) {
 }
 
 /** Ce que l'application doit afficher en premier, selon l'avancement de l'installation. */
-private enum class Stage { LOADING, ONBOARDING, TRIAGE, MAIN }
+private enum class Stage { LOADING, GOAL, TRIAGE, DURATION, MAIN }
 
 class RootViewModel(settingsRepository: SettingsRepository) : ViewModel() {
     val settings: StateFlow<UserSettings?> = settingsRepository.settings
@@ -87,11 +89,22 @@ fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
     // Les paramètres couvrent tout l'écran plutôt qu'un onglet de plus : on n'y vient que pour
     // régler quelque chose, et la barre du bas garde ses quatre espaces d'étude.
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    // Le HSK blanc occupe tout l'écran pour la même raison qu'une séance, et une de plus : il est
+    // chronométré. Non nul = un examen est en cours, et pour quel niveau.
+    var exam by rememberSaveable { mutableStateOf<Int?>(null) }
+    // Même compteur que pour les séances, et pour la même raison : chaque lancement doit donner
+    // une copie neuve, jamais la reprise de la précédente.
+    var examRun by rememberSaveable { mutableIntStateOf(0) }
 
+    // L'installation se lit dans les trois drapeaux déjà là, sans en ajouter un quatrième :
+    // l'objectif d'abord, le niveau du moment ensuite, la durée en dernier — c'est le seul ordre
+    // où chaque question puisse recevoir une réponse fondée, la durée dépendant de ce que les
+    // deux premières ont appris.
     val stage = when {
         settings == null -> Stage.LOADING
-        !settings!!.onboardingComplete -> Stage.ONBOARDING
+        settings!!.goalLevel == 0 -> Stage.GOAL
         retriage || !settings!!.triageComplete -> Stage.TRIAGE
+        !settings!!.onboardingComplete -> Stage.DURATION
         else -> Stage.MAIN
     }
 
@@ -112,9 +125,23 @@ fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
                 stage == Stage.LOADING ->
                     Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
 
-                stage == Stage.ONBOARDING -> OnboardingScreen(onContinue = {})
+                stage == Stage.GOAL -> GoalScreen(onContinue = {})
 
                 stage == Stage.TRIAGE -> TriageScreen(onDone = { retriage = false })
+
+                stage == Stage.DURATION -> DurationScreen(onContinue = {})
+
+                exam != null -> {
+                    val todayViewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory)
+                    ExamScreen(
+                        level = exam!!,
+                        runId = examRun,
+                        onClose = {
+                            exam = null
+                            todayViewModel.refresh()
+                        }
+                    )
+                }
 
                 session != null -> {
                     val todayViewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory)
@@ -140,6 +167,7 @@ fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
                     onTabChange = { tab = it },
                     onOpenSettings = { settingsOpen = true },
                     onStartSession = { sessionRun++; session = it },
+                    onStartExam = { examRun++; exam = it },
                     onOpenCharacter = { openedCharacter = it },
                     openedCharacter = openedCharacter,
                     onDismissSheet = { openedCharacter = null }
@@ -156,6 +184,7 @@ private fun MainScaffold(
     onTabChange: (Tab) -> Unit,
     onOpenSettings: () -> Unit,
     onStartSession: (SessionMode) -> Unit,
+    onStartExam: (Int) -> Unit,
     onOpenCharacter: (String) -> Unit,
     openedCharacter: String?,
     onDismissSheet: () -> Unit
@@ -187,7 +216,7 @@ private fun MainScaffold(
 ) { padding ->
     Box(Modifier.fillMaxSize().padding(padding)) {
         when (tab) {
-            Tab.TODAY -> TodayScreen(onStartSession = onStartSession)
+            Tab.TODAY -> TodayScreen(onStartSession, onStartExam)
             Tab.CHARACTERS -> CharacterGridScreen(onOpenCharacter = onOpenCharacter)
             Tab.WORDS -> WordGridScreen()
             Tab.PROGRESS -> ProgressScreen(onOpenCharacter = onOpenCharacter)

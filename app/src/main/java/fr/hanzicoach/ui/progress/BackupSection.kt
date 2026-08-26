@@ -59,10 +59,11 @@ class BackupViewModel(
         "Progression exportée (${bytes.size / 1024} ko)."
     }
 
-    fun import(source: Uri, onImported: () -> Unit) = perform("Import impossible", onImported) {
+    fun import(source: Uri, keepGoal: Boolean = false, onImported: () -> Unit) =
+        perform("Import impossible", onImported) {
         val bytes = resolver.openInputStream(source)?.use { it.readBytes() }
             ?: error("fichier illisible")
-        val report = backup.import(bytes)
+        val report = backup.import(bytes, keepGoal)
         "Progression restaurée : ${report.states} états, ${report.events} révisions, " +
             "${report.claims} déclarations."
     }
@@ -108,7 +109,7 @@ fun BackupSection(
     // sauvegarde chez ceux qui choisissent mal, sans recours possible pour l'utilisateur.
     val importPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
-    ) { uri -> uri?.let { viewModel.import(it, onImported) } }
+    ) { uri -> uri?.let { viewModel.import(it, onImported = onImported) } }
 
     Section("Sauvegarde") {
         Text(
@@ -165,3 +166,62 @@ fun BackupSection(
 
 /** Nom proposé au sélecteur : daté, pour que plusieurs sauvegardes cohabitent sans se noyer. */
 private fun defaultFileName() = "hanzi-coach-${LocalDate.now()}.json"
+
+/**
+ * Le bouton d'import seul, avec sa confirmation, pour les écrans qui n'ont pas d'export à offrir.
+ *
+ * C'est le triage qui s'en sert : déclarer ce qu'on sait en cochant des centaines de cases n'a
+ * aucun intérêt quand on a déjà un fichier qui le dit, et la sauvegarde vivait jusqu'ici tout au
+ * fond de l'onglet Progrès, c'est-à-dire à l'endroit exact où quelqu'un qui installe
+ * l'application ne va pas.
+ */
+@Composable
+fun ImportControl(
+    onImported: () -> Unit,
+    keepGoal: Boolean,
+    modifier: Modifier = Modifier,
+    viewModel: BackupViewModel = viewModel(factory = BackupViewModel.Factory)
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    var confirming by rememberSaveable { mutableStateOf(false) }
+
+    val importPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> uri?.let { viewModel.import(it, keepGoal, onImported) } }
+
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(
+            onClick = { confirming = true },
+            enabled = !state.busy,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Importer une sauvegarde") }
+        if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        state.message?.let { message ->
+            Text(
+                message,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (state.failed) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+
+    if (confirming) AlertDialog(
+        onDismissRequest = { confirming = false },
+        title = { Text("Importer une sauvegarde ?") },
+        text = {
+            Text(
+                "La progression du fichier remplacera l'actuelle. L'objectif que vous avez fixé " +
+                    "est conservé, et la durée de séance vous sera reproposée d'après ce que la " +
+                    "sauvegarde contient."
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                confirming = false
+                importPicker.launch(arrayOf("*/*"))
+            }) { Text("Choisir un fichier") }
+        },
+        dismissButton = { TextButton(onClick = { confirming = false }) { Text("Annuler") } }
+    )
+}

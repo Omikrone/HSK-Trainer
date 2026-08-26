@@ -28,10 +28,16 @@ import fr.hanzicoach.data.LearningRepository
 import fr.hanzicoach.data.PaceExplanation
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.domain.DailySessionPlanner
+import fr.hanzicoach.domain.GoalOutlook
+import fr.hanzicoach.domain.Intensity
 import fr.hanzicoach.domain.LevelProgression
 import fr.hanzicoach.domain.LevelStatus
 import fr.hanzicoach.domain.PaceReason
 import fr.hanzicoach.domain.Phase
+import fr.hanzicoach.ui.formatDelay
+import fr.hanzicoach.ui.formatGoalDate
+import fr.hanzicoach.ui.formatShortDate
+import fr.hanzicoach.ui.formatWorkload
 import fr.hanzicoach.ui.session.SessionMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -65,8 +71,32 @@ data class TodayUiState(
     /** Niveau HSK en cours et son avancement : il n'est pas choisi, il se franchit. */
     val level: LevelStatus = LevelStatus(1, 0, 0),
     /** Les rythmes du jour et ce qui les a décidés, ou `null` tant qu'ils ne sont pas chargés. */
-    val pace: PaceExplanation? = null
+    val pace: PaceExplanation? = null,
+    /** L'objectif et son écart au rythme tenu, ou `null` si aucun objectif n'a été fixé. */
+    val goal: GoalOutlook? = null
 ) {
+    /**
+     * Le niveau visé est acquis : il n'y a plus rien à introduire, seulement à consolider.
+     *
+     * Il faut le dire, et pas seulement le constater : la découverte s'arrête net à cause du
+     * plafond de l'objectif, et une séance qui n'annonce soudain plus aucune nouveauté se lit
+     * exactement comme la panne que `paceNote` s'emploie déjà à écarter ailleurs.
+     */
+    val goalReached: Boolean get() = goal?.done == true
+
+    /**
+     * Ce qui vient après le niveau courant, quand quelque chose vient après.
+     *
+     * Annoncer « ensuite HSK 2 » sous un objectif fixé au HSK 1 promettait exactement ce que le
+     * plafond de l'objectif interdit : le niveau suivant ne s'ouvrira pas tout seul, il attend
+     * que le HSK blanc soit passé et qu'un nouvel objectif soit pris.
+     */
+    val nextLevelNote: String
+        get() = when {
+            goal != null && level.level >= goal.goalLevel -> "  ·  niveau visé"
+            level.level < LevelProgression.LAST_LEVEL -> "  ·  ensuite HSK ${level.level + 1}"
+            else -> ""
+        }
     val hasWork: Boolean get() = newCount + reviewCount + verificationCount > 0
 
     /**
@@ -161,8 +191,45 @@ class TodayViewModel(
                 remainingSeconds = plan.estimatedSeconds,
                 knownCount = learning.knownItemCount(),
                 level = learning.levelStatus(input.targetLevel),
-                pace = day.pace
+                pace = day.pace,
+                // Lu dans le plan du jour, et non redemandé : c'est le même rythme et les
+                // mêmes réglages que ceux qui viennent de composer la séance affichée juste en
+                // dessous.
+                goal = day.goal
             )
+        }
+    }
+
+
+    /**
+     * Les trois seuls leviers qui changent quelque chose quand la date ne tient plus.
+     *
+     * Aucun ne touche à `charPace` : ce rythme-là appartient à `PaceController`, qui le mesure.
+     * Ce sont les données du problème qu'on déplace — l'échéance, le temps qu'on y consacre, la
+     * tolérance au retard — jamais sa conclusion. Une date qui commanderait directement le nombre
+     * de nouveautés du jour rouvrirait le mur que la régulation existe pour éviter.
+     */
+    fun postponeGoal(epochDay: Long) = writeSettings { it.copy(goalEpochDay = epochDay) }
+
+    fun lengthenSession(minutes: Int) = writeSettings { it.copy(sessionMinutes = minutes) }
+
+    /**
+     * Change l'intensité, et remet du même coup l'ancre du rythme à zéro.
+     *
+     * C'est voulu, et c'est le seul moyen offert par l'interface d'obtenir une décision de rythme
+     * le jour même : sans cela, le nouveau plafond ne s'appliquerait qu'au prochain jour, et le
+     * bouton semblerait n'avoir rien fait.
+     */
+    fun raiseIntensity(intensity: Intensity) =
+        writeSettings { it.copy(intensity = intensity, paceUpdatedEpochDay = 0) }
+
+    private fun writeSettings(change: (fr.hanzicoach.data.UserSettings) -> fr.hanzicoach.data.UserSettings) {
+        viewModelScope.launch {
+            // Relecture avant écriture : `update` prend un objet complet, et deux réglages
+            // changés coup sur coup partiraient sinon de la même copie.
+            val settings = settingsRepository.settings.first()
+            settingsRepository.update(change(settings))
+            refresh()
         }
     }
 
@@ -179,6 +246,7 @@ class TodayViewModel(
 @Composable
 fun TodayScreen(
     onStartSession: (SessionMode) -> Unit,
+    onStartExam: (Int) -> Unit,
     viewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory)
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -202,11 +270,22 @@ fun TodayScreen(
         // se franchit sur les deux, et c'est celle qui traîne qu'on a besoin de voir.
         Text(
             "${state.level.validated} / ${state.level.total} caractères  ·  " +
-                "${state.level.validatedWords} / ${state.level.totalWords} mots" +
-                if (state.level.level < LevelProgression.LAST_LEVEL) "  ·  ensuite HSK ${state.level.level + 1}" else "",
+                "${state.level.validatedWords} / ${state.level.totalWords} mots" + state.nextLevelNote,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
+        state.goal?.let { goal ->
+            GoalCard(
+                goal = goal,
+                budgetMinutes = state.budgetMinutes,
+                onPostpone = viewModel::postponeGoal,
+                onLengthen = viewModel::lengthenSession,
+                onRaiseIntensity = viewModel::raiseIntensity
+            )
+        }
+
+        if (state.goalReached) state.goal?.let { ExamCard(it.goalLevel) { onStartExam(it.goalLevel) } }
 
         DailySessionCard(state, onStart = { onStartSession(SessionMode.DAILY) })
 
@@ -217,6 +296,146 @@ fun TodayScreen(
             Metric(state.reviewCount.toString(), "À revoir", Modifier.weight(1f))
             Metric(state.verificationCount.toString(), "À confirmer", Modifier.weight(1f))
         }
+    }
+}
+
+/**
+ * L'objectif, et l'écart entre ce qu'il demande et ce que le rythme tient.
+ *
+ * Les deux nombres sont donnés côte à côte parce que ce sont deux grandeurs différentes et qu'on
+ * ne peut pas les réconcilier en douce : « demandé » sort d'une division — ce qui reste, par les
+ * jours qui restent —, « tenu » sort de la mesure du retard et des oublis. Les afficher l'un sur
+ * l'autre est tout ce que l'application peut honnêtement faire ; choisir à la place de
+ * l'utilisateur lequel a raison serait, dans un sens, lui promettre une date qu'elle ne tiendra
+ * pas, et dans l'autre, lui faire une séance qu'il n'encaissera pas.
+ *
+ * Quand tout va bien, la carte se réduit à une ligne : un objectif dans les temps n'appelle
+ * aucune décision, et trois boutons de remède permanents feraient douter d'un retard imaginaire.
+ */
+@Composable
+private fun GoalCard(
+    goal: GoalOutlook,
+    budgetMinutes: Int,
+    onPostpone: (Long) -> Unit,
+    onLengthen: (Int) -> Unit,
+    onRaiseIntensity: (Intensity) -> Unit
+) {
+    val late = !goal.onTrack && !goal.done
+    val container =
+        if (late) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant
+    val onContainer =
+        if (late) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = container, contentColor = onContainer),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                "Objectif HSK ${goal.goalLevel} — ${formatGoalDate(goal.goalEpochDay)}",
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            when {
+                // Les phrases à trou, elles, continuent d'arriver : leur stock est sans fin et
+                // elles n'entrent pas dans la progression de niveau. Annoncer « plus rien de
+                // neuf » tout court démentait la séance juste en dessous, qui en proposait six.
+                goal.done -> Text(
+                    "Niveau acquis : plus aucun caractère ni mot nouveau ne sera introduit avant " +
+                        "le HSK blanc. Les révisions continuent, et les phrases à trou avec.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+
+                !late -> Text(
+                    "Dans ${formatDelay(goal.daysLeft)}, au rythme de ${goal.actualCharPace} " +
+                        "caractère${if (goal.actualCharPace > 1) "s" else ""} par jour. " +
+                        "Il reste ${formatWorkload(goal.remainingChars, goal.remainingWords)}.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+
+                else -> {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        GoalFigure("Demandé", goal.requiredCharPace)
+                        GoalFigure("Tenu", goal.actualCharPace)
+                    }
+                    Text(
+                        "À ce rythme, vous y seriez le ${formatGoalDate(goal.projectedEpochDay)}, " +
+                            "soit ${goal.lateDays} jour${if (goal.lateDays > 1) "s" else ""} après " +
+                            "la date visée.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+
+                    // Seuls les remèdes qui soignent quelque chose sont offerts. Un objectif que
+                    // le plafond d'intensité rend impossible ne se règle pas en allongeant la
+                    // séance : proposer les trois boutons tout le temps aurait laissé appuyer sur
+                    // celui qui ne changerait rien, et l'écart serait resté le même le lendemain.
+                    Button(
+                        onClick = { onPostpone(goal.projectedEpochDay) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Repousser au ${formatShortDate(goal.projectedEpochDay)}") }
+
+                    if (goal.recommendedMinutes > budgetMinutes) OutlinedButton(
+                        onClick = { onLengthen(goal.recommendedMinutes) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Allonger la séance : $budgetMinutes → ${goal.recommendedMinutes} min") }
+
+                    goal.suggestedIntensity?.let { intensity ->
+                        OutlinedButton(
+                            onClick = { onRaiseIntensity(intensity) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Passer en intensité ${intensityWord(intensity)}") }
+                    }
+
+                    if (!goal.reachable) Text(
+                        "Même au maximum, cette date ne peut plus être tenue : c'est la date " +
+                            "qu'il faut déplacer.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GoalFigure(label: String, value: Int) = Column {
+    Text(label, style = MaterialTheme.typography.labelMedium)
+    Text(
+        "$value / jour",
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Bold
+    )
+}
+
+private fun intensityWord(intensity: Intensity) = when (intensity) {
+    Intensity.PRUDENT -> "prudente"
+    Intensity.NORMAL -> "normale"
+    Intensity.SOUTENU -> "soutenue"
+}
+
+/**
+ * Le HSK blanc, offert dès que le niveau visé est acquis.
+ *
+ * Il apparaît là et pas ailleurs parce que c'est là qu'on vient chaque jour, et parce qu'il
+ * remplace quelque chose : à partir de ce moment la séance du jour n'introduit plus rien, et une
+ * carte qui n'annonce que des révisions a besoin de dire vers quoi elle mène.
+ */
+@Composable
+private fun ExamCard(level: Int, onStart: () -> Unit) = Card(
+    colors = CardDefaults.cardColors(
+        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+    ),
+    modifier = Modifier.fillMaxWidth()
+) {
+    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("HSK $level blanc", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Trente questions de compréhension écrite, vingt minutes, sans correction avant la " +
+                "remise. Il ne compte pas dans vos révisions : il ne fait que constater.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Button(onStart, Modifier.fillMaxWidth().heightIn(min = 46.dp)) { Text("Passer l'examen") }
     }
 }
 
