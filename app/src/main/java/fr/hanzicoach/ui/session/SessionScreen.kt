@@ -31,6 +31,7 @@ import fr.hanzicoach.domain.PinyinFormatter
 import fr.hanzicoach.domain.PinyinVerdict
 import fr.hanzicoach.domain.Rating
 import fr.hanzicoach.domain.StrokeVerdict
+import fr.hanzicoach.domain.teaches
 import fr.hanzicoach.ui.toneColor
 import fr.hanzicoach.ui.tonedPinyin
 import kotlinx.coroutines.delay
@@ -184,9 +185,11 @@ private fun CharacterCardContent(loaded: CharacterCard, index: Int, mode: Sessio
     // l'identité du caractère. Un rattrapage raté deux fois de suite reviendrait autrement avec
     // exactement la même clé, donc avec son tracé déjà complet et son bouton « Continuer ».
     val key = "$index:${loaded.card.itemId}:${loaded.card.skill}:${loaded.card.phase}"
-    val isDiscovery = loaded.card.phase == Phase.DISCOVERY
+    // Ce qui décide du premier temps, ce n'est pas « c'est une nouveauté » mais « on enseigne
+    // avant de demander » : un ré-enseignement remontre lui aussi le modèle avant de le réclamer.
+    val teaches = loaded.card.phase.teaches
 
-    var stage by remember(key) { mutableStateOf(if (isDiscovery) DiscoveryStage.TRACE else DiscoveryStage.FREE) }
+    var stage by remember(key) { mutableStateOf(if (teaches) DiscoveryStage.TRACE else DiscoveryStage.FREE) }
     var progress by remember(key) { mutableStateOf(StrokeProgress(0, loaded.detail.strokeCount)) }
     var revealed by remember(key) { mutableStateOf(false) }
 
@@ -349,7 +352,7 @@ private fun CharacterCardContent(loaded: CharacterCard, index: Int, mode: Sessio
 private fun WordCardContent(loaded: WordCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
     val key = "${index}:${loaded.card.itemId}:${loaded.card.phase}"
     var stage by remember(key) {
-        mutableStateOf(if (loaded.card.phase == Phase.DISCOVERY) DiscoveryStage.TRACE else DiscoveryStage.FREE)
+        mutableStateOf(if (loaded.card.phase.teaches) DiscoveryStage.TRACE else DiscoveryStage.FREE)
     }
     var boxIndex by remember(key) { mutableIntStateOf(0) }
     var failedChecks by remember(key) { mutableIntStateOf(0) }
@@ -776,6 +779,10 @@ private fun PhaseLabel(card: fr.hanzicoach.domain.Card) {
         Phase.REVIEW -> "Révision" to MaterialTheme.colorScheme.secondaryContainer
         Phase.RECOVERY -> "On y revient" to MaterialTheme.colorScheme.errorContainer
         Phase.PRACTICE -> "Révision libre" to MaterialTheme.colorScheme.surfaceVariant
+        // Le bandeau dit ce qui se passe, et ce qui se passe est inhabituel : la carte remontre
+        // le modèle d'un objet déjà rencontré. Sans cette annonce, on croit à une erreur — « je
+        // le connais, pourquoi me le remontre-t-on ? » — là où c'est justement l'inverse.
+        Phase.RELEARNING -> "On reprend depuis le début" to MaterialTheme.colorScheme.tertiaryContainer
     }
     AssistChip(onClick = {}, label = { Text(label) }, colors = AssistChipDefaults.assistChipColors(containerColor = container))
 }

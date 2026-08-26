@@ -19,7 +19,7 @@ enum class Skill { RECOGNITION, WRITING, TONE, WORD_PRODUCTION, CLOZE }
 enum class ItemType { CHARACTER, WORD, SENTENCE }
 
 /** Phase de la séance d'où provient une réponse (voir DailySessionPlanner). */
-enum class Phase { VERIFICATION, DISCOVERY, REVIEW, RECOVERY, PRACTICE }
+enum class Phase { VERIFICATION, DISCOVERY, REVIEW, RECOVERY, PRACTICE, RELEARNING }
 
 /** Ce que l'utilisateur a déclaré connaître au triage initial. */
 enum class Claim { RECOGNISED, WRITTEN }
@@ -87,6 +87,9 @@ data class PlayedCardRow(val itemId: String, val itemType: String, val skill: St
 
 /** Combien de fois un couple (objet, compétence) a été rejoué en révision libre aujourd'hui. */
 data class PracticeCountRow(val itemId: String, val skill: String, val plays: Int)
+
+/** Réussite observée sur une période, pour une nature d'objets (voir [ProgressDao.outcomesSince]). */
+data class OutcomeRow(val itemType: String, val total: Int, val successes: Int)
 data class LevelProgress(val level: Int, val mastered: Int, val learning: Int)
 data class DailyCount(val day: String, val total: Int)
 
@@ -170,6 +173,31 @@ interface ProgressDao {
            WHERE reviewedAt >= :dayStart AND phase = 'PRACTICE' GROUP BY itemId, skill"""
     )
     suspend fun practicedSince(dayStart: Long): List<PracticeCountRow>
+
+    /**
+     * Réussite observée sur une période, par nature d'objets.
+     *
+     * C'est l'un des deux signaux qui règlent le rythme quotidien (voir `PaceController`) : il
+     * répond à « est-ce que ce que j'ai déjà appris tient ? ». Trois phases sur six en sont
+     * écartées, et chacune pour une raison qui lui est propre :
+     *
+     * - `DISCOVERY` : la note d'une première rencontre mesure la difficulté du caractère, pas la
+     *   rétention. Un utilisateur qui découvre bien et oublie tout aurait l'air de très bien s'en
+     *   sortir.
+     * - `RECOVERY` : c'est la seconde chance d'une carte déjà comptée en échec. La compter deux
+     *   fois pénalise ou récompense deux fois le même évènement.
+     * - `VERIFICATION` : elle juge une déclaration de triage — donc la mémoire d'avant
+     *   l'application — et pas le rythme auquel on introduit du neuf.
+     *
+     * `PRACTICE` en est exclue comme partout ailleurs : la révision libre ne mesure rien qui
+     * doive compter. `RELEARNING` y entre en revanche : c'est une révision, avec son
+     * enseignement en préambule.
+     */
+    @Query(
+        """SELECT itemType, COUNT(*) AS total, SUM(success) AS successes FROM review_events
+           WHERE reviewedAt >= :since AND phase IN ('REVIEW', 'RELEARNING') GROUP BY itemType"""
+    )
+    suspend fun outcomesSince(since: Long): List<OutcomeRow>
 
     /**
      * Objets déjà rencontrés, seuls candidats possibles à la révision libre.

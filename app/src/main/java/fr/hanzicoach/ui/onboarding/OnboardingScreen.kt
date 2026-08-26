@@ -58,9 +58,10 @@ class OnboardingViewModel(private val settingsRepository: SettingsRepository) : 
  * Aucun niveau visé n'est demandé : le parcours commence au HSK 1 et s'ouvre tout seul sur le
  * niveau suivant (voir [LevelProgression]). Ne reste ici que le temps qu'on est prêt à y passer
  * chaque jour : c'est le seul réglage sur lequel on ait un avis avant d'avoir travaillé une
- * seule carte. Le rythme quotidien — combien de caractères, de mots et de phrases neufs — se
- * règle dans les paramètres, une fois qu'on sait ce qu'une séance coûte
- * (voir [fr.hanzicoach.ui.settings.SettingsScreen]).
+ * seule carte. Le rythme quotidien — combien de caractères, de mots et de phrases neufs — ne se
+ * règle plus du tout : il se recalcule chaque jour sur le retard et la réussite observés, et les
+ * paramètres n'en gardent qu'une intensité à trois positions
+ * (voir [fr.hanzicoach.domain.PaceController] et [fr.hanzicoach.ui.settings.SettingsScreen]).
  */
 @Composable
 fun OnboardingScreen(
@@ -90,8 +91,9 @@ fun OnboardingScreen(
         Setting("Durée d'une séance", "$minutes min") {
             Slider(minutes.toFloat(), { minutes = it.toInt() }, valueRange = 5f..45f, steps = 7)
             Text(
-                "Combien de temps par jour vous voulez y passer. Tout le reste — nouveaux caractères, " +
-                    "mots et phrases par jour — se règle ensuite dans les paramètres, en haut à droite.",
+                "Combien de temps par jour vous voulez y passer. C'est la seule chose à décider : " +
+                    "le nombre de nouveaux caractères, mots et phrases par jour ne se règle pas, " +
+                    "il s'ajuste tout seul sur votre retard et vos oublis.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

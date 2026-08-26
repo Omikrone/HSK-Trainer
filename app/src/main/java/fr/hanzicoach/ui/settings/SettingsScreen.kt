@@ -19,8 +19,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.HanziCoachApp
 import fr.hanzicoach.data.LearningRepository
+import fr.hanzicoach.data.PaceExplanation
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.data.UserSettings
+import fr.hanzicoach.domain.Intensity
+import fr.hanzicoach.domain.PaceDecision
+import fr.hanzicoach.domain.PaceReason
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -28,6 +32,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.Instant
 import kotlin.math.roundToInt
 
 class SettingsViewModel(
@@ -39,18 +44,18 @@ class SettingsViewModel(
         repository.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
-     * Le rythme de vocabulaire qui découle du réglage des caractères, ou `null` tant qu'il n'est
-     * pas connu.
+     * Les rythmes du jour et les deux mesures qui les ont décidés, ou `null` tant qu'ils ne sont
+     * pas connus.
      *
-     * Il n'est pas réglable, mais il est montré : sans cela, le nombre de mots proposés chaque
-     * jour changerait de niveau en niveau sans que rien ne l'annonce, et rien ne dirait qu'il
-     * suit le curseur juste au-dessus.
+     * Plus aucun de ces nombres ne se règle ; tous se montrent. C'est la contrepartie exacte
+     * d'avoir retiré le curseur : une régulation muette est indistinguable d'une panne, on voit
+     * trois nouveautés là où on en voyait huit et rien ne dit si c'est voulu.
+     *
+     * Le calcul passe par `paceSnapshot`, qui n'enregistre rien : une écriture déclenchée par la
+     * lecture du flux des réglages se rappellerait elle-même sans fin.
      */
-    val wordsPerDay: StateFlow<Int?> = repository.settings
-        // Le niveau est lu tel qu'il est enregistré, sans passer par `currentLevel` : celui-ci
-        // peut écrire le niveau franchi, et une écriture déclenchée par la lecture du même flux
-        // se rappellerait elle-même.
-        .map { learning.wordsPerDay(it.targetLevel.coerceIn(1, 6), it.newCharsPerDay) }
+    val pace: StateFlow<PaceExplanation?> = repository.settings
+        .map { learning.paceSnapshot(it, Instant.now()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
@@ -91,7 +96,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val wordsPerDay by viewModel.wordsPerDay.collectAsStateWithLifecycle()
+    val pace by viewModel.pace.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -115,22 +120,21 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Group("Rythme quotidien")
-            SliderSetting(
-                title = "Nouveaux caractères par jour",
-                value = current.newCharsPerDay,
-                range = 1..15,
-                help = "Cinq par jour font environ mille cinq cents caractères en un an, révisions comprises.",
-                onCommit = { value -> viewModel.update { it.copy(newCharsPerDay = value) } }
-            )
-            WordPaceNote(wordsPerDay)
-            SliderSetting(
-                title = "Nouvelles phrases par jour",
-                value = current.newSentencesPerDay,
-                range = 0..15,
-                help = "Les phrases à trou se tapent au clavier chinois, à la fin de la séance. " +
-                    "Ce sont elles qui enseignent les particules — 的, 了, 吗 — qu'aucune glose ne " +
-                    "peut décrire. Mettez zéro si vous n'avez pas de clavier chinois.",
-                onCommit = { value -> viewModel.update { it.copy(newSentencesPerDay = value) } }
+            // Changer d'intensité rouvre la journée : sans cela le nouveau plafond n'aurait pris
+            // effet que demain, et l'écran aurait continué d'annoncer douze caractères par jour à
+            // quelqu'un qui vient de demander « prudent ».
+            IntensitySetting(current.intensity) { value ->
+                viewModel.update { it.copy(intensity = value, paceUpdatedEpochDay = 0) }
+            }
+            PaceNote(pace, current.sentencesEnabled)
+            SwitchSetting(
+                title = "Phrases à trou",
+                help = "Elles se tapent au clavier chinois, à la fin de la séance, et ce sont " +
+                    "elles qui enseignent les particules — 的, 了, 吗 — qu'aucune glose ne peut " +
+                    "décrire. Désactivez-les si vous n'avez pas de clavier chinois : leur rythme " +
+                    "vous sera rendu tel quel si vous les réactivez.",
+                checked = current.sentencesEnabled,
+                onChange = { value -> viewModel.update { it.copy(sentencesEnabled = value) } }
             )
 
             Group("Séance")
@@ -184,33 +188,115 @@ fun SettingsScreen(
 }
 
 /**
- * Le rythme du vocabulaire, montré et non réglé.
+ * À quel point on accepte d'être bousculé — le seul réglage qui reste sur le rythme.
  *
- * Il se déduit de deux choses : le nombre de caractères par jour choisi juste au-dessus, et ce
- * que le niveau en cours compte de mots par caractère. Un curseur de plus n'aurait pas de bonne
- * position — le HSK 1 demande 0,6 mot par caractère, le HSK 6 en demande 3,7 —, et un niveau ne
- * se franchit plus tant que son vocabulaire n'est pas su.
+ * Les trois positions ne nomment aucun nombre, et c'est le fond de l'affaire : personne ne sait
+ * dire « cinq caractères par jour » avant d'avoir travaillé plusieurs semaines, alors que tout le
+ * monde sait dire s'il préfère avancer prudemment ou être poussé. Ce qu'elles déplacent, ce sont
+ * les seuils d'erreur et de retard à partir desquels le rythme bouge.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WordPaceNote(wordsPerDay: Int?) = OutlinedCard(Modifier.fillMaxWidth()) {
-    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Nouveaux mots par jour", style = MaterialTheme.typography.titleMedium)
+private fun IntensitySetting(current: Intensity, onChange: (Intensity) -> Unit) =
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Intensité", style = MaterialTheme.typography.titleMedium)
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                Intensity.entries.forEachIndexed { index, intensity ->
+                    SegmentedButton(
+                        selected = intensity == current,
+                        onClick = { onChange(intensity) },
+                        shape = SegmentedButtonDefaults.itemShape(index, Intensity.entries.size)
+                    ) { Text(intensityLabel(intensity)) }
+                }
+            }
             Text(
-                wordsPerDay?.toString() ?: "…",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary
+                when (current) {
+                    Intensity.PRUDENT -> "Le rythme ralentit dès la première difficulté et ne " +
+                        "remonte que si tout est parfaitement à jour. Pour reprendre après une " +
+                        "coupure, ou pour ne jamais se sentir en retard."
+                    Intensity.NORMAL -> "Le rythme suit ce que vous encaissez : il ralentit quand " +
+                        "les oublis s'accumulent ou que le retard occupe la séance, il remonte " +
+                        "dès qu'il y a de la place."
+                    Intensity.SOUTENU -> "Le rythme continue de monter tant que ce n'est pas " +
+                        "franchement trop, quitte à laisser du retard s'installer. Pour avancer " +
+                        "vite, en acceptant des séances longues."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+
+private fun intensityLabel(intensity: Intensity) = when (intensity) {
+    Intensity.PRUDENT -> "Prudent"
+    Intensity.NORMAL -> "Normal"
+    Intensity.SOUTENU -> "Soutenu"
+}
+
+/**
+ * Les trois rythmes du jour, montrés et non réglés, avec les deux mesures qui les ont décidés.
+ *
+ * Le vocabulaire s'était déjà passé de curseur : un nombre fixe n'aurait pas de bonne valeur, le
+ * HSK 1 demandant 0,6 mot par caractère et le HSK 6 en demandant 3,7. Les caractères et les
+ * phrases l'ont rejoint, pour une raison voisine — leur bonne valeur ne se devine pas davantage,
+ * mais elle se mesure : elle est écrite dans le journal de révision depuis la première carte.
+ *
+ * Les deux mesures sont montrées telles quelles, et pas seulement leur conclusion. C'est ce qui
+ * rend le réglage vérifiable : on peut être d'accord ou non avec la décision, mais on voit sur
+ * quoi elle porte.
+ */
+@Composable
+private fun PaceNote(pace: PaceExplanation?, sentencesEnabled: Boolean) =
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Rythme actuel", style = MaterialTheme.typography.titleMedium)
+            PaceLine("Nouveaux caractères par jour", pace?.charPace)
+            PaceLine("Nouveaux mots par jour", pace?.wordsPerDay)
+            if (sentencesEnabled) PaceLine("Nouvelles phrases par jour", pace?.sentencePace)
+            Text(
+                pace?.let { measurementOf(it.characters) } ?: "…",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                "Le rythme des caractères se règle seul, d'un cran par jour au plus, sur votre " +
+                    "retard et vos oublis. Celui des mots s'en déduit, pour que le vocabulaire du " +
+                    "niveau s'achève en même temps que ses caractères. Un mot n'arrive qu'une fois " +
+                    "tous ses caractères sus, et la durée de séance borne ce qui entre réellement.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+
+@Composable
+private fun PaceLine(title: String, value: Int?) =
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
         Text(
-            "Calé automatiquement sur le rythme des caractères, pour que le vocabulaire du niveau " +
-                "s'achève en même temps que ses caractères — les niveaux élevés en comptent " +
-                "jusqu'à quatre par caractère. Un mot n'arrive qu'une fois tous ses caractères " +
-                "sus, et la durée de séance borne ce qui entre réellement chaque jour.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            value?.toString() ?: "…",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary
         )
     }
+
+/** Les deux mesures qui décident du rythme, dites en français. */
+internal fun measurementOf(decision: PaceDecision): String {
+    val load = "Votre retard occupe ${(decision.load * 100).roundToInt()} % d'une séance"
+    val accuracy = decision.accuracy?.let {
+        "${(it * 100).roundToInt()} % de réussite sur quatorze jours " +
+            "(${decision.reviews} révision${if (decision.reviews > 1) "s" else ""})"
+    } ?: "pas encore de révision à mesurer"
+    val verdict = when (decision.reason) {
+        PaceReason.BACKLOG -> "Le retard prime : le rythme redescend jusqu'à ce qu'il se résorbe."
+        PaceReason.ERRORS -> "Trop d'oublis : en ajouter n'arrangerait rien, le rythme redescend."
+        PaceReason.ROOM -> "Il reste de la place : le rythme monte d'un cran."
+        PaceReason.HELD -> "Tout est dans les clous : le rythme ne bouge pas."
+        PaceReason.WARMING_UP -> "Trop peu de révisions pour juger : le rythme attend plutôt que " +
+            "de deviner."
+    }
+    return "$load, $accuracy. $verdict"
 }
 
 @Composable

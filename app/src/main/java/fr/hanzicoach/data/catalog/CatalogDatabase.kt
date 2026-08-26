@@ -120,6 +120,9 @@ data class CharacterDetail(
  *  donc le coût de la carte. */
 data class WordRefRow(val id: String, val level: Int, val charCount: Int)
 
+/** Un objet du catalogue réduit à son identifiant et au texte qui le représente. */
+data class LabelRow(val id: String, val label: String)
+
 /**
  * Pendant de [CharacterRefRow] pour les phrases. `blankGlossable` vient du mot masqué : c'est lui
  * qui décide de ce qu'on exige avant de proposer la phrase — un mot glossable a eu sa carte et
@@ -247,6 +250,20 @@ interface CatalogDao {
      */
     @Query("SELECT id, level, LENGTH(hanzi) AS charCount FROM vocabulary WHERE id IN (:ids)")
     suspend fun wordRefsFor(ids: List<String>): List<WordRefRow>
+
+    /**
+     * De quoi écrire un objet à l'écran quand on ne connaît que son identifiant.
+     *
+     * L'onglet des progrès part des états de progression — qui ne portent aucun texte, les deux
+     * bases étant séparées — pour montrer ce qui résiste. Deux requêtes plutôt qu'une : les
+     * caractères et les mots vivent dans deux tables, et leurs identifiants sont préfixés
+     * différemment, donc l'appelant sait déjà à laquelle s'adresser.
+     */
+    @Query("SELECT id, glyph AS label FROM characters WHERE id IN (:ids)")
+    suspend fun labelsForCharacters(ids: List<String>): List<LabelRow>
+
+    @Query("SELECT id, hanzi AS label FROM vocabulary WHERE id IN (:ids)")
+    suspend fun labelsForWords(ids: List<String>): List<LabelRow>
 
     @Query("SELECT * FROM vocabulary WHERE id = :id")
     suspend fun wordDetail(id: String): VocabularyEntity?

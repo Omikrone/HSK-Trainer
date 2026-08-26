@@ -190,7 +190,7 @@ private fun MainScaffold(
             Tab.TODAY -> TodayScreen(onStartSession = onStartSession)
             Tab.CHARACTERS -> CharacterGridScreen(onOpenCharacter = onOpenCharacter)
             Tab.WORDS -> WordGridScreen()
-            Tab.PROGRESS -> ProgressScreen()
+            Tab.PROGRESS -> ProgressScreen(onOpenCharacter = onOpenCharacter)
         }
         openedCharacter?.let { charId ->
             CharacterSheet(charId = charId, onDismiss = onDismissSheet)

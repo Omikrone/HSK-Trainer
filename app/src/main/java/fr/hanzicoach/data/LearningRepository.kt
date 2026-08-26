@@ -13,6 +13,42 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+
+/**
+ * Les rythmes du jour et ce qui les explique.
+ *
+ * L'explication n'est pas un ornement. Un rythme qui se règle tout seul et ne dit rien de ses
+ * raisons est indistinguable d'une panne : on voit trois nouveautés là où on en voyait huit, et
+ * rien ne dit si c'est voulu. Les deux mesures qui ont décidé — le retard rapporté à une séance,
+ * la réussite des quatorze derniers jours — sont donc montrées telles quelles.
+ *
+ * [characters] et [sentences] portent la mesure **du moment**. Leur `moved` n'est non nul qu'à la
+ * première résolution de la journée, celle qui applique le cran : rouvrir l'application l'après-midi
+ * relit le retard, désormais entamé par la séance, sans rien réappliquer.
+ */
+data class PaceExplanation(
+    val charPace: Int,
+    val wordsPerDay: Int,
+    val sentencePace: Int,
+    val characters: PaceDecision,
+    /** Nul quand les phrases à trou sont désactivées : il n'y a alors pas de rythme à expliquer. */
+    val sentences: PaceDecision?
+)
+
+/** Ce que la journée a arrêté : les réglages à jour — niveau et rythmes compris — et le pourquoi. */
+data class DayResolution(val settings: UserSettings, val explanation: PaceExplanation) {
+    val level: Int get() = settings.targetLevel
+}
+
+/**
+ * Ce que produit l'ouverture d'une journée : de quoi composer la séance, et les rythmes du jour.
+ *
+ * Les deux sortent ensemble parce qu'ils se calculent ensemble — le rythme se déduit des états de
+ * progression, que la séance lit de toute façon. Les demander séparément relisait toute la table
+ * des états une seconde fois pour n'en tirer qu'une phrase d'explication.
+ */
+data class DayPlan(val input: PlannerInput, val pace: PaceExplanation)
 
 /**
  * Assemble les données des deux bases pour le planificateur, et enregistre les réponses.
@@ -80,24 +116,151 @@ class LearningRepository(
             .also { levelTotals[level] = it }
 
     /**
-     * Niveau HSK travaillé aujourd'hui, avancé et enregistré si le précédent est terminé.
+     * Niveau HSK travaillé aujourd'hui, avancé si le précédent est terminé.
      *
      * La boucle vaut pour le cas — rare mais réel — où un triage exhaustif valide plusieurs
      * niveaux d'un coup : on ne s'arrête pas au premier palier franchi.
+     *
+     * Cette fonction n'enregistre rien. Elle l'a fait, et c'est devenu intenable dès qu'une
+     * seconde grandeur — le rythme — a eu besoin d'être arrêtée dans la même passe : deux
+     * écritures parties de la même copie des réglages se seraient effacées l'une l'autre, ce
+     * qu'évite déjà `SettingsViewModel.update` en relisant avant d'écrire. L'enregistrement se
+     * fait donc une fois, et en un seul endroit : [resolveDay].
      */
-    suspend fun currentLevel(settings: UserSettings): Int {
+    private suspend fun currentLevel(settings: UserSettings): Int {
         var level = settings.targetLevel.coerceIn(LevelProgression.FIRST_LEVEL, LevelProgression.LAST_LEVEL)
         while (true) {
             val next = LevelProgression.next(levelStatus(level))
             if (next == level) break
             level = next
         }
-        if (level != settings.targetLevel) settingsRepository.update(settings.copy(targetLevel = level))
         return level
     }
 
-    suspend fun plannerInput(settings: UserSettings, now: Instant): PlannerInput = withContext(Dispatchers.Default) {
+    /**
+     * Arrête le niveau et les rythmes du jour, et les enregistre s'ils ont changé.
+     *
+     * Le rythme n'est recalculé qu'une fois par jour. Sans cette ancre il changerait au milieu
+     * d'une séance — le retard fond à mesure qu'on révise —, et « un cran par jour » vaudrait un
+     * cran par ouverture de l'application.
+     */
+    private suspend fun resolveDay(
+        settings: UserSettings,
+        now: Instant,
+        stateRows: List<LearningStateEntity>,
+        pendingVerification: Set<String>
+    ): DayResolution {
+        val resolution = computeDay(settings, now, stateRows, pendingVerification)
+        if (resolution.settings != settings) settingsRepository.update(resolution.settings)
+        return resolution
+    }
+
+    /**
+     * Les rythmes du jour et leurs raisons, **sans rien enregistrer**.
+     *
+     * L'écran des réglages ne peut pas appeler [resolveDay] : il lit les réglages en flux, et une
+     * écriture déclenchée par cette lecture se rappellerait elle-même sans fin. C'est le même
+     * soin que prend déjà `SettingsViewModel` pour le niveau. Ce que cet écran montre est donc un
+     * constat ; l'arrêt du jour, lui, se fait à l'ouverture de la séance ou de l'accueil.
+     */
+    suspend fun paceSnapshot(settings: UserSettings, now: Instant): PaceExplanation =
+        computeDay(settings, now, progress.listStates(), pendingVerification()).explanation
+
+    private suspend fun computeDay(
+        settings: UserSettings,
+        now: Instant,
+        stateRows: List<LearningStateEntity>,
+        pendingVerification: Set<String>
+    ): DayResolution {
         val level = currentLevel(settings)
+        val today = now.atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+        val firstResolutionToday = today > settings.paceUpdatedEpochDay
+
+        val outcomes = progress.outcomesSince(now.minus(PACE_WINDOW_DAYS, ChronoUnit.DAYS).toEpochMilli())
+            .associateBy { it.itemType }
+        val nowMillis = now.toEpochMilli()
+
+        // Le retard est chiffré en secondes, avec la table de prix de la séance elle-même : c'est
+        // la seule façon de le rapporter à un budget de séance. Les mêmes filtres que la file de
+        // révision du planificateur, sans quoi les deux ne parleraient pas du même retard — en
+        // particulier les déclarations de triage en attente, échues dès le premier jour et
+        // masquées jusqu'à leur confirmation.
+        fun signalsFor(types: Set<ItemType>): PaceSignals {
+            val names = types.mapTo(mutableSetOf()) { it.name }
+            val dueSeconds = stateRows.asSequence()
+                .filter { it.itemType in names }
+                .filter { it.dueEpochMillis <= nowMillis }
+                .filter { it.level <= level }
+                .filterNot { it.itemId in pendingVerification }
+                .sumOf { CardCost.review(Skill.valueOf(it.skill)) }
+            val rows = names.mapNotNull { outcomes[it] }
+            return PaceSignals(
+                dueSeconds = dueSeconds,
+                budgetSeconds = settings.sessionMinutes * 60,
+                reviews = rows.sumOf { it.total },
+                successes = rows.sumOf { it.successes }
+            )
+        }
+
+        // Le rythme des caractères se juge sur les caractères **et** les mots réunis : c'est lui
+        // qui commande les deux, le vocabulaire s'en déduisant. Un vocabulaire qui déborde est
+        // donc une raison de ralentir les caractères — c'est bien eux qui l'ont fait déborder.
+        val charDecision = decide(settings.charPace, signalsFor(setOf(ItemType.CHARACTER, ItemType.WORD)), settings, firstResolutionToday)
+        val sentenceDecision = if (!settings.sentencesEnabled) null
+        else decide(settings.sentencePace, signalsFor(setOf(ItemType.SENTENCE)), settings, firstResolutionToday)
+
+        val resolved = settings.copy(
+            targetLevel = level,
+            charPace = charDecision.pace,
+            sentencePace = sentenceDecision?.pace ?: settings.sentencePace,
+            paceUpdatedEpochDay = if (firstResolutionToday) today else settings.paceUpdatedEpochDay
+        )
+
+        return DayResolution(
+            settings = resolved,
+            explanation = PaceExplanation(
+                charPace = resolved.charPace,
+                wordsPerDay = wordsPerDay(level, resolved.charPace),
+                sentencePace = resolved.effectiveSentencePace,
+                characters = charDecision,
+                sentences = sentenceDecision
+            )
+        )
+    }
+
+    /**
+     * Applique le régulateur, ou se contente de mesurer.
+     *
+     * Hors de la première résolution du jour, la décision est ramenée à un constat : mêmes
+     * mesures, même motif, mais aucun mouvement. C'est ce qui permet aux écrans de montrer où en
+     * est la charge à tout moment sans que le rythme ne bouge dix fois dans la journée.
+     */
+    private fun decide(
+        current: Int,
+        signals: PaceSignals,
+        settings: UserSettings,
+        apply: Boolean
+    ): PaceDecision {
+        val decision = PaceController.next(current, signals, settings.intensity, settings.retention)
+        return if (apply) decision else decision.copy(pace = current, previous = current)
+    }
+
+    /**
+     * Les caractères déclarés au triage et pas encore confirmés.
+     *
+     * Leurs états sont amorcés échus, si bien qu'ils compteraient dans le retard alors que la
+     * séance ne les propose pas encore en révision : le rythme se serait effondré au lendemain
+     * d'un triage un peu généreux, pour un retard qui n'existe pas.
+     */
+    private suspend fun pendingVerification(): Set<String> {
+        val verified = progress.verifiedCharIds().toSet()
+        return progress.activeClaimsOnce().asSequence()
+            .map { it.charId }
+            .filterNot { it in verified }
+            .toSet()
+    }
+
+    suspend fun openDay(settings: UserSettings, now: Instant): DayPlan = withContext(Dispatchers.Default) {
         val stateRows = progress.listStates()
         val states = stateRows.map { it.toDomain() }
         val claims = progress.activeClaimsOnce()
@@ -109,6 +272,10 @@ class LearningRepository(
             .associate { it.itemId to Instant.ofEpochMilli(it.dueEpochMillis) }
 
         val pending = claims.map { it.charId }.filter { it !in alreadyVerified }
+        // Le niveau et les rythmes sont arrêtés ici, sur les états déjà lus : c'est la seule
+        // écriture de réglages de la passe.
+        val day = resolveDay(settings, now, stateRows, pending.toSet())
+        val level = day.level
         val refById = (if (pending.isEmpty()) emptyList() else catalog.refsFor(pending)).associateBy { it.id }
         val unverified = claims.mapNotNull { claim ->
             val ref = refById[claim.charId] ?: return@mapNotNull null
@@ -167,30 +334,58 @@ class LearningRepository(
             .map { it.itemId }
             .toSet()
 
-        // Le rythme du vocabulaire n'est pas réglé, il est calé sur celui des caractères pour que
-        // les deux moitiés du niveau s'achèvent ensemble (voir [wordsPerDay]).
-        val wordsPerDay = wordsPerDay(level, settings.newCharsPerDay)
+        val pace = day.explanation
 
-        PlannerInput(
+        DayPlan(pace = pace, input = PlannerInput(
             now = now,
             budgetSeconds = settings.sessionMinutes * 60,
-            newCharsPerDay = settings.newCharsPerDay,
-            newWordsPerDay = wordsPerDay,
-            newSentencesPerDay = settings.newSentencesPerDay,
+            newCharsPerDay = pace.charPace,
+            newWordsPerDay = pace.wordsPerDay,
+            newSentencesPerDay = pace.sentencePace,
             targetLevel = level,
             states = states,
             unverifiedClaims = unverified,
-            neverSeen = nextNew(level, writingCovered, settings.newCharsPerDay),
-            neverSeenWords = nextNewWords(level, seenWords, wordsPerDay, writtenChars),
+            neverSeen = nextNew(level, writingCovered, pace.charPace),
+            neverSeenWords = nextNewWords(level, seenWords, pace.wordsPerDay, writtenChars),
             neverSeenSentences = nextNewSentences(
-                level, seenSentences, settings.newSentencesPerDay, writtenChars, validatedWords
+                level, seenSentences, pace.sentencePace, writtenChars, validatedWords
             ),
             introducedToday = playedToday.countIntroduced(ItemType.CHARACTER),
             introducedWordsToday = playedToday.countIntroduced(ItemType.WORD),
             introducedSentencesToday = playedToday.countIntroduced(ItemType.SENTENCE),
             playedToday = playedToday,
-            practicedToday = practicedToday(startOfToday(now))
-        )
+            practicedToday = practicedToday(startOfToday(now)),
+            teachingSizes = teachingSizes(states, now, answeredToday)
+        ))
+    }
+
+    /**
+     * La taille des quelques objets que la séance pourrait ré-enseigner.
+     *
+     * Un ré-enseignement se paie au prix d'une découverte, qui dépend du nombre de traits ou de
+     * cases — une mesure du catalogue, absente des états de progression. On ne la relève donc que
+     * pour les objets qui résistent encore, les plus fragiles d'abord, et un peu au-delà du
+     * plafond de la séance : les suivants ne seront de toute façon pas repris aujourd'hui.
+     */
+    private suspend fun teachingSizes(
+        states: List<LearningState>,
+        now: Instant,
+        answeredToday: Set<String>
+    ): Map<String, Int> {
+        val candidates = states.asSequence()
+            .filter { it.resists && it.skill.teachable }
+            .filter { !it.dueAt.isAfter(now) }
+            .filterNot { it.itemId in answeredToday }
+            .sortedByDescending { it.fragility(now) }
+            .take(TEACHING_LOOKUP)
+            .toList()
+        if (candidates.isEmpty()) return emptyMap()
+        val charIds = candidates.filter { it.itemType == ItemType.CHARACTER }.map { it.itemId }
+        val wordIds = candidates.filter { it.itemType == ItemType.WORD }.map { it.itemId }
+        return buildMap {
+            if (charIds.isNotEmpty()) catalog.refsFor(charIds).forEach { put(it.id, it.strokeCount) }
+            if (wordIds.isNotEmpty()) catalog.wordRefsFor(wordIds).forEach { put(it.id, it.charCount) }
+        }
     }
 
     /**
@@ -215,9 +410,12 @@ class LearningRepository(
      */
     private suspend fun playedToday(dayStart: Long): List<PlayedCard> {
         val rows = progress.playedSince(dayStart)
-        val discovered = rows.filter { it.phase == Phase.DISCOVERY.name }
-        val charIds = discovered.filter { it.itemType == ItemType.CHARACTER.name }.map { it.itemId }.distinct()
-        val wordIds = discovered.filter { it.itemType == ItemType.WORD.name }.map { it.itemId }.distinct()
+        // Les ré-enseignements y sont aussi : ils se tarifent comme une découverte, donc sur la
+        // même mesure. Les oublier ici leur donnait une taille nulle, et la séance du jour se
+        // rallongeait un peu à chaque interruption.
+        val taught = rows.filter { Phase.valueOf(it.phase).teaches }
+        val charIds = taught.filter { it.itemType == ItemType.CHARACTER.name }.map { it.itemId }.distinct()
+        val wordIds = taught.filter { it.itemType == ItemType.WORD.name }.map { it.itemId }.distinct()
         val sizes = buildMap {
             if (charIds.isNotEmpty()) catalog.refsFor(charIds).forEach { put(it.id, it.strokeCount) }
             if (wordIds.isNotEmpty()) catalog.wordRefsFor(wordIds).forEach { put(it.id, it.charCount) }
@@ -471,6 +669,21 @@ class LearningRepository(
 
     private companion object {
         const val PAGE = 100
+
+        /**
+         * Fenêtre sur laquelle la réussite est mesurée.
+         *
+         * Deux semaines : assez pour que quelques dizaines de révisions s'y accumulent même à
+         * petit rythme, assez court pour qu'un mauvais mois d'il y a six mois ne bride plus rien.
+         */
+        const val PACE_WINDOW_DAYS = 14L
+
+        /**
+         * Combien d'objets en rechute on chiffre à l'avance. Plus large que le plafond de
+         * ré-enseignements d'une séance : ceux que le budget écarte laissent leur place aux
+         * suivants, qui doivent alors avoir leur prix.
+         */
+        const val TEACHING_LOOKUP = 12
 
         /**
          * Combien de pages de mots explorer **au-delà de ce qui est déjà vu** avant d'abandonner.

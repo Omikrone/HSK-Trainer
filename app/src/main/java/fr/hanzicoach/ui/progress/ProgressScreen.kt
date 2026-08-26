@@ -1,6 +1,7 @@
 package fr.hanzicoach.ui.progress
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,7 +23,9 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.HanziCoachApp
+import fr.hanzicoach.data.catalog.CatalogDao
 import fr.hanzicoach.data.progress.ProgressDao
+import fr.hanzicoach.data.toDomain
 import fr.hanzicoach.domain.ItemType
 import fr.hanzicoach.domain.LearningState
 import fr.hanzicoach.domain.Skill
@@ -37,6 +40,21 @@ import java.time.ZoneId
 
 data class DayLoad(val date: LocalDate, val count: Int)
 
+/**
+ * Un objet qui résiste, prêt à être montré.
+ *
+ * Le couple (objet, compétence) et non l'objet seul : on peut savoir tracer un caractère sans en
+ * retrouver le ton, et dire « 候 est difficile » sans dire en quoi n'aide personne.
+ */
+data class Difficulty(
+    val itemId: String,
+    val label: String,
+    val skill: Skill,
+    val lapses: Int,
+    /** La fiche de détail ne sait montrer qu'un caractère ; les mots et phrases ne s'ouvrent pas. */
+    val openable: Boolean
+)
+
 data class ProgressUiState(
     val loading: Boolean = true,
     val mastered: Int = 0,
@@ -47,10 +65,14 @@ data class ProgressUiState(
     val accuracy: Int = 0,
     val activity: List<DayLoad> = emptyList(),
     val forecast: List<DayLoad> = emptyList(),
-    val byLevel: Map<Int, Pair<Int, Int>> = emptyMap()
+    val byLevel: Map<Int, Pair<Int, Int>> = emptyMap(),
+    val resisting: List<Difficulty> = emptyList()
 )
 
-class ProgressViewModel(private val progress: ProgressDao) : ViewModel() {
+class ProgressViewModel(
+    private val progress: ProgressDao,
+    private val catalog: CatalogDao
+) : ViewModel() {
 
     private val _state = MutableStateFlow(ProgressUiState())
     val state: StateFlow<ProgressUiState> = _state.asStateFlow()
@@ -69,6 +91,13 @@ class ProgressViewModel(private val progress: ProgressDao) : ViewModel() {
             val writing = states.filter { it.skill == Skill.WRITING.name }
             val mastered = writing.count { it.stabilityDays >= LearningState.MASTERED_STABILITY_DAYS }
             val struggling = states.filter { it.lapses >= 2 }.map { it.itemId }.distinct().size
+
+            // Le compteur « Difficiles » existait, mais ne menait nulle part : il annonçait un
+            // nombre sans jamais dire lesquels, alors que c'est la seule chose qu'on veuille en
+            // faire. L'ordre suit la même fragilité que celle dont la révision libre tire le sien,
+            // sans quoi la carte annoncée ici comme la plus fragile ne serait pas celle que la
+            // révision libre pose en premier.
+            val resisting = resisting(states.map { it.toDomain() }, now)
 
             // Série : on remonte les jours consécutifs d'activité depuis aujourd'hui.
             val activeDays = events.map { Instant.ofEpochMilli(it.reviewedAt).atZone(zone).toLocalDate() }.toSet()
@@ -113,23 +142,69 @@ class ProgressViewModel(private val progress: ProgressDao) : ViewModel() {
                 accuracy = if (events.isEmpty()) 0 else events.count { it.success } * 100 / events.size,
                 activity = activity,
                 forecast = forecast,
-                byLevel = byLevel
+                byLevel = byLevel,
+                resisting = resisting
+            )
+        }
+    }
+
+    /**
+     * Les objets qui résistent, les plus fragiles d'abord, avec de quoi les écrire à l'écran.
+     *
+     * Les états de progression ne portent aucun texte — les deux bases sont séparées —, donc le
+     * catalogue est relu, mais seulement pour la dizaine de lignes montrées.
+     */
+    private suspend fun resisting(states: List<LearningState>, now: Instant): List<Difficulty> {
+        val worst = states
+            .filter { it.lapses >= LAPSES_WORTH_SHOWING }
+            .sortedByDescending { it.fragility(now) }
+            .take(SHOWN)
+        if (worst.isEmpty()) return emptyList()
+        val labels = buildMap {
+            worst.filter { it.itemType == ItemType.CHARACTER }.map { it.itemId }
+                .takeIf { it.isNotEmpty() }
+                ?.let { catalog.labelsForCharacters(it).forEach { row -> put(row.id, row.label) } }
+            worst.filter { it.itemType == ItemType.WORD }.map { it.itemId }
+                .takeIf { it.isNotEmpty() }
+                ?.let { catalog.labelsForWords(it).forEach { row -> put(row.id, row.label) } }
+        }
+        return worst.map {
+            Difficulty(
+                itemId = it.itemId,
+                // Une phrase n'a pas de vignette qui tienne sur une ligne, et son identifiant ne
+                // dirait rien : elle s'annonce par ce qu'elle est.
+                label = labels[it.itemId] ?: "Phrase",
+                skill = it.skill,
+                lapses = it.lapses,
+                openable = it.itemType == ItemType.CHARACTER && labels.containsKey(it.itemId)
             )
         }
     }
 
     companion object {
+        /** En dessous de deux oublis, ce n'est pas encore une difficulté : c'est l'apprentissage. */
+        private const val LAPSES_WORTH_SHOWING = 2
+
+        /**
+         * Une liste, pas un inventaire. Au-delà d'une dizaine, on ne lit plus : on constate un
+         * chiffre, ce que la statistique juste au-dessus dit déjà mieux.
+         */
+        private const val SHOWN = 10
+
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as HanziCoachApp).container
-                ProgressViewModel(container.progress)
+                ProgressViewModel(container.progress, container.catalog)
             }
         }
     }
 }
 
 @Composable
-fun ProgressScreen(viewModel: ProgressViewModel = viewModel(factory = ProgressViewModel.Factory)) {
+fun ProgressScreen(
+    onOpenCharacter: (String) -> Unit,
+    viewModel: ProgressViewModel = viewModel(factory = ProgressViewModel.Factory)
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.refresh() }
 
@@ -153,6 +228,18 @@ fun ProgressScreen(viewModel: ProgressViewModel = viewModel(factory = ProgressVi
             Stat("${state.accuracy} %", "Réussite", Modifier.weight(1f))
             Stat("${state.minutesStudied} min", "Étude", Modifier.weight(1f))
             Stat(state.struggling.toString(), "Difficiles", Modifier.weight(1f))
+        }
+
+        if (state.resisting.isNotEmpty()) {
+            Section("Ce qui résiste") {
+                Text(
+                    "Ce qui rechute le plus souvent. À partir de quatre oublis, la séance cesse " +
+                        "de le retester à sec et le reprend depuis le début, modèle à l'appui.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                state.resisting.forEach { DifficultyRow(it, onOpenCharacter) }
+            }
         }
 
         Section("Activité des 14 derniers jours") {
@@ -187,6 +274,43 @@ fun ProgressScreen(viewModel: ProgressViewModel = viewModel(factory = ProgressVi
 
         BackupSection(onImported = viewModel::refresh)
     }
+}
+
+/**
+ * Une ligne de la liste des difficultés.
+ *
+ * Un caractère s'ouvre — sa fiche montre le tracé animé, les mots qui l'emploient et l'état de
+ * chaque compétence, c'est-à-dire exactement ce qu'on vient chercher après avoir lu qu'il
+ * résiste. Un mot ou une phrase se lisent sans s'ouvrir : la fiche ne sait pas les montrer, et
+ * une ligne qui ne réagit pas au doigt vaut mieux qu'une qui ouvre un écran vide.
+ */
+@Composable
+private fun DifficultyRow(difficulty: Difficulty, onOpen: (String) -> Unit) = OutlinedCard(
+    Modifier.fillMaxWidth().let {
+        if (difficulty.openable) it.clickable { onOpen(difficulty.itemId) } else it
+    }
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(difficulty.label, fontSize = 26.sp, maxLines = 1)
+        Text(skillLabel(difficulty.skill), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(
+            "${difficulty.lapses} oubli${if (difficulty.lapses > 1) "s" else ""}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error
+        )
+    }
+}
+
+private fun skillLabel(skill: Skill) = when (skill) {
+    Skill.RECOGNITION -> "Reconnaissance"
+    Skill.WRITING -> "Écriture"
+    Skill.TONE -> "Prononciation"
+    Skill.WORD_PRODUCTION -> "Vocabulaire"
+    Skill.CLOZE -> "Phrase à trou"
 }
 
 @Composable

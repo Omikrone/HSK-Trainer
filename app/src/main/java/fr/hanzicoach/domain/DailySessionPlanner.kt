@@ -33,9 +33,9 @@ data class SessionPlan(val cards: List<Card>) {
  * Une carte déjà jouée aujourd'hui, réduite à ce qui permet d'en retrouver le prix.
  *
  * Le journal de révision ne garde pas le coût estimé d'une carte, seulement de quoi le
- * recalculer : c'est ce que cette vue porte. `size` est la mesure dont dépend le prix d'une
- * découverte — le nombre de traits pour un caractère, le nombre de cases pour un mot ; les autres
- * cartes se tarifent sur la seule compétence et l'ignorent.
+ * recalculer : c'est ce que cette vue porte. `size` est la mesure dont dépend le prix d'une carte
+ * qui enseigne — découverte ou ré-enseignement : le nombre de traits pour un caractère, le nombre
+ * de cases pour un mot ; les autres cartes se tarifent sur la seule compétence et l'ignorent.
  */
 data class PlayedCard(
     val itemId: String,
@@ -105,7 +105,21 @@ data class PlannerInput(
      * nombre de passages. Elle seule s'en sert : la séance du jour ignore la révision libre de
      * bout en bout, sans quoi s'entraîner le matin ferait disparaître le programme du soir.
      */
-    val practicedToday: Map<Pair<String, Skill>, Int> = emptyMap()
+    val practicedToday: Map<Pair<String, Skill>, Int> = emptyMap(),
+    /**
+     * Taille des objets susceptibles d'être ré-enseignés : nombre de traits pour un caractère,
+     * nombre de cases pour un mot.
+     *
+     * Un état FSRS ne porte pas cette mesure — elle vit dans le catalogue —, et le prix d'une
+     * carte qui enseigne en dépend entièrement. Ce relevé est donc fait en amont, sur les seuls
+     * objets qui résistent (voir [LearningState.resists]), et sur eux seuls : les chiffrer tous
+     * demanderait de relire le catalogue entier à chaque ouverture de la séance.
+     *
+     * Un objet absent de cette table reste une révision ordinaire. C'est délibéré : le tarifer au
+     * hasard ferait déborder la séance, et un ré-enseignement de plus ne vaut pas une journée
+     * fausse.
+     */
+    val teachingSizes: Map<String, Int> = emptyMap()
 ) {
     /** Les objets déjà travaillés aujourd'hui, toutes compétences confondues. */
     val answeredToday: Set<String> = playedToday.mapTo(mutableSetOf()) { it.itemId }
@@ -144,7 +158,7 @@ class DailySessionPlanner(
      * et il ne se devine pas : il dépend du budget choisi et du prix d'une carte.
      */
     fun verificationsPerSession(budgetSeconds: Int): Int =
-        ((budgetSeconds * verificationShare).toInt() / COST_RECOGNITION).coerceAtLeast(1)
+        ((budgetSeconds * verificationShare).toInt() / CardCost.RECOGNITION).coerceAtLeast(1)
 
     fun plan(input: PlannerInput): SessionPlan {
         val cards = mutableListOf<Card>()
@@ -170,7 +184,7 @@ class DailySessionPlanner(
         for (claimed in input.unverifiedClaims.sortedBy { it.dueAt }) {
             if (claimed.dueAt.isAfter(input.now)) continue
             if (claimed.ref.id in input.answeredToday) continue
-            val card = Card(claimed.ref.id, ItemType.CHARACTER, Skill.RECOGNITION, Phase.VERIFICATION, COST_RECOGNITION)
+            val card = Card(claimed.ref.id, ItemType.CHARACTER, Skill.RECOGNITION, Phase.VERIFICATION, CardCost.RECOGNITION)
             if (spent + card.estimatedSeconds > verificationBudget) break
             cards += card
             spent += card.estimatedSeconds
@@ -215,27 +229,59 @@ class DailySessionPlanner(
         cards += discoveryCards(
             listOf(
                 discovered.filter { it.itemType == ItemType.CHARACTER } + newCharacters.map {
-                    Card(it.id, ItemType.CHARACTER, Skill.WRITING, Phase.DISCOVERY, discoveryCost(it.strokeCount))
+                    Card(it.id, ItemType.CHARACTER, Skill.WRITING, Phase.DISCOVERY, CardCost.discovery(it.strokeCount))
                 },
                 discovered.filter { it.itemType == ItemType.WORD } + newWords.map {
-                    Card(it.id, ItemType.WORD, Skill.WORD_PRODUCTION, Phase.DISCOVERY, wordDiscoveryCost(it.charCount))
+                    Card(it.id, ItemType.WORD, Skill.WORD_PRODUCTION, Phase.DISCOVERY, CardCost.wordDiscovery(it.charCount))
                 },
                 discovered.filter { it.itemType == ItemType.SENTENCE } +
-                    newSentences.map { Card(it.id, ItemType.SENTENCE, Skill.CLOZE, Phase.DISCOVERY, COST_CLOZE) }
+                    newSentences.map { Card(it.id, ItemType.SENTENCE, Skill.CLOZE, Phase.DISCOVERY, CardCost.CLOZE) }
             ),
             (input.budgetSeconds * discoveryShare).toInt()
         )
 
-        // Les révisions déjà faites et les rattrapages du jour rejoignent le plan avant que le
-        // reste du budget ne soit distribué : ils l'ont dépensé, ils doivent le retenir.
+        // Les révisions déjà faites, les rattrapages et les ré-enseignements du jour rejoignent le
+        // plan avant que le reste du budget ne soit distribué : ils l'ont dépensé, ils doivent le
+        // retenir.
         cards += playedByPhase[Phase.REVIEW].orEmpty()
         cards += playedByPhase[Phase.RECOVERY].orEmpty()
+        val retaughtToday = playedByPhase[Phase.RELEARNING].orEmpty()
+        cards += retaughtToday
 
-        // Le reste du budget va aux révisions, y compris ce que les phases précédentes n'ont pas
-        // consommé : un budget non dépensé serait du temps d'étude perdu.
         var remaining = input.budgetSeconds - cards.sumOf { it.estimatedSeconds }
+
+        // 4. Ré-enseignement — ce qui rechute encore reprend depuis le début.
+        //
+        // Un caractère oublié pour la quatrième fois n'apprend plus rien d'un test de plus : la
+        // carte constate l'oubli, la note tombe, l'échéance se rapproche, et la fois suivante est
+        // identique. Ce qui manquait, c'est le temps d'enseignement — le modèle montré et repassé
+        // avant d'être demandé de mémoire — que seule la découverte offrait, et qu'un objet déjà
+        // rencontré ne pouvait plus recevoir.
+        //
+        // Le plafond est ce qui rend la chose tenable : ces cartes coûtent le prix d'une
+        // découverte, et quarante objets en rechute rempliraient la séance entière de
+        // ré-enseignement sans qu'on révise plus rien. Les plus fragiles passent d'abord.
+        val retaught = mutableListOf<Card>()
+        val room = (RELEARNING_PER_SESSION - retaughtToday.size).coerceAtLeast(0)
+        if (room > 0) {
+            for (state in due.filter { it.resists && it.skill.teachable }
+                .sortedByDescending { it.fragility(input.now) }) {
+                if (retaught.size == room) break
+                val size = input.teachingSizes[state.itemId] ?: continue
+                val cost = CardCost.teaching(state.itemType, size)
+                if (cost > remaining) continue
+                retaught += Card(state.itemId, state.itemType, state.skill, Phase.RELEARNING, cost)
+                remaining -= cost
+            }
+        }
+        cards += retaught
+
+        // 5. Le reste du budget va aux révisions, y compris ce que les phases précédentes n'ont
+        // pas consommé : un budget non dépensé serait du temps d'étude perdu.
+        val retaughtKeys = retaught.mapTo(mutableSetOf()) { it.itemId to it.skill }
         for (state in due) {
-            val cost = reviewCost(state.skill)
+            if ((state.itemId to state.skill) in retaughtKeys) continue
+            val cost = CardCost.review(state.skill)
             if (cost > remaining) continue
             cards += Card(state.itemId, state.itemType, state.skill, Phase.REVIEW, cost)
             remaining -= cost
@@ -355,9 +401,9 @@ class DailySessionPlanner(
         // que le catalogue ne sait pas afficher, et qui n'est donc jamais enregistré, ne fige pas
         // la révision libre sur un tour qui ne s'achèverait jamais.
         val order = compareBy<LearningState> { input.practicedToday[it.itemId to it.skill] ?: 0 }
-            .thenByDescending { fragility(it, input.now) }
+            .thenByDescending { it.fragility(input.now) }
         for (state in input.states.sortedWith(order)) {
-            val cost = reviewCost(state.skill)
+            val cost = CardCost.review(state.skill)
             if (remaining < cost) continue
             cards += Card(state.itemId, state.itemType, state.skill, Phase.PRACTICE, cost)
             remaining -= cost
@@ -365,19 +411,6 @@ class DailySessionPlanner(
         val (cloze, rest) = cards.partition { it.skill == Skill.CLOZE }
         return SessionPlan(rest + cloze)
     }
-
-    /**
-     * À quel point ce couple (caractère, compétence) est mal en point : plus le score est haut,
-     * plus la révision libre a intérêt à le proposer tôt.
-     *
-     * Les rechutes pèsent le plus lourd — ce sont des oublis constatés, pas des estimations —,
-     * puis vient l'écart de rappel actuel, et enfin la difficulté FSRS, qui départage les
-     * caractères sur lesquels rien n'a encore mal tourné.
-     */
-    private fun fragility(state: LearningState, now: Instant): Double =
-        state.lapses * LAPSE_WEIGHT +
-            (1.0 - state.recallProbability(now)) +
-            (state.difficulty / 10.0)
 
     /**
      * Reconstruit la file d'attente après une réponse ratée : la carte revient en fin de séance
@@ -406,6 +439,10 @@ class DailySessionPlanner(
         // moment prévisible, au lieu d'un toutes les trois cartes.
         val (cloze, handwritten) = cards.partition { it.skill == Skill.CLOZE }
         val discovery = handwritten.filter { it.phase == Phase.DISCOVERY }
+        // Le ré-enseignement suit immédiatement la découverte : c'est la même carte, et c'est la
+        // plus coûteuse en attention. La placer parmi les révisions l'aurait renvoyée en fin de
+        // séance, au moment précis où l'on a le moins de patience pour reprendre depuis le début.
+        val relearning = handwritten.filter { it.phase == Phase.RELEARNING }
         val verification = handwritten.filter { it.phase == Phase.VERIFICATION }
         // Les cartes les plus fragiles d'abord : c'est là que la révision rapporte le plus.
         val review = handwritten.filter { it.phase == Phase.REVIEW }
@@ -416,7 +453,7 @@ class DailySessionPlanner(
         // Le rattrapage reste en toute fin : une carte ratée revient après le bloc au clavier,
         // quitte à redemander un changement d'IME, plutôt que d'être perdue pour la journée.
         val recovery = handwritten.filter { it.phase == Phase.RECOVERY }
-        return discovery + interleave(verification, review) + cloze + recovery
+        return discovery + relearning + interleave(verification, review) + cloze + recovery
     }
 
     /** Alterne deux files pour éviter de longues séries d'un même type de carte. */
@@ -440,83 +477,19 @@ class DailySessionPlanner(
      * — et seulement ici — que les deux doivent rester d'accord, sans quoi la séance du jour se
      * rallongerait ou se raccourcirait à chaque interruption.
      */
-    private fun costOf(played: PlayedCard): Int = when {
-        played.phase != Phase.DISCOVERY -> reviewCost(played.skill)
-        played.itemType == ItemType.CHARACTER -> discoveryCost(played.size)
-        played.itemType == ItemType.WORD -> wordDiscoveryCost(played.size)
-        else -> COST_CLOZE
-    }
-
-    /** Découvrir un caractère coûte d'autant plus cher qu'il a de traits à apprendre. */
-    private fun discoveryCost(strokeCount: Int) =
-        (COST_DISCOVERY_BASE + strokeCount * COST_PER_STROKE).coerceAtMost(COST_DISCOVERY_MAX)
-
-    /**
-     * Découvrir un mot coûte moins cher que ses caractères pris un à un : ils sont déjà tous
-     * validés en écriture, sans quoi le mot ne serait pas proposé. Ce qui reste à apprendre,
-     * c'est l'association du sens à la suite.
-     *
-     * La carte se joue néanmoins en deux temps, comme celle d'un caractère : on découvre le mot
-     * en repassant sur chacune de ses cases, puis on l'écrit de mémoire. Le premier temps est
-     * bien plus court que pour un caractère neuf — le tracé est déjà su, on ne fait que le
-     * reconnaître dans un mot — mais il n'est pas gratuit, et l'ignorer faisait déborder la
-     * séance de la durée de tous les mots du jour.
-     */
-    private fun wordDiscoveryCost(charCount: Int) =
-        COST_WORD_DISCOVERY_BASE + charCount * (COST_WORD_TRACE + COST_WORD_PRODUCTION)
-
-    private fun reviewCost(skill: Skill) = when (skill) {
-        Skill.RECOGNITION -> COST_RECOGNITION
-        Skill.TONE -> COST_TONE
-        Skill.WRITING -> COST_WRITING
-        Skill.WORD_PRODUCTION -> COST_WORD_PRODUCTION
-        Skill.CLOZE -> COST_CLOZE
-    }
+    private fun costOf(played: PlayedCard): Int =
+        if (played.phase.teaches) CardCost.teaching(played.itemType, played.size)
+        else CardCost.review(played.skill)
 
     private companion object {
         /**
-         * Reconnaître un sens parmi quatre : lire le caractère, parcourir les propositions,
-         * en désigner une.
+         * Combien de ré-enseignements une séance accepte au plus.
          *
-         * Le prix a longtemps été de six secondes, hérité d'une carte qui n'a jamais existé :
-         * faute d'écran propre, la reconnaissance était posée comme l'écriture, et coûtait donc
-         * le prix de celle-ci. Une séance de quinze minutes prévoyait trente vérifications à
-         * trois minutes et en demandait quinze, ce qui suffisait à la faire déborder du double.
+         * Ces cartes se paient au prix d'une découverte. Sans plafond, quelqu'un qui a laissé
+         * filer quarante caractères ouvrirait une séance entièrement faite de reprises, sans
+         * réviser une seule fois ce qui tient encore — et le retard qui a causé ces rechutes
+         * grandirait pendant ce temps-là.
          */
-        const val COST_RECOGNITION = 12
-
-        /** Retrouver le ton : à peine plus long. */
-        const val COST_TONE = 8
-
-        /** Tracer de mémoire : l'exercice le plus coûteux. */
-        const val COST_WRITING = 25
-
-        /**
-         * Tracer une case d'un mot connu. Moins cher qu'un caractère isolé : le mot en donne le
-         * contexte, et l'utilisateur enchaine les cases sans changer d'écran.
-         */
-        const val COST_WORD_PRODUCTION = 18
-
-        /**
-         * Lire la phrase, comprendre le trou, taper la réponse. Plus court qu'un tracé — le
-         * clavier va plus vite que la main — mais la lecture prend son temps.
-         */
-        const val COST_CLOZE = 20
-
-        /** Une rechute vaut, dans le tri de la révision libre, plus qu'un rappel incertain. */
-        const val LAPSE_WEIGHT = 2.0
-
-        const val COST_DISCOVERY_BASE = 20
-        const val COST_PER_STROKE = 3
-        const val COST_DISCOVERY_MAX = 75
-
-        /** Le temps de lire la glose française et de se représenter le mot, avant de tracer. */
-        const val COST_WORD_DISCOVERY_BASE = 10
-
-        /**
-         * Repasser sur une case pendant la découverte d'un mot. Moins cher que la découverte
-         * d'un caractère : le tracé est déjà acquis, on ne fait que le retrouver dans le mot.
-         */
-        const val COST_WORD_TRACE = 12
+        const val RELEARNING_PER_SESSION = 3
     }
 }

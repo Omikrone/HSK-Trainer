@@ -240,7 +240,7 @@ class SessionViewModel(
         _state.value = SessionUiState(mode = mode)
         loading = viewModelScope.launch {
             val settings = settingsRepository.settings.first()
-            val input = learning.plannerInput(settings, Instant.now())
+            val input = learning.openDay(settings, Instant.now()).input
             val plan = if (mode.isPractice) planner.freeReview(input) else planner.plan(input)
             _state.value = SessionUiState(mode = mode, loading = false, plan = plan, finished = plan.cards.isEmpty())
             loadCurrent()

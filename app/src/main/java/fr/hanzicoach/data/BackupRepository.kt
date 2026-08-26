@@ -31,8 +31,11 @@ class BackupRepository(
                 "settings", JSONObject()
                     .put("targetLevel", settings.targetLevel)
                     .put("sessionMinutes", settings.sessionMinutes)
-                    .put("newCharsPerDay", settings.newCharsPerDay)
-                    .put("newSentencesPerDay", settings.newSentencesPerDay)
+                    .put("charPace", settings.charPace)
+                    .put("sentencePace", settings.sentencePace)
+                    .put("sentencesEnabled", settings.sentencesEnabled)
+                    .put("intensity", settings.intensity.name)
+                    .put("paceUpdatedEpochDay", settings.paceUpdatedEpochDay)
                     .put("retention", settings.retention)
                     .put("reminderEnabled", settings.reminderEnabled)
                     .put("reminderHour", settings.reminderHour)
@@ -116,8 +119,22 @@ class BackupRepository(
                     // Le quota de mots qu'écrivaient les sauvegardes antérieures est ignoré : le
                     // rythme du vocabulaire ne se règle plus, il se déduit de celui des
                     // caractères et de la composition du niveau.
-                    newCharsPerDay = row.optInt("newCharsPerDay", row.optInt("newPerDay", 5)).coerceIn(0, 30),
-                    newSentencesPerDay = row.optInt("newSentencesPerDay", 6).coerceIn(0, 30),
+                    //
+                    // Les rythmes des sauvegardes antérieures, eux, sont lus : ce sont des
+                    // nombres réglés à la main à l'époque, et ils font une bien meilleure valeur
+                    // de départ pour la régulation que le défaut de l'application. Le zéro des
+                    // phrases y voulait dire « pas de clavier chinois » : il devient
+                    // l'interrupteur, pas un rythme nul.
+                    charPace = row.optInt("charPace", row.optInt("newCharsPerDay", row.optInt("newPerDay", 5)))
+                        .coerceIn(1, 30),
+                    sentencePace = row.optInt("sentencePace", row.optInt("newSentencesPerDay", 6))
+                        .coerceIn(1, 30),
+                    sentencesEnabled = row.optBoolean(
+                        "sentencesEnabled",
+                        row.optInt("sentencePace", row.optInt("newSentencesPerDay", 6)) > 0
+                    ),
+                    intensity = intensityOf(row.optString("intensity")),
+                    paceUpdatedEpochDay = row.optLong("paceUpdatedEpochDay", 0),
                     retention = row.optDouble("retention", .9).coerceIn(.7, .99),
                     reminderEnabled = row.optBoolean("reminderEnabled"),
                     reminderHour = row.optInt("reminderHour", 19).coerceIn(0, 23),

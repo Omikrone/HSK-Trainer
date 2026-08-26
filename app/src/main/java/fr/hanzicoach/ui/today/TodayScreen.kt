@@ -25,10 +25,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.HanziCoachApp
 import fr.hanzicoach.data.LearningRepository
+import fr.hanzicoach.data.PaceExplanation
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.domain.DailySessionPlanner
 import fr.hanzicoach.domain.LevelProgression
 import fr.hanzicoach.domain.LevelStatus
+import fr.hanzicoach.domain.PaceReason
 import fr.hanzicoach.domain.Phase
 import fr.hanzicoach.ui.session.SessionMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,7 +63,9 @@ data class TodayUiState(
     /** Objets déjà rencontrés : ce que la révision libre peut rejouer. */
     val knownCount: Int = 0,
     /** Niveau HSK en cours et son avancement : il n'est pas choisi, il se franchit. */
-    val level: LevelStatus = LevelStatus(1, 0, 0)
+    val level: LevelStatus = LevelStatus(1, 0, 0),
+    /** Les rythmes du jour et ce qui les a décidés, ou `null` tant qu'ils ne sont pas chargés. */
+    val pace: PaceExplanation? = null
 ) {
     val hasWork: Boolean get() = newCount + reviewCount + verificationCount > 0
 
@@ -97,6 +101,32 @@ data class TodayUiState(
      * à travailler n'a pas d'avancement à montrer — une barre vide s'y lirait comme un retard.
      */
     val hasSession: Boolean get() = spentSeconds + remainingSeconds > 0
+
+    /**
+     * Pourquoi il y a moins de nouveautés que d'habitude, quand c'est le cas.
+     *
+     * Le rythme se règle seul, et un rythme qui se règle seul sans rien dire se lit comme une
+     * panne : on voit trois nouveautés là où on en voyait huit, et rien n'indique que c'est
+     * délibéré. On ne parle donc que des deux cas où le rythme est bridé — les deux qui pourraient
+     * inquiéter. Qu'il tienne ou qu'il monte n'appelle aucune explication.
+     */
+    val paceNote: String?
+        get() {
+            val decision = pace?.characters ?: return null
+            return when (decision.reason) {
+                PaceReason.BACKLOG ->
+                    "Rythme tenu à ${pace.charPace} nouveau${if (pace.charPace > 1) "x" else ""} " +
+                        "caractère${if (pace.charPace > 1) "s" else ""} par jour : vos révisions en " +
+                        "retard occupent ${(decision.load * 100).roundToInt()} % d'une séance. " +
+                        "Il remontera de lui-même dès qu'elles seront rattrapées."
+                PaceReason.ERRORS ->
+                    "Rythme tenu à ${pace.charPace} nouveau${if (pace.charPace > 1) "x" else ""} " +
+                        "caractère${if (pace.charPace > 1) "s" else ""} par jour : " +
+                        "${((decision.accuracy ?: 0f) * 100).roundToInt()} % de réussite ces quinze " +
+                        "derniers jours. Consolider passe avant d'ajouter."
+                else -> null
+            }
+        }
 }
 
 class TodayViewModel(
@@ -116,7 +146,8 @@ class TodayViewModel(
             val settings = settingsRepository.settings.first()
             // Le niveau courant sort du planificateur : c'est lui qui constate qu'un niveau est
             // terminé et ouvre le suivant, avant même de composer la séance.
-            val input = learning.plannerInput(settings, Instant.now())
+            val day = learning.openDay(settings, Instant.now())
+            val input = day.input
             val plan = planner.plan(input)
             _state.value = TodayUiState(
                 loading = false,
@@ -129,7 +160,8 @@ class TodayViewModel(
                 spentSeconds = planner.secondsSpentToday(input.playedToday),
                 remainingSeconds = plan.estimatedSeconds,
                 knownCount = learning.knownItemCount(),
-                level = learning.levelStatus(input.targetLevel)
+                level = learning.levelStatus(input.targetLevel),
+                pace = day.pace
             )
         }
     }
@@ -257,6 +289,9 @@ private fun DailySessionCard(state: TodayUiState, onStart: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = onContainer
                 )
+            }
+            state.paceNote?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = onContainer)
             }
             if (state.shorterThanBudget) Text(
                 "C'est tout ce que le programme a à proposer aujourd'hui : vos " +

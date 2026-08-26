@@ -3,6 +3,7 @@ package fr.hanzicoach.data
 import android.content.Context
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
+import fr.hanzicoach.domain.Intensity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -14,20 +15,46 @@ data class UserSettings(
      */
     val targetLevel: Int = 1,
     val sessionMinutes: Int = 15,
-    /** Nouveaux caractères introduits par jour (§4 du plan). */
-    val newCharsPerDay: Int = 5,
     /**
-     * Nouvelles phrases à trou par jour.
+     * Nouveaux caractères introduits par jour.
+     *
+     * Ce n'est plus un réglage mais un **état** : il se recalcule une fois par jour à partir du
+     * retard réel et de la réussite réelle (voir `PaceController`). L'utilisateur ne le fixe plus,
+     * il choisit une [intensity], qui déplace les seuils sans nommer de nombre — on ne peut pas
+     * savoir ce que « cinq caractères par jour » représente avant d'avoir travaillé plusieurs
+     * semaines, alors que l'application, elle, le mesure depuis la première carte.
+     *
+     * Le rythme du vocabulaire s'en déduit toujours (voir `LearningRepository.wordsPerDay`), pour
+     * que les deux moitiés d'un niveau s'achèvent ensemble.
+     */
+    val charPace: Int = 5,
+    /**
+     * Nouvelles phrases à trou par jour, quand elles sont activées.
      *
      * Compté à part des caractères, et pour une raison de plus que le vocabulaire : ces cartes se
-     * répondent au clavier chinois, que tout le monde n'a pas installé. Le réglage à zéro doit
-     * rester une option praticable, sans quoi la séance devient injouable.
-     *
-     * Il n'y a en revanche pas de quota de mots ici : celui-là se déduit du rythme des caractères
-     * et de la composition du niveau, pour que les deux moitiés d'un niveau HSK s'achèvent
-     * ensemble (voir `LearningRepository.wordsPerDay`).
+     * répondent au clavier chinois, que tout le monde n'a pas installé. D'où [sentencesEnabled],
+     * qui est le seul choix qui reste ici — un fait sur l'appareil, pas une préférence d'étude.
+     * Au-dessus de cet interrupteur, le rythme se régule comme celui des caractères.
      */
-    val newSentencesPerDay: Int = 6,
+    val sentencePace: Int = 6,
+    /**
+     * Les phrases à trou sont proposées.
+     *
+     * Faux vaut « je n'ai pas de clavier chinois », pas « je n'en veux pas aujourd'hui » : c'est
+     * la seule chose que la mesure ne peut pas découvrir toute seule, une phrase impossible à
+     * saisir se lisant exactement comme une phrase échouée.
+     */
+    val sentencesEnabled: Boolean = true,
+    /** À quel point on accepte d'être bousculé : le seul réglage qui reste sur le rythme. */
+    val intensity: Intensity = Intensity.NORMAL,
+    /**
+     * Jour du dernier calcul de rythme, en jours depuis l'époque.
+     *
+     * C'est l'ancre du « un cran par jour ». Sans elle, le rythme se recalculerait à chaque
+     * ouverture de l'accueil : il changerait au milieu d'une séance, et une journée passée à
+     * consulter l'application dix fois vaudrait dix ajustements.
+     */
+    val paceUpdatedEpochDay: Long = 0,
     val retention: Double = .9,
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 19,
@@ -35,7 +62,10 @@ data class UserSettings(
     val onboardingComplete: Boolean = false,
     /** Le triage initial a été parcouru au moins une fois ; il reste relançable. */
     val triageComplete: Boolean = false
-)
+) {
+    /** Le rythme de phrases réellement appliqué : nul tant que le clavier chinois manque. */
+    val effectiveSentencePace: Int get() = if (sentencesEnabled) sentencePace else 0
+}
 
 interface SettingsRepository {
     val settings: Flow<UserSettings>
@@ -48,13 +78,17 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
     private object Keys {
         val level = intPreferencesKey("target_level")
         val minutes = intPreferencesKey("session_minutes")
-        // La clé garde son ancien nom : la renommer remettrait à cinq le rythme déjà choisi.
-        val newCharsPerDay = intPreferencesKey("new_per_day")
-        // La clé est renommée là où celle des caractères garde son ancien nom, et pour la raison
-        // inverse : on veut justement que le rythme de phrases déjà enregistré — trois par jour,
-        // trop peu pour ce que les phrases enseignent — cède la place au nouveau défaut. Une fois
-        // le curseur touché, c'est de nouveau le choix de l'utilisateur qui prime.
-        val newSentencesPerDay = intPreferencesKey("new_sentences_per_day_v2")
+        // La clé garde son ancien nom, et c'est ce qui donne la continuité : le nombre que
+        // l'utilisateur s'était choisi devient la valeur de départ de la régulation, qui prend la
+        // suite à partir de là. Repartir du défaut aurait ramené à cinq quelqu'un qui avait
+        // délibérément réglé douze, et la remontée d'un cran par jour aurait pris une semaine.
+        val charPace = intPreferencesKey("new_per_day")
+        // Même chose pour les phrases, à ceci près que l'ancien zéro y voulait dire « pas de
+        // clavier chinois » : il devient l'interrupteur, pas un rythme nul.
+        val sentencePace = intPreferencesKey("new_sentences_per_day_v2")
+        val sentencesEnabled = booleanPreferencesKey("sentences_enabled")
+        val intensity = stringPreferencesKey("intensity")
+        val paceUpdated = longPreferencesKey("pace_updated_epoch_day")
         val retention = doublePreferencesKey("retention")
         val reminder = booleanPreferencesKey("reminder")
         val hour = intPreferencesKey("reminder_hour")
@@ -64,11 +98,19 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
     }
 
     override val settings = context.userDataStore.data.map {
+        val storedSentencePace = it[Keys.sentencePace] ?: 6
         UserSettings(
             targetLevel = it[Keys.level] ?: 1,
             sessionMinutes = it[Keys.minutes] ?: 15,
-            newCharsPerDay = it[Keys.newCharsPerDay] ?: 5,
-            newSentencesPerDay = it[Keys.newSentencesPerDay] ?: 6,
+            charPace = it[Keys.charPace] ?: 5,
+            // Le rythme stocké est relevé à un : un zéro hérité de l'ancien curseur ne doit pas
+            // devenir un rythme nul le jour où l'on active les phrases, sans quoi l'interrupteur
+            // n'aurait aucun effet visible et il n'y aurait rien pour le corriger.
+            sentencePace = storedSentencePace.coerceAtLeast(1),
+            // L'ancien zéro fait foi tant que l'interrupteur n'a jamais été touché.
+            sentencesEnabled = it[Keys.sentencesEnabled] ?: (storedSentencePace > 0),
+            intensity = it[Keys.intensity]?.let(::intensityOf) ?: Intensity.NORMAL,
+            paceUpdatedEpochDay = it[Keys.paceUpdated] ?: 0,
             retention = it[Keys.retention] ?: .9,
             reminderEnabled = it[Keys.reminder] ?: false,
             reminderHour = it[Keys.hour] ?: 19,
@@ -82,8 +124,11 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
         context.userDataStore.edit {
             it[Keys.level] = value.targetLevel
             it[Keys.minutes] = value.sessionMinutes
-            it[Keys.newCharsPerDay] = value.newCharsPerDay
-            it[Keys.newSentencesPerDay] = value.newSentencesPerDay
+            it[Keys.charPace] = value.charPace
+            it[Keys.sentencePace] = value.sentencePace
+            it[Keys.sentencesEnabled] = value.sentencesEnabled
+            it[Keys.intensity] = value.intensity.name
+            it[Keys.paceUpdated] = value.paceUpdatedEpochDay
             it[Keys.retention] = value.retention
             it[Keys.reminder] = value.reminderEnabled
             it[Keys.hour] = value.reminderHour
@@ -93,3 +138,11 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
         }
     }
 }
+
+/**
+ * Relit une intensité enregistrée. Une valeur inconnue — sauvegarde d'une version ultérieure,
+ * fichier retouché à la main — retombe sur la position médiane plutôt que de faire planter le
+ * démarrage sur un `valueOf` : ce réglage n'est pas assez important pour ça.
+ */
+internal fun intensityOf(name: String): Intensity =
+    Intensity.entries.firstOrNull { it.name == name } ?: Intensity.NORMAL

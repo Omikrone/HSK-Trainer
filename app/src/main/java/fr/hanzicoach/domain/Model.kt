@@ -20,6 +20,17 @@ import java.time.Instant
 enum class Skill { RECOGNITION, WRITING, TONE, WORD_PRODUCTION, CLOZE }
 
 /**
+ * Cette compétence a un temps d'enseignement à rejouer : un modèle à montrer et à repasser avant
+ * de demander la réponse de mémoire.
+ *
+ * Seules celles-là peuvent faire l'objet d'un ré-enseignement ([Phase.RELEARNING]). Reconnaître un
+ * sens parmi quatre, retrouver un ton, compléter une phrase à trou : ces trois cartes-là n'ont
+ * rien à remontrer, et leur « ré-enseignement » serait mot pour mot la révision qu'on cherche
+ * justement à ne pas reposer une quatrième fois.
+ */
+val Skill.teachable: Boolean get() = this == Skill.WRITING || this == Skill.WORD_PRODUCTION
+
+/**
  * Nature de l'objet révisé : un caractère isolé, un mot du vocabulaire, une phrase à trou.
  *
  * Les trois partagent le même moteur FSRS et la même séance. Ce qu'ils ne partagent pas, ce sont
@@ -37,8 +48,23 @@ enum class ItemType { CHARACTER, WORD, SENTENCE }
  * la séance du jour terminée. Elle est journalisée comme le reste — l'activité du jour reste
  * juste — mais elle ne touche ni les états FSRS ni la validation d'un niveau : s'entraîner autant
  * qu'on veut ne doit pas faire avancer l'acquisition plus vite que l'oubli ne l'exige.
+ *
+ * `RELEARNING` est une révision déguisée en découverte : un objet qui rechute encore après
+ * plusieurs oublis n'a pas besoin d'un test de plus, il a besoin d'être **ré-enseigné**. La carte
+ * remontre donc le modèle et le fait repasser avant de le demander de mémoire, exactement comme
+ * une découverte — mais elle porte un état FSRS existant, elle compte pour la validation du
+ * niveau, et elle ne consomme pas le quota de nouveautés du jour.
  */
-enum class Phase { VERIFICATION, DISCOVERY, REVIEW, RECOVERY, PRACTICE }
+enum class Phase { VERIFICATION, DISCOVERY, REVIEW, RECOVERY, PRACTICE, RELEARNING }
+
+/**
+ * Cette phase montre le modèle avant de demander la réponse.
+ *
+ * L'écran de séance décidait de son déroulé sur `phase == DISCOVERY`, en trois endroits. Le
+ * ré-enseignement rendait cette égalité fausse sans rien changer à l'intention, qui n'a jamais
+ * été « c'est une nouveauté » mais « on enseigne avant de demander ».
+ */
+val Phase.teaches: Boolean get() = this == Phase.DISCOVERY || this == Phase.RELEARNING
 
 /** Ce que l'utilisateur a déclaré au triage initial. */
 enum class Claim { RECOGNISED, WRITTEN }
@@ -82,8 +108,46 @@ data class LearningState(
     /** Seuil de « maîtrisé » retenu dans toute l'application : trois semaines de stabilité. */
     val isMastered: Boolean get() = stabilityDays >= MASTERED_STABILITY_DAYS
 
+    /**
+     * À quel point ce couple (objet, compétence) est mal en point : plus le score est haut, plus
+     * il mérite d'être proposé tôt, ou montré comme une difficulté.
+     *
+     * Les rechutes pèsent le plus lourd — ce sont des oublis constatés, pas des estimations —,
+     * puis vient l'écart de rappel actuel, et enfin la difficulté FSRS, qui départage les objets
+     * sur lesquels rien n'a encore mal tourné.
+     *
+     * Deux écrans s'en servent, et c'est pourquoi le calcul vit ici plutôt que dans l'un d'eux :
+     * la révision libre en tire son ordre, l'onglet des progrès sa liste de ce qui résiste. Les
+     * voir diverger serait incompréhensible — la carte qu'on annonce comme la plus fragile doit
+     * être celle que la révision libre pose en premier.
+     */
+    fun fragility(now: Instant): Double =
+        lapses * LAPSE_WEIGHT + (1.0 - recallProbability(now)) + (difficulty / 10.0)
+
+    /**
+     * Cet objet rechute encore, maintenant.
+     *
+     * Les deux conditions comptent. Les rechutes seules désigneraient à vie un caractère qui a
+     * fini par tenir ; la stabilité seule attraperait n'importe quelle nouveauté ratée une fois.
+     * Ensemble elles disent la seule chose qui justifie de tout reprendre depuis le début.
+     */
+    val resists: Boolean get() = lapses >= LAPSES_BEFORE_RETEACHING && stabilityDays < VALIDATED_STABILITY_DAYS
+
     companion object {
         const val MASTERED_STABILITY_DAYS = 21.0
+
+        /** Une rechute vaut, dans le tri par fragilité, plus qu'un rappel incertain. */
+        const val LAPSE_WEIGHT = 2.0
+
+        /**
+         * Nombre d'oublis au-delà duquel re-tester ne sert plus à rien.
+         *
+         * Trois rechutes sont un mauvais départ ; à la quatrième, la carte ne mesure plus qu'une
+         * chose qu'on sait déjà. C'est le seuil de « leech » usuel des logiciels de répétition
+         * espacée, à ceci près qu'il n'entraîne pas une suspension — l'application n'a pas de
+         * raison d'abandonner un caractère du programme — mais un ré-enseignement.
+         */
+        const val LAPSES_BEFORE_RETEACHING = 4
 
         /**
          * Seuil de « validé », celui qui ouvre le niveau HSK suivant : le caractère a été
