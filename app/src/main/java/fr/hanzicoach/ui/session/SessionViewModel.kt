@@ -177,7 +177,15 @@ data class SessionUiState(
     val judged: Boolean = false,
     val answered: Int = 0,
     val correct: Int = 0,
-    val secondsSpent: Int = 0
+    val secondsSpent: Int = 0,
+    /**
+     * Le bloc du jour dont ce plan est la part, ou `null` en révision libre.
+     *
+     * C'est lui qui distingue « la séance du jour est finie » de « ce bloc est fini, le suivant
+     * attend » : sans cette distinction, l'écran de fin annonçait une journée terminée alors
+     * qu'il en restait les deux tiers.
+     */
+    val block: SessionBlock? = null
 ) {
     private val done: Int get() = index + if (judged) 1 else 0
     val remaining: Int get() = (plan.cards.size - done).coerceAtLeast(0)
@@ -219,6 +227,14 @@ class SessionViewModel(
     private var loading: Job? = null
 
     /**
+     * Écriture de la dernière carte jugée, ou `null` avant la première.
+     *
+     * Retenue pour une seule raison : recomposer la journée entre deux blocs la relit en base, et
+     * doit donc attendre que ce qui vient d'être fait y soit inscrit (voir [compose]).
+     */
+    private var recording: Job? = null
+
+    /**
      * Rang de la carte déjà enregistrée, ou `null` tant que celle qui est à l'écran ne l'est pas.
      *
      * Une carte s'enregistre dès qu'elle est jugée, pas quand on passe à la suivante : quitter la
@@ -233,16 +249,48 @@ class SessionViewModel(
     fun start(runId: Int) {
         if (startedRun == runId) return
         startedRun = runId
+        compose()
+    }
+
+    /**
+     * Enchaîne le bloc suivant sans repasser par l'accueil.
+     *
+     * Le découpage n'est pas une obligation : il pose des points d'arrêt commodes, il ne ferme
+     * pas la porte à qui a le temps de continuer tout de suite. Le bloc suivant se recompose
+     * comme s'il était ouvert demain matin — même journée, même ordre, budget entamé d'autant.
+     */
+    fun continueToNextBlock() = compose()
+
+    private fun compose() {
         judgedIndex = null
         loading?.cancel()
         // Remise à zéro immédiate : la composition suivante ne doit pas voir un instant le
         // résumé de la séance précédente pendant que la nouvelle se prépare.
         _state.value = SessionUiState(mode = mode)
         loading = viewModelScope.launch {
+            // L'écriture de la dernière carte doit être finie avant de relire la journée : c'est
+            // elle qui fait franchir la borne du bloc, et la lire trop tôt rouvrait le bloc qu'on
+            // venait de terminer, pour la seule carte qui lui manquait.
+            recording?.join()
             val settings = settingsRepository.settings.first()
             val input = learning.openDay(settings, Instant.now()).input
-            val plan = if (mode.isPractice) planner.freeReview(input) else planner.plan(input)
-            _state.value = SessionUiState(mode = mode, loading = false, plan = plan, finished = plan.cards.isEmpty())
+            if (mode.isPractice) {
+                val plan = planner.freeReview(input)
+                _state.value = SessionUiState(
+                    mode = mode, loading = false, plan = plan, finished = plan.cards.isEmpty()
+                )
+            } else {
+                val day = planner.plan(input)
+                val block = SessionSplit(settings.sessionBlocks, input.budgetSeconds)
+                    .blockOf(day, planner.secondsSpentToday(input.playedToday))
+                _state.value = SessionUiState(
+                    mode = mode,
+                    loading = false,
+                    plan = block.plan,
+                    finished = block.plan.cards.isEmpty(),
+                    block = block
+                )
+            }
             loadCurrent()
         }
     }
@@ -431,7 +479,7 @@ class SessionViewModel(
             correct = current.correct + if (rating != Rating.AGAIN) 1 else 0,
             secondsSpent = current.secondsSpent + (elapsed / 1000).toInt()
         )
-        viewModelScope.launch {
+        recording = viewModelScope.launch {
             val settings = settingsRepository.settings.first()
             val attempt = Attempt(
                 strokeCount = loaded.strokeCount,

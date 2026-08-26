@@ -7,6 +7,7 @@ import fr.hanzicoach.data.progress.LearningStateEntity
 import fr.hanzicoach.data.progress.ProgressDao
 import fr.hanzicoach.data.progress.ItemType
 import fr.hanzicoach.data.progress.ProgressDatabase
+import fr.hanzicoach.domain.SessionSplit
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
@@ -34,6 +35,7 @@ class BackupRepository(
                     .put("goalLevel", settings.goalLevel)
                     .put("goalEpochDay", settings.goalEpochDay)
                     .put("sessionMinutes", settings.sessionMinutes)
+                    .put("dailyBlocks", settings.dailyBlocks)
                     .put("charPace", settings.charPace)
                     .put("sentencePace", settings.sentencePace)
                     .put("sentencesEnabled", settings.sentencesEnabled)
@@ -153,6 +155,9 @@ class BackupRepository(
                 UserSettings(
                     targetLevel = row.optInt("targetLevel", 1).coerceIn(1, 6),
                     sessionMinutes = row.optInt("sessionMinutes", 15).coerceIn(5, 45),
+                    // Une sauvegarde antérieure au découpage rend une séance d'une traite, ce
+                    // qui est exactement ce qu'elle décrivait.
+                    dailyBlocks = row.optInt("dailyBlocks", 1).coerceIn(1, SessionSplit.MAX_BLOCKS),
                     // Le quota de mots qu'écrivaient les sauvegardes antérieures est ignoré : le
                     // rythme du vocabulaire ne se règle plus, il se déduit de celui des
                     // caractères et de la composition du niveau.

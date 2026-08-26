@@ -31,6 +31,7 @@ import fr.hanzicoach.domain.LevelProgression
 import fr.hanzicoach.ui.formatGoalDate
 import fr.hanzicoach.domain.PaceDecision
 import fr.hanzicoach.domain.PaceReason
+import fr.hanzicoach.domain.SessionSplit
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -171,6 +172,9 @@ fun SettingsScreen(
                     "jusqu'au bout de ses cartes.",
                 onCommit = { value -> viewModel.update { it.copy(sessionMinutes = value) } }
             )
+            BlocksSetting(current.sessionMinutes, current.sessionBlocks) { value ->
+                viewModel.update { it.copy(dailyBlocks = value) }
+            }
             SliderSetting(
                 title = "Exigence de mémorisation",
                 // La rétention est une probabilité, montrée en pourcentage : c'est la part de ce
@@ -240,6 +244,46 @@ private fun IntensitySetting(current: Intensity, onChange: (Intensity) -> Unit) 
                 onClick = { onChange(intensity) },
                 shape = SegmentedButtonDefaults.itemShape(index, Intensity.entries.size)
             ) { Text(intensityLabel(intensity)) }
+        }
+    }
+}
+
+/**
+ * En combien de fois la séance du jour se fait.
+ *
+ * Le réglage ne s'affiche qu'au-dessus du seuil, et c'est délibéré : couper un quart d'heure en
+ * deux ne résout aucun problème et ferait un choix de plus à porter. Une séance longue, elle, ne
+ * se trouve pas toujours d'un bloc dans une journée — le même travail posé en deux ou trois fois
+ * se tient, alors qu'une demi-heure d'affilée se saute.
+ *
+ * Le budget ne bouge pas : trois blocs d'une séance de trente minutes font trente minutes. Le
+ * dire est nécessaire, la lecture naturelle étant qu'on ajoute des séances.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BlocksSetting(sessionMinutes: Int, current: Int, onChange: (Int) -> Unit) {
+    if (!SessionSplit.splittable(sessionMinutes)) return
+    val choices = 1..SessionSplit.maxBlocks(sessionMinutes)
+    SettingCard(
+        title = "Séance en plusieurs fois",
+        help = "Vos ${sessionMinutes} min restent ${sessionMinutes} min : elles se répartissent " +
+            "entre les blocs, elles ne s'y ajoutent pas. Chaque bloc reprend la séance du jour " +
+            "là où le précédent l'a laissée, et le premier porte les nouveautés — c'est là que " +
+            "l'attention est la plus fraîche."
+    ) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            choices.forEachIndexed { index, blocks ->
+                SegmentedButton(
+                    selected = blocks == current,
+                    onClick = { onChange(blocks) },
+                    shape = SegmentedButtonDefaults.itemShape(index, choices.count())
+                ) {
+                    Text(
+                        if (blocks == 1) "D'une traite"
+                        else "$blocks × ${sessionMinutes / blocks} min"
+                    )
+                }
+            }
         }
     }
 }

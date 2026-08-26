@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import fr.hanzicoach.domain.Intensity
+import fr.hanzicoach.domain.SessionSplit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -15,6 +16,16 @@ data class UserSettings(
      */
     val targetLevel: Int = 1,
     val sessionMinutes: Int = 15,
+    /**
+     * En combien de fois la séance du jour se fait.
+     *
+     * Un pour « d'une traite », qui reste le cas ordinaire. Au-delà, la séance se coupe en blocs
+     * qui se répartissent le budget du jour sans l'augmenter (voir `SessionSplit`) : c'est le
+     * même travail, posé en plusieurs rendez-vous. Le réglage n'a de sens que pour les séances
+     * longues, et sa valeur est bornée à la lecture par [sessionBlocks] plutôt qu'à l'écriture —
+     * une séance raccourcie puis rallongée retrouve ainsi le découpage qu'on lui avait choisi.
+     */
+    val dailyBlocks: Int = 1,
     /**
      * Nouveaux caractères introduits par jour.
      *
@@ -83,6 +94,9 @@ data class UserSettings(
 ) {
     /** Le rythme de phrases réellement appliqué : nul tant que le clavier chinois manque. */
     val effectiveSentencePace: Int get() = if (sentencesEnabled) sentencePace else 0
+
+    /** Le découpage réellement applicable : une séance courte se fait d'une traite. */
+    val sessionBlocks: Int get() = SessionSplit.blocks(sessionMinutes, dailyBlocks)
 }
 
 interface SettingsRepository {
@@ -96,6 +110,7 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
     private object Keys {
         val level = intPreferencesKey("target_level")
         val minutes = intPreferencesKey("session_minutes")
+        val dailyBlocks = intPreferencesKey("daily_blocks")
         // La clé garde son ancien nom, et c'est ce qui donne la continuité : le nombre que
         // l'utilisateur s'était choisi devient la valeur de départ de la régulation, qui prend la
         // suite à partir de là. Repartir du défaut aurait ramené à cinq quelqu'un qui avait
@@ -122,6 +137,7 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
         UserSettings(
             targetLevel = it[Keys.level] ?: 1,
             sessionMinutes = it[Keys.minutes] ?: 15,
+            dailyBlocks = it[Keys.dailyBlocks] ?: 1,
             charPace = it[Keys.charPace] ?: 5,
             // Le rythme stocké est relevé à un : un zéro hérité de l'ancien curseur ne doit pas
             // devenir un rythme nul le jour où l'on active les phrases, sans quoi l'interrupteur
@@ -146,6 +162,7 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
         context.userDataStore.edit {
             it[Keys.level] = value.targetLevel
             it[Keys.minutes] = value.sessionMinutes
+            it[Keys.dailyBlocks] = value.dailyBlocks
             it[Keys.charPace] = value.charPace
             it[Keys.sentencePace] = value.sentencePace
             it[Keys.sentencesEnabled] = value.sentencesEnabled

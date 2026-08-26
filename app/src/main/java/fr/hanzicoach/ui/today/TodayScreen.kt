@@ -34,6 +34,8 @@ import fr.hanzicoach.domain.LevelProgression
 import fr.hanzicoach.domain.LevelStatus
 import fr.hanzicoach.domain.PaceReason
 import fr.hanzicoach.domain.Phase
+import fr.hanzicoach.domain.SessionBlock
+import fr.hanzicoach.domain.SessionSplit
 import fr.hanzicoach.ui.formatDelay
 import fr.hanzicoach.ui.formatGoalDate
 import fr.hanzicoach.ui.formatShortDate
@@ -55,6 +57,8 @@ data class TodayUiState(
     val estimatedMinutes: Int = 0,
     /** Durée de séance demandée dans les réglages : un plafond, pas un objectif à remplir. */
     val budgetMinutes: Int = 0,
+    /** Découpage demandé dans les réglages, déjà borné à ce que la durée permet. */
+    val dailyBlocks: Int = 1,
     /** Cartes de la séance du jour déjà répondues, révision libre exclue. */
     val answeredToday: Int = 0,
     /**
@@ -68,6 +72,15 @@ data class TodayUiState(
     val remainingSeconds: Int = 0,
     /** Objets déjà rencontrés : ce que la révision libre peut rejouer. */
     val knownCount: Int = 0,
+    /**
+     * Le bloc du jour qu'ouvrirait le bouton « Commencer », ou `null` avant chargement.
+     *
+     * La carte continue de décrire la **journée** — c'est bien la séance du jour qu'on regarde,
+     * avec son avancement et son reste —, mais le bouton, lui, n'en ouvre qu'un morceau. Le dire
+     * était nécessaire : annoncer trente minutes puis s'arrêter au bout de dix se serait lu comme
+     * une séance amputée.
+     */
+    val block: SessionBlock? = null,
     /** Niveau HSK en cours et son avancement : il n'est pas choisi, il se franchit. */
     val level: LevelStatus = LevelStatus(1, 0, 0),
     /** Les rythmes du jour et ce qui les a décidés, ou `null` tant qu'ils ne sont pas chargés. */
@@ -114,6 +127,9 @@ data class TodayUiState(
      * a travaillé, dans l'autre le programme n'avait rien à proposer.
      */
     val doneForToday: Boolean get() = !hasWork && answeredToday > 0
+
+    /** La journée se fait en plusieurs fois, et il reste plus d'un bloc à faire. */
+    val splitDay: Boolean get() = hasWork && block?.split == true
 
     /** La révision libre a besoin d'un stock : sans rien de connu, elle n'a rien à montrer. */
     val canPractise: Boolean get() = knownCount > 0
@@ -179,6 +195,7 @@ class TodayViewModel(
             val day = learning.openDay(settings, Instant.now())
             val input = day.input
             val plan = planner.plan(input)
+            val spent = planner.secondsSpentToday(input.playedToday)
             _state.value = TodayUiState(
                 loading = false,
                 newCount = plan.countIn(Phase.DISCOVERY),
@@ -186,10 +203,12 @@ class TodayViewModel(
                 verificationCount = plan.countIn(Phase.VERIFICATION),
                 estimatedMinutes = (plan.estimatedSeconds + 59) / 60,
                 budgetMinutes = settings.sessionMinutes,
+                dailyBlocks = settings.sessionBlocks,
                 answeredToday = learning.answeredToday(input.now),
-                spentSeconds = planner.secondsSpentToday(input.playedToday),
+                spentSeconds = spent,
                 remainingSeconds = plan.estimatedSeconds,
                 knownCount = learning.knownItemCount(),
+                block = SessionSplit(settings.sessionBlocks, input.budgetSeconds).blockOf(plan, spent),
                 level = learning.levelStatus(input.targetLevel),
                 pace = day.pace,
                 // Lu dans le plan du jour, et non redemandé : c'est le même rythme et les
@@ -211,7 +230,16 @@ class TodayViewModel(
      */
     fun postponeGoal(epochDay: Long) = writeSettings { it.copy(goalEpochDay = epochDay) }
 
-    fun lengthenSession(minutes: Int) = writeSettings { it.copy(sessionMinutes = minutes) }
+    /**
+     * Allonge la séance, et pose du même coup le découpage annoncé sur le bouton.
+     *
+     * Les deux vont ensemble et ne se séparent pas : la durée recommandée par l'objectif dépasse
+     * volontiers la demi-heure, et l'accorder sans rien dire de plus revenait à demander une
+     * demi-heure d'affilée à quelqu'un qui n'a peut-être que des quarts d'heure. Le bouton dit ce
+     * qu'il fait — « en 2 fois » — et ce réglage-ci l'accompagne.
+     */
+    fun lengthenSession(minutes: Int, blocks: Int) =
+        writeSettings { it.copy(sessionMinutes = minutes, dailyBlocks = blocks) }
 
     /**
      * Change l'intensité, et remet du même coup l'ancre du rythme à zéro.
@@ -279,6 +307,7 @@ fun TodayScreen(
             GoalCard(
                 goal = goal,
                 budgetMinutes = state.budgetMinutes,
+                blocks = state.dailyBlocks,
                 onPostpone = viewModel::postponeGoal,
                 onLengthen = viewModel::lengthenSession,
                 onRaiseIntensity = viewModel::raiseIntensity
@@ -316,8 +345,9 @@ fun TodayScreen(
 private fun GoalCard(
     goal: GoalOutlook,
     budgetMinutes: Int,
+    blocks: Int,
     onPostpone: (Long) -> Unit,
-    onLengthen: (Int) -> Unit,
+    onLengthen: (Int, Int) -> Unit,
     onRaiseIntensity: (Intensity) -> Unit
 ) {
     val late = !goal.onTrack && !goal.done
@@ -374,10 +404,24 @@ private fun GoalCard(
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Repousser au ${formatShortDate(goal.projectedEpochDay)}") }
 
-                    if (goal.recommendedMinutes > budgetMinutes) OutlinedButton(
-                        onClick = { onLengthen(goal.recommendedMinutes) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Allonger la séance : $budgetMinutes → ${goal.recommendedMinutes} min") }
+                    if (goal.recommendedMinutes > budgetMinutes) {
+                        // Un découpage déjà choisi est conservé ; sinon on propose celui qui
+                        // ramène chaque bloc sous le seuil. Une demi-heure d'un coup n'est pas
+                        // la même demande qu'une demi-heure en deux fois, et le bouton doit
+                        // annoncer celle qu'il fait.
+                        val proposed =
+                            if (blocks > 1) blocks
+                            else SessionSplit.recommendedBlocks(goal.recommendedMinutes)
+                        OutlinedButton(
+                            onClick = { onLengthen(goal.recommendedMinutes, proposed) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                "Allonger la séance : $budgetMinutes → ${goal.recommendedMinutes} min" +
+                                    if (proposed > 1) ", en $proposed fois" else ""
+                            )
+                        }
+                    }
 
                     goal.suggestedIntensity?.let { intensity ->
                         OutlinedButton(
@@ -509,6 +553,20 @@ private fun DailySessionCard(state: TodayUiState, onStart: () -> Unit) {
                     color = onContainer
                 )
             }
+            // Le découpage se dit ici, sous l'avancement du jour et au-dessus du bouton : c'est
+            // exactement entre ce que la journée demande et ce que ce geste-ci en ouvre.
+            state.block?.takeIf { state.splitDay }?.let { block ->
+                Text(
+                    if (block.hasLater)
+                        "En ${block.count} fois : le bloc ${block.number} prend " +
+                            "~${block.estimatedMinutes} min, et les ~${block.laterMinutes} min " +
+                            "qui suivent attendront le moment qui vous ira."
+                    else "Dernier bloc de la journée : ~${block.estimatedMinutes} min, et le " +
+                        "programme reprend demain.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = onContainer
+                )
+            }
             state.paceNote?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = onContainer)
             }
@@ -525,7 +583,14 @@ private fun DailySessionCard(state: TodayUiState, onStart: () -> Unit) {
                 Button(onStart, Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
                     Icon(Icons.Outlined.PlayArrow, null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (state.answeredToday > 0) "Reprendre" else "Commencer")
+                    val block = state.block?.takeIf { state.splitDay }
+                    Text(
+                        when {
+                            block != null -> "Commencer le bloc ${block.number}"
+                            state.answeredToday > 0 -> "Reprendre"
+                            else -> "Commencer"
+                        }
+                    )
                 }
             }
         }

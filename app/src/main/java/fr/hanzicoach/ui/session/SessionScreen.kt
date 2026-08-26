@@ -6,6 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Celebration
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.HourglassBottom
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -92,7 +93,7 @@ fun SessionScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
                 state.loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-                state.finished -> SessionSummary(state, onFinished)
+                state.finished -> SessionSummary(state, onFinished, viewModel::continueToNextBlock)
                 state.loaded != null -> CardContent(state.loaded!!, state.index, state.mode, viewModel)
             }
         }
@@ -1004,23 +1005,44 @@ private fun Conclusion(
     }
 }
 
+/**
+ * La fin de séance, dans ses deux sens.
+ *
+ * Une journée coupée en blocs en connaît deux : le bloc est fini, mais la journée ne l'est pas.
+ * Les confondre était le seul vrai risque du découpage — un « Séance terminée » affiché au tiers
+ * du travail se lit comme une promesse tenue, et le reste de la journée ne serait jamais réclamé.
+ * D'où un écran qui dit où l'on en est, ce qui attend encore, et qui laisse le choix entre
+ * enchaîner et revenir plus tard : le découpage pose des points d'arrêt, il n'impose pas de pause.
+ */
 @Composable
-private fun SessionSummary(state: SessionUiState, onFinished: () -> Unit) = Column(
+private fun SessionSummary(
+    state: SessionUiState,
+    onFinished: () -> Unit,
+    onNextBlock: () -> Unit
+) = Column(
     Modifier.fillMaxSize().padding(24.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.Center
 ) {
-    Icon(Icons.Outlined.Celebration, null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
+    val block = state.block?.takeIf { it.split && it.hasLater }
+    Icon(
+        if (block != null) Icons.Outlined.HourglassBottom else Icons.Outlined.Celebration,
+        null,
+        Modifier.size(56.dp),
+        tint = MaterialTheme.colorScheme.primary
+    )
     Spacer(Modifier.height(12.dp))
     Text(
         when {
+            block != null -> "Bloc ${block.number} sur ${block.count} terminé"
             state.answered > 0 && state.mode.isPractice -> "Révision libre terminée"
             state.answered > 0 -> "Séance terminée"
             state.mode.isPractice -> "Rien à réviser pour l'instant"
             else -> "Rien à réviser aujourd'hui"
         },
         style = MaterialTheme.typography.headlineSmall,
-        fontWeight = FontWeight.Bold
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center
     )
     if (state.answered > 0) {
         Spacer(Modifier.height(8.dp))
@@ -1035,6 +1057,28 @@ private fun SessionSummary(state: SessionUiState, onFinished: () -> Unit) = Colu
             )
         }
     }
-    Spacer(Modifier.height(24.dp))
-    Button(onFinished) { Text("Retour") }
+    if (block != null) {
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Il reste ~${block.laterMinutes} min aujourd'hui, à faire quand vous voulez : la " +
+                "séance vous attendra là où elle s'arrête.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(24.dp))
+        // S'arrêter est l'action principale, et enchaîner la seconde : quelqu'un qui a demandé
+        // une séance en trois fois a dit qu'il n'avait pas la journée devant lui. Le bouton
+        // d'en dessous reste là pour les jours où il l'a quand même.
+        Button(onFinished, Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
+            Text("Revenir plus tard")
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onNextBlock, Modifier.fillMaxWidth().heightIn(min = 46.dp)) {
+            Text("Enchaîner le bloc ${block.number + 1}")
+        }
+    } else {
+        Spacer(Modifier.height(24.dp))
+        Button(onFinished) { Text("Retour") }
+    }
 }

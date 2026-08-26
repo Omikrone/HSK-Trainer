@@ -16,6 +16,7 @@ import fr.hanzicoach.data.LearningRepository
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.domain.GoalPlanner
 import fr.hanzicoach.domain.GoalWorkload
+import fr.hanzicoach.domain.SessionSplit
 import fr.hanzicoach.ui.formatGoalDate
 import fr.hanzicoach.ui.formatWorkload
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,6 +34,14 @@ data class DurationUiState(
     val workload: GoalWorkload? = null,
     val recommended: Int = GoalPlanner.MIN_MINUTES,
     val chosen: Int = GoalPlanner.MIN_MINUTES,
+    /**
+     * En combien de fois la séance retenue se fera.
+     *
+     * Proposé ici plutôt que laissé aux réglages parce que c'est ici que la question se pose : la
+     * date d'examen peut réclamer quarante-cinq minutes par jour, et découvrir après coup qu'on
+     * s'est engagé à trois quarts d'heure d'affilée est le meilleur moyen de ne jamais commencer.
+     */
+    val blocks: Int = 1,
     /** Faux quand même une séance au maximum ne tient pas la date. */
     val reachable: Boolean = true,
     /** La première date tenable si l'on accepte une séance au maximum. */
@@ -56,6 +65,9 @@ data class DurationUiState(
             val days = GoalPlanner.daysNeeded(it, chosen * 60).coerceAtLeast(1)
             (it.toDiscoverWords + days - 1) / days
         } ?: 0
+
+    /** La durée retenue mérite d'être coupée : la question du découpage se pose. */
+    val splittable: Boolean get() = SessionSplit.splittable(chosen)
 }
 
 class DurationViewModel(
@@ -84,14 +96,34 @@ class DurationViewModel(
                 workload = workload,
                 recommended = recommended,
                 chosen = recommended,
+                blocks = SessionSplit.recommendedBlocks(recommended),
                 reachable = today + required <= settings.goalEpochDay,
                 earliestEpochDay = today + required
             )
         }
     }
 
+    /**
+     * Le découpage a été touché à la main : il cesse alors de suivre la durée.
+     *
+     * Tant qu'on n'y a pas touché, il vaut mieux qu'il suive — pousser le curseur de quinze à
+     * quarante-cinq minutes doit proposer trois blocs, faute de quoi la recommandation n'aurait
+     * de portée qu'à l'ouverture de l'écran.
+     */
+    private var blocksChosen = false
+
     fun choose(minutes: Int) {
-        _state.value = _state.value.copy(chosen = minutes)
+        val current = _state.value
+        _state.value = current.copy(
+            chosen = minutes,
+            blocks = if (blocksChosen) SessionSplit.blocks(minutes, current.blocks)
+            else SessionSplit.recommendedBlocks(minutes)
+        )
+    }
+
+    fun chooseBlocks(blocks: Int) {
+        blocksChosen = true
+        _state.value = _state.value.copy(blocks = blocks)
     }
 
     /** Repousse la date à la première qui soit tenable, et recalcule tout à partir d'elle. */
@@ -118,7 +150,11 @@ class DurationViewModel(
         viewModelScope.launch {
             val settings = settingsRepository.settings.first()
             settingsRepository.update(
-                settings.copy(sessionMinutes = current.chosen, onboardingComplete = true)
+                settings.copy(
+                    sessionMinutes = current.chosen,
+                    dailyBlocks = current.blocks,
+                    onboardingComplete = true
+                )
             )
             onSaved()
         }
@@ -147,6 +183,7 @@ class DurationViewModel(
  * recommandation pour qu'on puisse en juger. Ce qui compte n'est pas qu'elle soit suivie mais
  * qu'elle soit motivée — un nombre sans justification se règle au hasard.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DurationScreen(
     onContinue: () -> Unit,
@@ -186,6 +223,39 @@ fun DurationScreen(
                     "Recommandé pour tenir la date : ${state.recommended} min.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+
+        // Le découpage ne s'affiche qu'au-dessus du seuil : couper un quart d'heure en deux ne
+        // résout rien, et poser la question à qui ne l'a pas ferait un choix de plus à porter le
+        // jour même où l'on demande déjà une date et une durée.
+        if (state.splittable) {
+            Setting(
+                "En combien de fois",
+                if (state.blocks == 1) "d'une traite" else "${state.blocks} fois"
+            ) {
+                val choices = 1..SessionSplit.maxBlocks(state.chosen)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    choices.forEachIndexed { index, blocks ->
+                        SegmentedButton(
+                            selected = blocks == state.blocks,
+                            onClick = { viewModel.chooseBlocks(blocks) },
+                            shape = SegmentedButtonDefaults.itemShape(index, choices.count())
+                        ) {
+                            Text(
+                                if (blocks == 1) "D'une traite"
+                                else "$blocks × ${state.chosen / blocks} min"
+                            )
+                        }
+                    }
+                }
+                Text(
+                    "${state.chosen} minutes d'affilée ne se trouvent pas tous les jours. La " +
+                        "séance peut se faire en plusieurs fois dans la journée : c'est le même " +
+                        "travail et la même durée, repris là où vous l'aviez laissé.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
