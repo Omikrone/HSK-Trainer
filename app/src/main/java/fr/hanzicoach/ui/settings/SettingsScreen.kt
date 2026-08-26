@@ -1,12 +1,15 @@
 package fr.hanzicoach.ui.settings
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -87,6 +90,8 @@ class SettingsViewModel(
  * Chaque réglage s'enregistre seul, sans bouton « Valider » : les curseurs n'écrivent qu'au
  * relâchement du doigt, faute de quoi un seul glissement produirait des dizaines d'écritures
  * dans DataStore.
+ *
+ * Et chacun garde son explication repliée derrière une bulle « i » : voir [SettingCard].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -170,17 +175,13 @@ fun SettingsScreen(
             )
 
             Group("Caractères déjà connus")
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Reprendre le triage permet de déclarer d'autres caractères comme déjà reconnus " +
-                            "ou déjà écrits. Ce qui a été travaillé n'est pas effacé.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedButton(onRestartTriage, Modifier.fillMaxWidth().heightIn(min = 46.dp)) {
-                        Text("Reprendre le triage")
-                    }
+            SettingCard(
+                title = "Triage",
+                help = "Reprendre le triage permet de déclarer d'autres caractères comme déjà " +
+                    "reconnus ou déjà écrits. Ce qui a été travaillé n'est pas effacé."
+            ) {
+                OutlinedButton(onRestartTriage, Modifier.fillMaxWidth().heightIn(min = 46.dp)) {
+                    Text("Reprendre le triage")
                 }
             }
         }
@@ -197,36 +198,33 @@ fun SettingsScreen(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun IntensitySetting(current: Intensity, onChange: (Intensity) -> Unit) =
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Intensité", style = MaterialTheme.typography.titleMedium)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                Intensity.entries.forEachIndexed { index, intensity ->
-                    SegmentedButton(
-                        selected = intensity == current,
-                        onClick = { onChange(intensity) },
-                        shape = SegmentedButtonDefaults.itemShape(index, Intensity.entries.size)
-                    ) { Text(intensityLabel(intensity)) }
-                }
-            }
-            Text(
-                when (current) {
-                    Intensity.PRUDENT -> "Le rythme ralentit dès la première difficulté et ne " +
-                        "remonte que si tout est parfaitement à jour. Pour reprendre après une " +
-                        "coupure, ou pour ne jamais se sentir en retard."
-                    Intensity.NORMAL -> "Le rythme suit ce que vous encaissez : il ralentit quand " +
-                        "les oublis s'accumulent ou que le retard occupe la séance, il remonte " +
-                        "dès qu'il y a de la place."
-                    Intensity.SOUTENU -> "Le rythme continue de monter tant que ce n'est pas " +
-                        "franchement trop, quitte à laisser du retard s'installer. Pour avancer " +
-                        "vite, en acceptant des séances longues."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+private fun IntensitySetting(current: Intensity, onChange: (Intensity) -> Unit) = SettingCard(
+    title = "Intensité",
+    // L'explication est celle de la position choisie, et suit donc les puces : bulle ouverte,
+    // passer de l'une à l'autre les compare, ce qui est la seule façon de choisir entre trois
+    // mots qui ne nomment aucun nombre.
+    help = when (current) {
+        Intensity.PRUDENT -> "Le rythme ralentit dès la première difficulté et ne remonte que " +
+            "si tout est parfaitement à jour. Pour reprendre après une coupure, ou pour ne " +
+            "jamais se sentir en retard."
+        Intensity.NORMAL -> "Le rythme suit ce que vous encaissez : il ralentit quand les " +
+            "oublis s'accumulent ou que le retard occupe la séance, il remonte dès qu'il y a " +
+            "de la place."
+        Intensity.SOUTENU -> "Le rythme continue de monter tant que ce n'est pas franchement " +
+            "trop, quitte à laisser du retard s'installer. Pour avancer vite, en acceptant des " +
+            "séances longues."
+    }
+) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        Intensity.entries.forEachIndexed { index, intensity ->
+            SegmentedButton(
+                selected = intensity == current,
+                onClick = { onChange(intensity) },
+                shape = SegmentedButtonDefaults.itemShape(index, Intensity.entries.size)
+            ) { Text(intensityLabel(intensity)) }
         }
     }
+}
 
 private fun intensityLabel(intensity: Intensity) = when (intensity) {
     Intensity.PRUDENT -> "Prudent"
@@ -247,28 +245,25 @@ private fun intensityLabel(intensity: Intensity) = when (intensity) {
  * quoi elle porte.
  */
 @Composable
-private fun PaceNote(pace: PaceExplanation?, sentencesEnabled: Boolean) =
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Rythme actuel", style = MaterialTheme.typography.titleMedium)
-            PaceLine("Nouveaux caractères par jour", pace?.charPace)
-            PaceLine("Nouveaux mots par jour", pace?.wordsPerDay)
-            if (sentencesEnabled) PaceLine("Nouvelles phrases par jour", pace?.sentencePace)
-            Text(
-                pace?.let { measurementOf(it.characters) } ?: "…",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                "Le rythme des caractères se règle seul, d'un cran par jour au plus, sur votre " +
-                    "retard et vos oublis. Celui des mots s'en déduit, pour que le vocabulaire du " +
-                    "niveau s'achève en même temps que ses caractères. Un mot n'arrive qu'une fois " +
-                    "tous ses caractères sus, et la durée de séance borne ce qui entre réellement.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
+private fun PaceNote(pace: PaceExplanation?, sentencesEnabled: Boolean) = SettingCard(
+    title = "Rythme actuel",
+    help = "Le rythme des caractères se règle seul, d'un cran par jour au plus, sur votre " +
+        "retard et vos oublis. Celui des mots s'en déduit, pour que le vocabulaire du niveau " +
+        "s'achève en même temps que ses caractères. Un mot n'arrive qu'une fois tous ses " +
+        "caractères sus, et la durée de séance borne ce qui entre réellement."
+) {
+    PaceLine("Nouveaux caractères par jour", pace?.charPace)
+    PaceLine("Nouveaux mots par jour", pace?.wordsPerDay)
+    if (sentencesEnabled) PaceLine("Nouvelles phrases par jour", pace?.sentencePace)
+    // Les deux mesures restent visibles, elles : ce ne sont pas des explications mais l'état du
+    // jour, et c'est d'elles que la carte tire tout son intérêt. La replier reviendrait à ne
+    // plus montrer que trois nombres tombés du ciel.
+    Text(
+        pace?.let { measurementOf(it.characters) } ?: "…",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
 
 @Composable
 private fun PaceLine(title: String, value: Int?) =
@@ -340,36 +335,84 @@ private fun SliderSetting(
         }
     }
 
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(format(shown), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-            }
-            Slider(
-                value = position,
-                onValueChange = { position = it },
-                valueRange = range.first.toFloat()..range.last.toFloat(),
-                // Un cran par valeur atteignable, moins les deux bornes.
-                steps = ((range.last - range.first) / step - 1).coerceAtLeast(0)
+    SettingCard(
+        title = title,
+        help = help,
+        trailing = {
+            Text(
+                format(shown),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
             )
-            Text(help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    ) {
+        Slider(
+            value = position,
+            onValueChange = { position = it },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            // Un cran par valeur atteignable, moins les deux bornes.
+            steps = ((range.last - range.first) / step - 1).coerceAtLeast(0)
+        )
     }
 }
 
 @Composable
 private fun SwitchSetting(title: String, help: String, checked: Boolean, onChange: (Boolean) -> Unit) =
+    SettingCard(title = title, help = help, trailing = { Switch(checked, onChange) })
+
+/**
+ * Un réglage : son titre, sa commande, et son explication repliée derrière une bulle « i ».
+ *
+ * Tous ces commentaires s'affichaient auparavant en permanence. L'écran des paramètres faisait
+ * trois écrans de haut et chaque réglage se cherchait au milieu de sa notice, alors qu'on ne
+ * revient ici que pour déplacer un curseur dont on a déjà compris l'effet. Aucun texte n'est
+ * supprimé pour autant — un réglage qu'on ne comprend pas ne se règle pas —, mais aucun ne
+ * s'affiche avant qu'on le demande.
+ *
+ * L'explication s'ouvre **sous** la commande et jamais entre le titre et elle : au-dessus, elle
+ * pousserait le curseur ou l'interrupteur vers le bas au moment précis où le doigt s'y tend.
+ */
+@Composable
+private fun SettingCard(
+    title: String,
+    help: String,
+    /** Ce qui se lit au bout de la ligne de titre : une valeur, un interrupteur. */
+    trailing: @Composable () -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit = {}
+) {
+    // La clé est le titre : deux appels au même composable depuis le même écran partageraient
+    // sinon la même entrée de sauvegarde, et rouvrir les paramètres déplierait la mauvaise bulle.
+    var helpShown by rememberSaveable(key = title) { mutableStateOf(false) }
+
     OutlinedCard(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().padding(18.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(horizontal = 18.dp).padding(top = 6.dp, bottom = 18.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
-                Text(help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                IconButton({ helpShown = !helpShown }) {
+                    Icon(
+                        Icons.Outlined.Info,
+                        contentDescription =
+                            if (helpShown) "Masquer l'explication" else "Afficher l'explication",
+                        // Teintée une fois ouverte : sinon rien ne relie le texte apparu à la
+                        // bulle sur laquelle on vient d'appuyer.
+                        tint = if (helpShown) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.outline
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                trailing()
             }
-            Switch(checked, onChange)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+            // L'espacement est porté par le texte lui-même : dans l'arrangement de la colonne, il
+            // resterait en place une fois l'explication repliée et creuserait chaque carte.
+            AnimatedVisibility(helpShown) {
+                Text(
+                    help,
+                    Modifier.padding(top = 12.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
+}

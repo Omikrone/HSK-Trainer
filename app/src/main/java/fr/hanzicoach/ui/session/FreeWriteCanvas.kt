@@ -11,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import fr.hanzicoach.domain.Point
@@ -85,9 +84,7 @@ fun FreeWriteCanvas(
     val outlines = remember(strokesJson) { parseOutlines(strokesJson) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
 
-    val gridColor = Color(0x22000000)
-    val modelColor = Color(0x33333333)
-    val inkColor = Color(0xFF141414)
+    val (gridColor, modelColor, inkColor) = inkPalette()
 
     Canvas(
         modifier

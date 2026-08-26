@@ -124,10 +124,7 @@ fun StrokeCanvas(
     // retour à zéro, sinon un caractère déjà complet le resterait au début de l'essai suivant.
     LaunchedEffect(mediansJson, attemptKey) { onProgress(StrokeProgress(0, medians.size)) }
 
-    val gridColor = Color(0x22000000)
-    val modelColor = Color(0x33333333)
-    val inkColor = Color(0xFF141414)
-    val hintColor = Color(0xFFEF6C00)
+    val (gridColor, modelColor, inkColor, hintColor) = inkPalette()
 
     val hintPulse by animateFloatAsState(
         targetValue = if (showHint) 1f else 0f,

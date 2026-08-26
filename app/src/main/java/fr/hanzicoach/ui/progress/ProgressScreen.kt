@@ -1,6 +1,5 @@
 package fr.hanzicoach.ui.progress
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -9,8 +8,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -243,15 +240,36 @@ fun ProgressScreen(
         }
 
         Section("Activité des 14 derniers jours") {
-            BarChart(state.activity.map { it.count }, MaterialTheme.colorScheme.primary)
+            Chart(
+                days = state.activity,
+                color = MaterialTheme.colorScheme.primary,
+                // Une lettre par jour : c'est peu, mais c'est ce qui fait voir le creux du
+                // week-end, la seule régularité qu'on lise vraiment sur quatorze jours.
+                labelFor = { _, date -> dayInitial(date) },
+                caption = { days ->
+                    "${days.sumOf { it.count }} révisions, ${perDay(days)} par jour en moyenne " +
+                        "(trait pointillé)."
+                }
+            )
         }
 
         Section("Charge de révision à venir (30 jours)") {
-            BarChart(state.forecast.map { it.count }, Color(0xFF81C784))
-            Text(
-                "Anticiper un pic permet d'alléger les nouveaux caractères avant qu'il n'arrive.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            Chart(
+                days = state.forecast,
+                color = MaterialTheme.colorScheme.secondary,
+                labelFor = { index, date ->
+                    when {
+                        index == 0 -> "auj."
+                        index % 7 == 0 -> "${date.dayOfMonth}/${date.monthValue}"
+                        else -> null
+                    }
+                },
+                caption = { days ->
+                    val peak = days.maxBy { it.count }
+                    "${days.sumOf { it.count }} cartes attendues, ${perDay(days)} par jour en " +
+                        "moyenne. Pic de ${peak.count} le ${shortDate(peak.date)} — l'anticiper " +
+                        "permet d'alléger les nouveaux caractères avant qu'il n'arrive."
+                }
             )
         }
 
@@ -264,7 +282,10 @@ fun ProgressScreen(
                         LinearProgressIndicator(
                             progress = { if (total == 0) 0f else done.toFloat() / total },
                             modifier = Modifier.fillMaxWidth(),
-                            trackColor = Color(0xFFE4E1DE),
+                            // La piste par défaut est verte dans ce thème : une barre à zéro
+                            // semblait pleine. Le gris neutre qui la remplaçait était écrit en
+                            // dur, et virait au trait blanc éclatant sur fond sombre.
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
                             drawStopIndicator = {}
                         )
                     }
@@ -328,10 +349,21 @@ private fun Stat(value: String, label: String, modifier: Modifier) = OutlinedCar
     }
 }
 
+/**
+ * Un graphique et sa légende, ou la phrase qui dit qu'il n'y a rien à montrer.
+ *
+ * La légende est calculée depuis les mêmes jours que le dessin : elle donne ce que celui-ci ne
+ * peut pas donner à l'œil — un total, une moyenne, la date d'un pic — au lieu de le paraphraser.
+ */
 @Composable
-private fun BarChart(values: List<Int>, color: Color) {
+private fun Chart(
+    days: List<DayLoad>,
+    color: Color,
+    labelFor: (Int, LocalDate) -> String?,
+    caption: (List<DayLoad>) -> String
+) {
     // Un graphique tout à zéro n'est qu'un grand blanc : mieux vaut le dire.
-    if (values.all { it == 0 }) {
+    if (days.all { it.count == 0 }) {
         Text(
             "Aucune donnée pour l'instant.",
             style = MaterialTheme.typography.bodySmall,
@@ -340,17 +372,10 @@ private fun BarChart(values: List<Int>, color: Color) {
         )
         return
     }
-    val max = (values.maxOrNull() ?: 0).coerceAtLeast(1)
-    Canvas(Modifier.fillMaxWidth().height(90.dp)) {
-        if (values.isEmpty()) return@Canvas
-        val slot = size.width / values.size
-        values.forEachIndexed { index, count ->
-            val height = size.height * count / max
-            drawRect(
-                color = color,
-                topLeft = Offset(index * slot + slot * .15f, size.height - height),
-                size = Size(slot * .7f, height)
-            )
-        }
-    }
+    DayChart(days = days, color = color, labelFor = labelFor)
+    Text(
+        caption(days),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
