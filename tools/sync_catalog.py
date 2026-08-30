@@ -106,12 +106,29 @@ def main():
         by_level = readings_of.setdefault(word, {})
         by_level.setdefault(hsk_level, set()).update(canonical(part) for part in row["pinyin"].split("/"))
 
-    char_levels = {}
+    # Le HSK publie **deux** listes de caractères par niveau, que le champ `type` distingue :
+    # `1` = 认读, à reconnaître ; `2` = 书写, à écrire à la main. La seconde est un sous-ensemble
+    # strict de la première et retarde d'un niveau au HSK 1 — ses 246 caractères ne sont demandés
+    # à l'écrit qu'à partir du HSK 2, et pour 95 d'entre eux seulement.
+    #
+    # Les fusionner en un seul niveau, comme on l'a longtemps fait, revenait à faire tracer de
+    # mémoire les 246 caractères du HSK 1 alors que le standard n'en demande aucun. On garde donc
+    # les deux : `level` est le niveau de lecture — celui qui fait entrer le caractère dans le
+    # programme — et `writeLevel` celui à partir duquel le tracé est exigé, absent quand il ne
+    # l'est jamais.
+    read_levels, write_levels = {}, {}
     for row in chars_source:
         match = re.fullmatch(r"HSK([1-6])", row.get("examLevelId", ""))
-        if match: char_levels[row["word"]] = min(int(match.group(1)), char_levels.get(row["word"], 9))
+        if not match: continue
+        target = write_levels if row.get("type") == "2" else read_levels
+        target[row["word"]] = min(int(match.group(1)), target.get(row["word"], 9))
+    # Un caractère qu'on demanderait à écrire avant de l'avoir fait lire n'aurait aucun sens, et
+    # rendrait `level` faux. Le cas n'existe pas dans le standard ; on refuse de deviner s'il
+    # apparaissait.
+    early = sorted(g for g, l in write_levels.items() if l < read_levels.get(g, 9))
+    if early: raise SystemExit(f"caractères à écrire avant d'être lus: {' '.join(early)}")
     characters = []
-    for glyph, hsk_level in sorted(char_levels.items(), key=lambda pair: (pair[1], pair[0])):
+    for glyph, hsk_level in sorted(read_levels.items(), key=lambda pair: (pair[1], pair[0])):
         graphic = graphics.get(glyph); forced = pinyin_corrections.get(glyph)
         # Une correction de pinyin désigne aussi la définition : c'est le seul moyen de choisir
         # la bonne entrée pour un caractère que le HSK n'enseigne jamais isolément.
@@ -122,7 +139,7 @@ def main():
         if not graphic or not graphic.get("strokes") or len(graphic.get("medians", [])) != len(graphic["strokes"]): raise SystemExit(f"graphisme invalide: {glyph}")
         pinyin = forced or (entry[0] if entry else None)
         if not pinyin or not meanings: raise SystemExit(f"pinyin/définition caractère manquant: {glyph}")
-        characters.append({"id": f"char-{ord(glyph):x}", "glyph": glyph, "level": hsk_level, "pinyin": pinyin, "meanings": meanings, "strokes": graphic["strokes"], "medians": graphic["medians"]})
+        characters.append({"id": f"char-{ord(glyph):x}", "glyph": glyph, "level": hsk_level, "writeLevel": write_levels.get(glyph), "pinyin": pinyin, "meanings": meanings, "strokes": graphic["strokes"], "medians": graphic["medians"]})
     char_ids = {row["glyph"]: row["id"] for row in characters}
 
     vocabulary, ids = [], set()
@@ -141,9 +158,9 @@ def main():
         vocabulary.append({"id": identifier, "hanzi": word, "level": hsk_level, "pinyin": row["pinyin"], "meanings": meanings, "components": components, "examples": verified_examples, "glossable": word not in non_glossable})
     unknown = sorted(non_glossable - {row["hanzi"] for row in vocabulary})
     if unknown: raise SystemExit(f"glossable.json vise des mots absents du catalogue: {' '.join(unknown)}")
-    output = {"schemaVersion": 1, "sourceVersions": {name: hashlib.sha256(blob).hexdigest() for name, blob in blobs.items()}, "characters": characters, "vocabulary": vocabulary}
+    output = {"schemaVersion": 2, "sourceVersions": {name: hashlib.sha256(blob).hexdigest() for name, blob in blobs.items()}, "characters": characters, "vocabulary": vocabulary}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(output, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"{len(characters)} caractères, {len(vocabulary)} mots dont {sum(1 for row in vocabulary if not row['glossable'])} non glossables, {args.output.stat().st_size / 1_000_000:.1f} Mo")
+    print(f"{len(characters)} caractères dont {sum(1 for row in characters if row['writeLevel'])} à écrire, {len(vocabulary)} mots dont {sum(1 for row in vocabulary if not row['glossable'])} non glossables, {args.output.stat().st_size / 1_000_000:.1f} Mo")
 
 if __name__ == "__main__": main()

@@ -71,9 +71,7 @@ class TriageViewModel(
     fun selectLevel(level: Int) {
         viewModelScope.launch {
             val cells = catalog.cellsForLevelOnce(level)
-            val refs = catalog.refsByIntroOrder(level, limit = 2000, offset = 0)
-                .filter { it.level == level }
-                .associate { it.id to it.strokeCount }
+            val refs = catalog.refsOfLevel(level).associate { it.id to it.strokeCount }
             _state.update { it.copy(loading = false, level = level, cells = cells, strokeCounts = refs) }
         }
     }
@@ -104,7 +102,10 @@ class TriageViewModel(
                 if (mark == TriageMark.UNKNOWN) return@mapNotNull null
                 val cell = current.cells.firstOrNull { it.id == charId } ?: return@mapNotNull null
                 Declaration(
-                    CharacterRef(charId, cell.level, cell.introOrder, current.strokeCounts[charId] ?: 8),
+                    CharacterRef(
+                        charId, cell.level, cell.writeLevel, cell.introOrder,
+                        current.strokeCounts[charId] ?: 8
+                    ),
                     if (mark == TriageMark.WRITTEN) Claim.WRITTEN else Claim.RECOGNISED
                 )
             }

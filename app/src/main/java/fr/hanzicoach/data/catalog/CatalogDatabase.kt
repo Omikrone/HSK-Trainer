@@ -14,7 +14,23 @@ import kotlinx.coroutines.flow.Flow
 data class CharacterEntity(
     @PrimaryKey val id: String,
     val glyph: String,
+    /**
+     * Niveau HSK où le caractère est demandé **en lecture** (认读) : celui qui le fait entrer dans
+     * le programme.
+     */
     val level: Int,
+    /**
+     * Niveau HSK à partir duquel le tracé est exigé (书写), ou `null` s'il ne l'est jamais.
+     *
+     * Le standard publie deux listes par niveau, et l'écriture est un sous-ensemble strict de la
+     * lecture : 700 caractères sur les 1940 du catalogue sont un jour demandés à l'écrit. Les
+     * fusionner en un seul niveau — ce que faisait `sync_catalog.py` — revenait à faire tracer de
+     * mémoire les 246 caractères du HSK 1, alors que le standard n'en demande **aucun** avant le
+     * HSK 2, et 95 seulement.
+     *
+     * Toujours supérieur ou égal à [level] : on ne demande pas d'écrire ce qu'on n'a pas fait lire.
+     */
+    val writeLevel: Int?,
     val pinyin: String,
     val meanings: String,
     val strokeCount: Int,
@@ -101,24 +117,46 @@ data class SentenceItemEntity(
 )
 
 /** Projection légère pour la grille : ni tracés, ni médianes. */
-data class CharacterCell(val id: String, val glyph: String, val level: Int, val introOrder: Int)
+data class CharacterCell(
+    val id: String, val glyph: String, val level: Int, val writeLevel: Int?, val introOrder: Int
+)
 
 /** Projection pour la grille des mots : de quoi lire le mot sans ouvrir quoi que ce soit. */
 data class WordCell(
-    val id: String, val hanzi: String, val pinyin: String, val meanings: String, val level: Int
+    val id: String, val hanzi: String, val pinyin: String, val meanings: String, val level: Int,
+    /** Le mot se trace, parce que tous ses caractères sont demandés à l'écrit. */
+    val written: Boolean
 )
 
 /** Projection minimale utilisée par le planificateur. */
-data class CharacterRefRow(val id: String, val level: Int, val introOrder: Int, val strokeCount: Int)
+data class CharacterRefRow(
+    val id: String, val level: Int, val writeLevel: Int?, val introOrder: Int, val strokeCount: Int
+)
 
 data class CharacterDetail(
-    val id: String, val glyph: String, val level: Int, val pinyin: String,
+    val id: String, val glyph: String, val level: Int,
+    /** Niveau à partir duquel le standard exige le tracé, ou `null` s'il ne l'exige jamais. */
+    val writeLevel: Int?, val pinyin: String,
     val meanings: String, val strokeCount: Int, val radical: String?, val decomposition: String?
 )
 
 /** Pendant de [CharacterRefRow] pour les mots. `charCount` est le nombre de cases à tracer,
  *  donc le coût de la carte. */
-data class WordRefRow(val id: String, val level: Int, val charCount: Int)
+data class WordRefRow(
+    val id: String,
+    val level: Int,
+    val charCount: Int,
+    /**
+     * Le mot se **trace**, parce que le standard demande à l'écrit chacun de ses caractères.
+     *
+     * Faux, il se reconnaît : sa carte montre le mot et fait retrouver son sens, puis sa lecture.
+     * Une carte de production ne peut pas porter un caractère que l'application n'enseigne jamais
+     * à écrire — au HSK 1, où 151 caractères sur 246 sont en lecture seule, exiger le tracé
+     * laissait 103 des 153 mots à carte définitivement injouables, et le niveau impossible à
+     * terminer.
+     */
+    val written: Boolean
+)
 
 /** Un objet du catalogue réduit à son identifiant et au texte qui le représente. */
 data class LabelRow(val id: String, val label: String)
@@ -150,26 +188,56 @@ data class ExamWordRow(val id: String, val hanzi: String)
 
 @Dao
 interface CatalogDao {
-    @Query("SELECT id, glyph, level, introOrder FROM characters WHERE level = :level ORDER BY introOrder")
+    @Query("SELECT id, glyph, level, writeLevel, introOrder FROM characters WHERE level = :level ORDER BY introOrder")
     fun cellsForLevel(level: Int): Flow<List<CharacterCell>>
 
-    @Query("SELECT id, glyph, level, pinyin, meanings, strokeCount, radical, decomposition FROM characters WHERE id = :id")
+    @Query("SELECT id, glyph, level, writeLevel, pinyin, meanings, strokeCount, radical, decomposition FROM characters WHERE id = :id")
     suspend fun detail(id: String): CharacterDetail?
 
     @Query("SELECT * FROM character_graphics WHERE charId = :id")
     suspend fun graphics(id: String): CharacterGraphicsEntity?
 
-    @Query("SELECT id, level, introOrder, strokeCount FROM characters WHERE level <= :maxLevel ORDER BY introOrder LIMIT :limit OFFSET :offset")
-    suspend fun refsByIntroOrder(maxLevel: Int, limit: Int, offset: Int): List<CharacterRefRow>
+    /**
+     * La file de découverte des caractères, **les caractères à écrire d'abord**.
+     *
+     * L'ordre d'introduction ([CharacterEntity.introOrder]) reste ce qu'il a toujours été : niveau,
+     * puis composants avant composés, puis nombre de traits. On ne le réordonne pas en base — sa
+     * contrainte topologique est une contrainte d'écriture qu'on veut garder intacte. Ce qui passe
+     * devant, c'est la **demande du standard** : ce que le HSK exigera de tracer d'ici au niveau
+     * visé s'apprend avant ce qu'il ne fera jamais que lire. Les deux groupes gardent l'ordre
+     * d'introduction en interne.
+     *
+     * `goalLevel` est le niveau visé et non le niveau courant : au HSK 1, où le standard ne demande
+     * aucun tracé, c'est ce qui fait travailler d'abord les 95 caractères que le HSK 2 exigera.
+     */
+    @Query(
+        """SELECT id, level, writeLevel, introOrder, strokeCount FROM characters
+           WHERE level <= :maxLevel
+           ORDER BY CASE WHEN writeLevel IS NOT NULL AND writeLevel <= :goalLevel THEN 0 ELSE 1 END,
+                    introOrder
+           LIMIT :limit OFFSET :offset"""
+    )
+    suspend fun refsByIntroOrder(maxLevel: Int, goalLevel: Int, limit: Int, offset: Int): List<CharacterRefRow>
 
-    @Query("SELECT id, level, introOrder, strokeCount FROM characters WHERE id IN (:ids)")
+    /**
+     * Les caractères dont le standard exige le tracé d'ici à ce niveau, tous niveaux confondus.
+     *
+     * Pour les écrans qui partent des états de progression — lesquels ne portent aucune notion
+     * d'exigence, les deux bases étant séparées — et ont besoin de savoir, caractère par
+     * caractère, sur quelle compétence le juger.
+     */
+    @Query("SELECT id FROM characters WHERE writeLevel IS NOT NULL AND writeLevel <= :goalLevel")
+    suspend fun writeDemandedIds(goalLevel: Int): List<String>
+
+    /** Tous les caractères d'un niveau, pour savoir ce que ce niveau exige de chacun. */
+    @Query("SELECT id, level, writeLevel, introOrder, strokeCount FROM characters WHERE level = :level ORDER BY introOrder")
+    suspend fun refsOfLevel(level: Int): List<CharacterRefRow>
+
+    @Query("SELECT id, level, writeLevel, introOrder, strokeCount FROM characters WHERE id IN (:ids)")
     suspend fun refsFor(ids: List<String>): List<CharacterRefRow>
 
-    @Query("SELECT id, glyph, level, introOrder FROM characters WHERE level = :level ORDER BY introOrder")
+    @Query("SELECT id, glyph, level, writeLevel, introOrder FROM characters WHERE level = :level ORDER BY introOrder")
     suspend fun cellsForLevelOnce(level: Int): List<CharacterCell>
-
-    @Query("SELECT COUNT(*) FROM characters WHERE level = :level")
-    suspend fun countForLevel(level: Int): Int
 
     /**
      * Nombre de traits moyen des caractères jusqu'à ce niveau.
@@ -185,7 +253,7 @@ interface CatalogDao {
     /**
      * Longueur moyenne, en caractères, des mots qui portent une carte jusqu'à ce niveau.
      *
-     * Mêmes filtres que [countWordCardsForLevel], à l'exception du niveau des caractères : la
+     * Mêmes filtres que [wordCardsOfLevel], à l'exception du niveau des caractères : la
      * moyenne d'une longueur supporte les quatre mots dont un caractère déborde du niveau, là où
      * un total exigé ne le pouvait pas.
      */
@@ -213,15 +281,14 @@ interface CatalogDao {
      *   simplement plus la route.
      */
     @Query(
-        """SELECT COUNT(*) FROM (
-               SELECT v.id FROM vocabulary v
-               INNER JOIN character_words w ON w.vocabId = v.id
-               INNER JOIN characters c ON c.id = w.charId
-               WHERE v.level = :level AND v.glossable = 1 AND LENGTH(v.hanzi) > 1
-               GROUP BY v.id HAVING MAX(c.level) <= :level
-           )"""
+        """SELECT v.id, v.level, LENGTH(v.hanzi) AS charCount, MIN(CASE WHEN c.writeLevel IS NOT NULL AND c.writeLevel <= :goalLevel THEN 1 ELSE 0 END) AS written
+           FROM vocabulary v
+           INNER JOIN character_words w ON w.vocabId = v.id
+           INNER JOIN characters c ON c.id = w.charId
+           WHERE v.level = :level AND v.glossable = 1 AND LENGTH(v.hanzi) > 1
+           GROUP BY v.id, v.level, v.hanzi HAVING MAX(c.level) <= :level"""
     )
-    suspend fun countWordCardsForLevel(level: Int): Int
+    suspend fun wordCardsOfLevel(level: Int, goalLevel: Int): List<WordRefRow>
 
     /**
      * Gloses d'autres caractères du même niveau, dont une carte de reconnaissance tire ses
@@ -239,6 +306,22 @@ interface CatalogDao {
            WHERE level = :level AND id != :exclude ORDER BY RANDOM() LIMIT :limit"""
     )
     suspend fun rivalMeanings(level: Int, exclude: String, limit: Int): List<String>
+
+    /**
+     * Le pendant de [rivalMeanings] pour le vocabulaire, qui reçoit lui aussi des cartes de
+     * reconnaissance depuis qu'un mot dont les caractères ne sont pas tous demandés à l'écrit ne
+     * peut plus se tracer.
+     *
+     * Les mots non glossables en sont écartés : la glose d'une particule ne se distingue pas
+     * assez de celle d'une autre pour faire un leurre honnête — et ces mots-là n'ont de toute
+     * façon jamais de carte.
+     */
+    @Query(
+        """SELECT meanings FROM vocabulary
+           WHERE level = :level AND id != :exclude AND glossable = 1
+           ORDER BY RANDOM() LIMIT :limit"""
+    )
+    suspend fun rivalWordMeanings(level: Int, exclude: String, limit: Int): List<String>
 
     @Query(
         """SELECT v.* FROM vocabulary v
@@ -271,22 +354,29 @@ interface CatalogDao {
      * seul ne marcherait pas — c'est une chaine, donc `vocab-hsk-100` y précède `vocab-hsk-2`.
      */
     @Query(
-        """SELECT v.id, v.level, LENGTH(v.hanzi) AS charCount FROM vocabulary v
+        """SELECT v.id, v.level, LENGTH(v.hanzi) AS charCount, MIN(CASE WHEN c.writeLevel IS NOT NULL AND c.writeLevel <= :goalLevel THEN 1 ELSE 0 END) AS written
+           FROM vocabulary v
            INNER JOIN character_words w ON w.vocabId = v.id
            INNER JOIN characters c ON c.id = w.charId
            WHERE v.level <= :maxLevel AND v.glossable = 1 AND LENGTH(v.hanzi) > 1
            GROUP BY v.id, v.level, v.hanzi
            ORDER BY v.level, MAX(c.introOrder), v.id LIMIT :limit OFFSET :offset"""
     )
-    suspend fun wordRefsByLevel(maxLevel: Int, limit: Int, offset: Int): List<WordRefRow>
+    suspend fun wordRefsByLevel(maxLevel: Int, goalLevel: Int, limit: Int, offset: Int): List<WordRefRow>
 
     /**
      * Pendant de [refsFor] pour le vocabulaire : de quoi retrouver la taille d'un mot désigné par
      * son seul identifiant. `charCount` se lit sur l'écriture, comme dans [wordRefsByLevel], et
      * non sur les lignes de jointure : 妈妈 n'en tient qu'une pour deux cases.
      */
-    @Query("SELECT id, level, LENGTH(hanzi) AS charCount FROM vocabulary WHERE id IN (:ids)")
-    suspend fun wordRefsFor(ids: List<String>): List<WordRefRow>
+    @Query(
+        """SELECT v.id, v.level, LENGTH(v.hanzi) AS charCount, MIN(CASE WHEN c.writeLevel IS NOT NULL AND c.writeLevel <= :goalLevel THEN 1 ELSE 0 END) AS written
+           FROM vocabulary v
+           INNER JOIN character_words w ON w.vocabId = v.id
+           INNER JOIN characters c ON c.id = w.charId
+           WHERE v.id IN (:ids) GROUP BY v.id, v.level, v.hanzi"""
+    )
+    suspend fun wordRefsFor(ids: List<String>, goalLevel: Int): List<WordRefRow>
 
     /**
      * De quoi écrire un objet à l'écran quand on ne connaît que son identifiant.
@@ -315,18 +405,21 @@ interface CatalogDao {
      * autres n'y seraient que des cases grises impossibles à faire changer de couleur.
      */
     @Query(
-        """SELECT v.id, v.hanzi, v.pinyin, v.meanings, v.level FROM vocabulary v
+        """SELECT v.id, v.hanzi, v.pinyin, v.meanings, v.level,
+                  MIN(CASE WHEN c.writeLevel IS NOT NULL AND c.writeLevel <= :goalLevel THEN 1 ELSE 0 END) AS written
+           FROM vocabulary v
            INNER JOIN character_words w ON w.vocabId = v.id
            INNER JOIN characters c ON c.id = w.charId
            WHERE v.level = :level AND v.glossable = 1 AND LENGTH(v.hanzi) > 1
            GROUP BY v.id, v.hanzi, v.pinyin, v.meanings, v.level
            ORDER BY MAX(c.introOrder), v.id"""
     )
-    fun wordCellsForLevel(level: Int): Flow<List<WordCell>>
+    fun wordCellsForLevel(level: Int, goalLevel: Int): Flow<List<WordCell>>
 
     /** Les caractères du mot, dans l'ordre d'écriture : une case de tracé par ligne rendue. */
     @Query(
-        """SELECT c.id, c.glyph, c.level, c.pinyin, c.meanings, c.strokeCount, c.radical, c.decomposition
+        """SELECT c.id, c.glyph, c.level, c.writeLevel, c.pinyin, c.meanings, c.strokeCount,
+                  c.radical, c.decomposition
            FROM characters c INNER JOIN character_words w ON w.charId = c.id
            WHERE w.vocabId = :id ORDER BY w.position"""
     )
@@ -341,7 +434,7 @@ interface CatalogDao {
      * case — le mot était validé sans avoir été écrit en entier.
      */
     @Query(
-        """SELECT id, glyph, level, pinyin, meanings, strokeCount, radical, decomposition
+        """SELECT id, glyph, level, writeLevel, pinyin, meanings, strokeCount, radical, decomposition
            FROM characters WHERE glyph IN (:glyphs)"""
     )
     suspend fun detailsForGlyphs(glyphs: List<String>): List<CharacterDetail>
@@ -430,7 +523,7 @@ interface CatalogDao {
         CharacterEntity::class, CharacterGraphicsEntity::class, VocabularyEntity::class,
         CharacterWordEntity::class, SentenceEntity::class, SentenceItemEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class CatalogDatabase : RoomDatabase() {

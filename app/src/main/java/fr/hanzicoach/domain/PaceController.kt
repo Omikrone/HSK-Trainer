@@ -156,4 +156,29 @@ object PaceController {
             reason = reason
         )
     }
+
+    /**
+     * Ce que les mesures disent, **sans bouger d'un cran** : le rythme du jour est déjà arrêté.
+     *
+     * C'est ce que lisent les écrans quand ils rouvrent une journée déjà résolue. Le motif et les
+     * deux mesures restent ceux du moment — c'est bien à cela qu'ils servent —, mais le rythme,
+     * lui, ne change pas : « un cran par jour » vaudrait sinon un cran par ouverture de
+     * l'application, et une séance terminée le matin se rouvrirait l'après-midi sur des cartes
+     * neuves parce qu'on est passé voir les réglages.
+     *
+     * Le plafond d'[Intensity], et lui seul, traverse cette borne. Il le faut : ce n'est pas une
+     * mesure mais une consigne, et quelqu'un qui vient de demander « prudent » doit voir son
+     * rythme redescendre tout de suite. C'est ce qui distingue *ralentir* de *rejuger la journée*,
+     * et l'interface n'offrait longtemps que le second — changer d'intensité remettait l'ancre du
+     * jour à zéro, si bien que le régulateur pouvait **monter** d'un cran, séance déjà faite.
+     * Remettre l'intensité d'origine ne défaisait rien : l'ancre repartait à zéro une seconde
+     * fois, et le rythme montait d'un cran de plus.
+     */
+    fun hold(
+        current: Int,
+        signals: PaceSignals,
+        intensity: Intensity,
+        retention: Double
+    ): PaceDecision = next(current, signals, intensity, retention)
+        .copy(pace = current.coerceIn(MIN_PACE, intensity.maxPace), previous = current)
 }

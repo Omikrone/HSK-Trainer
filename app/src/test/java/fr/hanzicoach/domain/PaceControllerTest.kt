@@ -152,6 +152,47 @@ class PaceControllerTest {
         assertEquals(PaceReason.ROOM, PaceController.next(5, observed, Intensity.NORMAL, .75).reason)
     }
 
+    /**
+     * Le constat ne bouge rien. C'est ce que lisent les écrans quand ils rouvrent une journée déjà
+     * résolue, et c'est le bogue qu'il ferme : changer d'intensité rejugeait la journée en cours,
+     * qui pouvait alors **monter** d'un cran — une séance terminée le matin se rouvrait
+     * l'après-midi sur des cartes neuves, pour être passé voir les réglages.
+     */
+    @Test
+    fun `re-reading a resolved day never moves the pace up`() {
+        val ideal = signals(dueSeconds = 0, reviews = 200, successRate = 1.0)
+        val decision = PaceController.hold(5, ideal, Intensity.SOUTENU, retention)
+        assertEquals(5, decision.pace)
+        assertEquals(0, decision.moved)
+        // Le motif, lui, reste celui du moment : c'est à cela que les écrans servent.
+        assertEquals(PaceReason.ROOM, decision.reason)
+    }
+
+    /**
+     * Et remettre l'intensité d'origine doit rendre le rythme d'origine. C'était le second
+     * symptôme : chaque aller-retour dans les réglages ajoutait un cran de plus, sans retour.
+     */
+    @Test
+    fun `changing the intensity and changing it back leaves the pace where it was`() {
+        val ideal = signals(dueSeconds = 0, reviews = 200, successRate = 1.0)
+        var pace = 5
+        for (intensity in listOf(Intensity.SOUTENU, Intensity.NORMAL, Intensity.SOUTENU, Intensity.NORMAL)) {
+            pace = PaceController.hold(pace, ideal, intensity, retention).pace
+        }
+        assertEquals(5, pace)
+    }
+
+    /**
+     * Le plafond, lui, traverse la borne du jour : ce n'est pas une mesure mais une consigne, et
+     * qui vient de demander « prudent » n'attend pas demain matin pour être ralenti.
+     */
+    @Test
+    fun `the ceiling of a freshly chosen intensity applies the same day`() {
+        val ideal = signals(dueSeconds = 0, reviews = 200, successRate = 1.0)
+        val decision = PaceController.hold(15, ideal, Intensity.PRUDENT, retention)
+        assertEquals(Intensity.PRUDENT.maxPace, decision.pace)
+    }
+
     @Test
     fun `a session with no budget is not a division by zero`() {
         val decision = next(5, signals(dueSeconds = 500, budgetSeconds = 0))

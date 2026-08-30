@@ -22,15 +22,19 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.HanziCoachApp
 import fr.hanzicoach.data.ExamRecord
 import fr.hanzicoach.data.LearningRepository
+import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.data.catalog.CatalogDao
+import fr.hanzicoach.data.progress.LearningStateEntity
 import fr.hanzicoach.data.progress.ProgressDao
 import fr.hanzicoach.data.toDomain
+import fr.hanzicoach.domain.HskDemand
 import fr.hanzicoach.domain.ItemType
 import fr.hanzicoach.domain.LearningState
 import fr.hanzicoach.domain.Skill
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
@@ -75,7 +79,8 @@ data class ProgressUiState(
 class ProgressViewModel(
     private val progress: ProgressDao,
     private val catalog: CatalogDao,
-    private val learning: LearningRepository
+    private val learning: LearningRepository,
+    private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ProgressUiState())
@@ -92,8 +97,21 @@ class ProgressViewModel(
             val states = progress.listStates()
             val events = progress.listEvents()
 
-            val writing = states.filter { it.skill == Skill.WRITING.name }
-            val mastered = writing.count { it.stabilityDays >= LearningState.MASTERED_STABILITY_DAYS }
+            // Ce que le standard exige de chaque caractère, relevé une fois : les états de
+            // progression ne le portent pas, et juger sur l'écriture seule laissait à jamais « en
+            // cours » les caractères que le HSK ne fait que lire — 151 sur 246 au seul HSK 1.
+            val demandsWriting = catalog
+                .writeDemandedIds(HskDemand.horizon(settingsRepository.settings.first().goalLevel))
+                .toSet()
+            fun acquisitionOf(row: LearningStateEntity): Boolean {
+                val demanded = if (row.itemId in demandsWriting) Skill.WRITING else Skill.RECOGNITION
+                return row.skill in HskDemand.satisfiedBy(demanded).map { it.name }
+            }
+
+            val acquisition = states.filter { it.itemType == ItemType.CHARACTER.name && acquisitionOf(it) }
+            val mastered = acquisition
+                .filter { it.stabilityDays >= LearningState.MASTERED_STABILITY_DAYS }
+                .map { it.itemId }.distinct().size
             val struggling = states.filter { it.lapses >= 2 }.map { it.itemId }.distinct().size
 
             // Le compteur « Difficiles » existait, mais ne menait nulle part : il annonçait un
@@ -131,7 +149,7 @@ class ProgressViewModel(
                 .groupBy { it.level }.mapValues { (_, rows) ->
                     val ids = rows.map { it.itemId }.distinct().size
                     val done = rows.filter {
-                        it.skill == Skill.WRITING.name && it.stabilityDays >= LearningState.MASTERED_STABILITY_DAYS
+                        acquisitionOf(it) && it.stabilityDays >= LearningState.MASTERED_STABILITY_DAYS
                     }.map { it.itemId }.distinct().size
                     done to ids
                 }
@@ -139,7 +157,7 @@ class ProgressViewModel(
             _state.value = ProgressUiState(
                 loading = false,
                 mastered = mastered,
-                learning = writing.size - mastered,
+                learning = acquisition.map { it.itemId }.distinct().size - mastered,
                 struggling = struggling,
                 streakDays = streak,
                 minutesStudied = (events.sumOf { it.durationMillis } / 60_000).toInt(),
@@ -199,7 +217,9 @@ class ProgressViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as HanziCoachApp).container
-                ProgressViewModel(container.progress, container.catalog, container.learning)
+                ProgressViewModel(
+                    container.progress, container.catalog, container.learning, container.settings
+                )
             }
         }
     }

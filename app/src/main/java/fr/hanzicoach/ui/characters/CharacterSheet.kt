@@ -77,7 +77,7 @@ class CharacterSheetViewModel(
     fun declareKnown(claim: Claim) {
         val detail = _state.value.detail ?: return
         viewModelScope.launch {
-            val ref = CharacterRef(detail.id, detail.level, 0, detail.strokeCount)
+            val ref = CharacterRef(detail.id, detail.level, detail.writeLevel, 0, detail.strokeCount)
             learning.applyTriage(listOf(Declaration(ref, claim)), Instant.now())
             load(detail.id)
         }
@@ -152,6 +152,20 @@ fun CharacterSheet(
                         state.words.forEach { (hanzi, meaning) -> Text("$hanzi — $meaning") }
                     }
                 }
+            }
+
+            // Ce que le standard exige de ce caractère-ci. C'est la question qu'on se pose en
+            // ouvrant cette fiche depuis la grille — « celui-là, faut-il savoir l'écrire ? » — et
+            // la seule réponse qui ne se devine pas : elle vient des deux listes officielles, pas
+            // du niveau.
+            state.detail?.let { detail ->
+                Text(
+                    detail.writeLevel?.let { "Demandé à l'écrit au HSK $it" }
+                        ?: "Lecture seule : le HSK ne demande jamais de savoir l'écrire",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
             }
 
             SrsStatus(state.states)

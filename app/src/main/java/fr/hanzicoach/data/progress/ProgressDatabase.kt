@@ -235,63 +235,50 @@ interface ProgressDao {
     suspend fun knownItemCount(): Int
 
     /**
-     * Caractères d'un niveau validés : **écrits de mémoire** au moins une fois dans
-     * l'application, et dont l'état d'écriture n'est pas retombé sous le seuil.
+     * Objets validés parmi ceux qu'on désigne : **retrouvés de mémoire** au moins une fois dans
+     * l'application, dans l'une des compétences acceptées, et dont cet état-là n'est pas retombé
+     * sous le seuil.
      *
-     * La compétence est exigée, et pas seulement la réussite. Sans le filtre sur `WRITING`,
-     * n'importe quelle compétence faisait l'affaire : confirmer une déclaration de triage par une
-     * carte de reconnaissance — quatre gloses, une à désigner — validait le caractère, et un HSK 1
-     * entièrement déclaré s'achevait sans qu'un seul trait ait été tracé. Le filtre porte aussi
-     * sur l'évènement : l'état d'écriture d'une déclaration « je sais l'écrire » est amorcé sans
-     * qu'aucun tracé n'ait été demandé, et la réussite d'une autre compétence en aurait tenu lieu.
+     * **Pourquoi une liste d'identifiants** plutôt qu'un niveau. Ce que le standard exige d'un
+     * caractère — le tracé ou la seule reconnaissance — vit dans le catalogue, et les deux bases
+     * ne peuvent pas être jointes par SQLite. C'est donc l'appelant qui apporte le partage,
+     * calculé côté catalogue (voir `LearningRepository.levelStatus`). Un niveau compte au plus
+     * 441 caractères, très en deçà de la limite de variables liées.
+     *
+     * **Pourquoi plusieurs compétences.** Savoir écrire vaut savoir reconnaître (voir
+     * [HskDemand.satisfiedBy]) : un caractère demandé en lecture seule se valide aussi bien par
+     * sa carte de reconnaissance que par un tracé réussi. L'inverse est faux, et l'appelant ne
+     * passe alors que `WRITING`.
+     *
+     * La compétence est exigée, et pas seulement la réussite. Sans ce filtre, n'importe laquelle
+     * faisait l'affaire : confirmer une déclaration de triage par une carte de reconnaissance
+     * validait le tracé, et un HSK 1 entièrement déclaré s'achevait sans qu'un seul trait ait été
+     * tracé. Le filtre porte aussi sur l'évènement, et corrèle les deux : l'état d'écriture d'une
+     * déclaration « je sais l'écrire » est amorcé sans qu'aucun tracé n'ait été demandé, et la
+     * réussite d'une autre compétence en aurait tenu lieu.
      *
      * La réussite passée est exigée en plus de la stabilité courante, sinon cette déclaration
-     * amorcée suffirait à elle seule à faire passer au niveau suivant.
-     *
-     * Les réussites en révision libre ne comptent pas : cette séance-là ne fait pas progresser
-     * l'acquisition, elle entretient ce qui est déjà acquis.
-     *
-     * Le filtre `itemType` est ce qui garde la progression de niveau pilotée par les caractères
-     * seuls : sans lui, les mots et les phrases du niveau feraient franchir le palier bien avant
-     * que les caractères soient sus.
+     * amorcée suffirait à elle seule à faire passer au niveau suivant. Les réussites en révision
+     * libre ne comptent pas : cette séance-là entretient ce qui est acquis, elle ne l'acquiert
+     * pas.
      */
     @Query(
         """SELECT COUNT(DISTINCT s.itemId) FROM learning_states s
-           WHERE s.level = :level AND s.itemType = 'CHARACTER' AND s.skill = 'WRITING'
+           WHERE s.itemId IN (:ids) AND s.skill IN (:skills)
              AND s.stabilityDays >= :minStability
              AND EXISTS (SELECT 1 FROM review_events e
-                         WHERE e.itemId = s.itemId AND e.skill = 'WRITING'
+                         WHERE e.itemId = s.itemId AND e.skill = s.skill
                            AND e.success = 1 AND e.phase <> 'PRACTICE')"""
     )
-    suspend fun countValidatedForLevel(level: Int, minStability: Double): Int
+    suspend fun countValidatedIn(ids: List<String>, skills: List<String>, minStability: Double): Int
 
     /**
-     * Mots d'un niveau validés : **écrits de mémoire** depuis leur sens français au moins une
-     * fois, et dont l'état de production n'est pas retombé sous le seuil.
+     * Objets dont l'apprentissage est **commencé** : un état de l'une de ces compétences existe
+     * déjà, quelle que soit sa solidité.
      *
-     * Exactement les mêmes exigences que pour un caractère, à la compétence près : un niveau HSK
-     * ne se franchit plus sur ses seuls caractères, il demande aussi son vocabulaire. Savoir
-     * tracer 电 et 脑 ne dit pas qu'« ordinateur » s'écrit 电脑, et c'est pourtant la moitié de ce
-     * qu'un niveau enseigne.
-     */
-    @Query(
-        """SELECT COUNT(DISTINCT s.itemId) FROM learning_states s
-           WHERE s.level = :level AND s.itemType = 'WORD' AND s.skill = 'WORD_PRODUCTION'
-             AND s.stabilityDays >= :minStability
-             AND EXISTS (SELECT 1 FROM review_events e
-                         WHERE e.itemId = s.itemId AND e.skill = 'WORD_PRODUCTION'
-                           AND e.success = 1 AND e.phase <> 'PRACTICE')"""
-    )
-    suspend fun countValidatedWordsForLevel(level: Int, minStability: Double): Int
-
-
-    /**
-     * Objets d'un niveau dont l'apprentissage est **commencé** : un état de la compétence qui
-     * enseigne existe déjà, quelle que soit sa solidité.
-     *
-     * À ne pas confondre avec [countValidatedForLevel], qui exige en plus un tracé réussi. Les
-     * deux comptes servent à deux questions différentes : « le niveau est-il acquis ? » se juge
-     * sur la validation, mais « combien reste-t-il à **introduire** ? » se juge ici. Un caractère
+     * À ne pas confondre avec [countValidatedIn], qui exige en plus une réussite. Les deux
+     * comptes servent à deux questions différentes : « le niveau est-il acquis ? » se juge sur la
+     * validation, mais « combien reste-t-il à **introduire** ? » se juge ici. Un caractère
      * déclaré « je sais l'écrire » au triage n'est pas validé — aucune preuve n'a été faite — et
      * ne sera pourtant jamais proposé en découverte : le compter comme neuf faisait facturer une
      * découverte complète à chacun des deux cents caractères d'un triage généreux, et
@@ -299,15 +286,9 @@ interface ProgressDao {
      */
     @Query(
         """SELECT COUNT(DISTINCT itemId) FROM learning_states
-           WHERE level = :level AND itemType = 'CHARACTER' AND skill = 'WRITING'"""
+           WHERE itemId IN (:ids) AND skill IN (:skills)"""
     )
-    suspend fun countStartedForLevel(level: Int): Int
-
-    @Query(
-        """SELECT COUNT(DISTINCT itemId) FROM learning_states
-           WHERE level = :level AND itemType = 'WORD' AND skill = 'WORD_PRODUCTION'"""
-    )
-    suspend fun countStartedWordsForLevel(level: Int): Int
+    suspend fun countStartedIn(ids: List<String>, skills: List<String>): Int
 
     @Upsert suspend fun save(state: LearningStateEntity)
     @Upsert suspend fun saveAll(states: List<LearningStateEntity>)

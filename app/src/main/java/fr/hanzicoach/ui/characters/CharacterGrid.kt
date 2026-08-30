@@ -75,6 +75,17 @@ fun CharacterGridScreen(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
+            // Ce que le standard demande de ce niveau, dit une fois pour toute la grille : le HSK
+            // ne fait tracer qu'une partie de ce qu'il fait lire — aucun caractère au HSK 1, 150
+            // par niveau à partir du HSK 3 — et c'est ici qu'on vient le vérifier.
+            Text(
+                if (state.toWriteCount > 0)
+                    "Le HSK en demande ${state.toWriteCount} à l'écrit ; les autres se lisent " +
+                        "seulement, et portent un point."
+                else "Le HSK ne demande aucun de ces caractères à l'écrit : ils se lisent seulement.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Spacer(Modifier.height(6.dp))
             LinearProgressIndicator(
                 progress = { if (state.cells.isEmpty()) 0f else state.masteredCount.toFloat() / state.cells.size },
@@ -102,8 +113,20 @@ fun CharacterGridScreen(
         ) {
             items(state.cells, key = { it.id }) { cell ->
                 val mastery = state.masteryOf(cell.id)
-                GlyphCell(cell.glyph, masteryColor(mastery), masteryGlyphStyle(mastery)) {
-                    onOpenCharacter(cell.id)
+                // Le point marque ce qui ne se trace pas. C'est le petit signe qui manque le plus
+                // ici : deux cases vertes côte à côte ne veulent pas dire la même chose selon que
+                // le standard exige le tracé ou la seule lecture.
+                Box(contentAlignment = Alignment.TopEnd) {
+                    GlyphCell(cell.glyph, masteryColor(mastery), masteryGlyphStyle(mastery)) {
+                        onOpenCharacter(cell.id)
+                    }
+                    if (!state.demandsWriting(cell)) Box(
+                        Modifier.padding(5.dp).size(6.dp)
+                            .background(
+                                masteryGlyphStyle(mastery).color.copy(alpha = .45f),
+                                androidx.compose.foundation.shape.CircleShape
+                            )
+                    )
                 }
             }
         }

@@ -68,14 +68,25 @@ data class RecognitionCard(
     override val card: Card,
     val glyph: String,
     /**
-     * Lecture du caractère, montrée avec la correction et jamais avant : la question porte sur le
-     * sens, mais on ne quitte pas un caractère sans savoir comment il se dit.
+     * Lecture de l'objet, montrée avec la correction et jamais avant — sauf en découverte, où
+     * c'est justement ce qu'on enseigne : la question porte sur le sens, mais on ne quitte pas un
+     * caractère sans savoir comment il se dit.
      */
     val pinyin: String,
     /** Les propositions dans l'ordre d'affichage, la bonne comprise. */
     val options: List<String>,
     val answer: String,
-    override val level: Int
+    override val level: Int,
+    /**
+     * Tous les sens, et des mots qui emploient le caractère : la matière du temps d'enseignement.
+     *
+     * Une carte de reconnaissance n'en avait pas besoin tant qu'elle ne servait qu'à interroger.
+     * Elle enseigne désormais aussi — c'est par elle qu'on découvre les caractères dont le
+     * standard ne demande jamais le tracé —, et une découverte qui poserait la question sans avoir
+     * rien montré ne serait qu'une devinette.
+     */
+    val meanings: String = "",
+    val examples: List<String> = emptyList()
 ) : LoadedCard {
     override val strokeCount: Int get() = 1
 }
@@ -357,7 +368,10 @@ class SessionViewModel(
      * Faute de leurres — un niveau qui n'aurait qu'un caractère, ou dont tous partageraient la
      * même glose — la carte est sautée plutôt que posée avec une seule réponse possible.
      */
-    private suspend fun loadRecognition(card: Card): RecognitionCard? {
+    private suspend fun loadRecognition(card: Card): RecognitionCard? =
+        if (card.itemType == ItemType.WORD) loadWordRecognition(card) else loadCharacterRecognition(card)
+
+    private suspend fun loadCharacterRecognition(card: Card): RecognitionCard? {
         val detail = catalog.detail(card.itemId) ?: return null
         val answer = gloss(detail.meanings)
         // On en demande plus que nécessaire : les doublons de glose et la bonne réponse elle-même
@@ -368,8 +382,37 @@ class SessionViewModel(
             .distinct()
             .take(RECOGNITION_OPTIONS - 1)
         if (answer.isBlank() || rivals.isEmpty()) return null
+        // Les exemples ne sont relevés que lorsqu'ils servent, c'est-à-dire quand la carte
+        // enseigne : une révision les afficherait sans que personne ne les lise, et le catalogue
+        // n'a pas à être interrogé pour rien à chaque carte.
+        val examples = if (card.phase.teaches) catalog.wordsContaining(card.itemId, limit = 3)
+            .map { "${it.hanzi} — ${it.meanings.substringBefore(';')}" } else emptyList()
         return RecognitionCard(
-            card, detail.glyph, detail.pinyin, (rivals + answer).shuffled(), answer, detail.level
+            card, detail.glyph, detail.pinyin, (rivals + answer).shuffled(), answer, detail.level,
+            meanings = detail.meanings, examples = examples
+        )
+    }
+
+    /**
+     * Un mot dont le sens est à retrouver parmi quatre.
+     *
+     * C'est la carte des mots que le programme ne fait pas tracer, faute d'en demander tous les
+     * caractères à l'écrit : leur carte de production ferait écrire des caractères que
+     * l'application n'a jamais enseignés. Le mot est montré, son sens se désigne — exactement ce
+     * que teste le HSK aux niveaux où il n'a pas d'épreuve d'écriture.
+     */
+    private suspend fun loadWordRecognition(card: Card): RecognitionCard? {
+        val word = catalog.wordDetail(card.itemId) ?: return null
+        val answer = gloss(word.meanings)
+        val rivals = catalog.rivalWordMeanings(word.level, word.id, RECOGNITION_OPTIONS * 4)
+            .map(::gloss)
+            .filter { it.isNotBlank() && it != answer }
+            .distinct()
+            .take(RECOGNITION_OPTIONS - 1)
+        if (answer.isBlank() || rivals.isEmpty()) return null
+        return RecognitionCard(
+            card, word.hanzi, word.pinyin, (rivals + answer).shuffled(), answer, word.level,
+            meanings = word.meanings
         )
     }
 

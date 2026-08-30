@@ -128,6 +128,10 @@ private fun RecognitionCardContent(loaded: RecognitionCard, index: Int, mode: Se
     var rejected by remember(key) { mutableStateOf(emptySet<String>()) }
     var solved by remember(key) { mutableStateOf(false) }
     var revealed by remember(key) { mutableStateOf(false) }
+    // Une carte qui enseigne se joue en deux temps, comme la découverte d'un tracé : on montre
+    // d'abord, on demande ensuite. Sans ce premier temps, découvrir un caractère par la
+    // reconnaissance revenait à le faire deviner — la carte n'avait jamais rien montré.
+    var teaching by remember(key) { mutableStateOf(loaded.card.phase.teaches) }
     val answered = solved || revealed
 
     Column(
@@ -139,7 +143,32 @@ private fun RecognitionCardContent(loaded: RecognitionCard, index: Int, mode: Se
         AssistChip({}, { Text("Reconnaissance") })
         Text(loaded.glyph, fontSize = 96.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
 
-        if (answered) {
+        if (teaching) {
+            Text(tonedPinyin(loaded.pinyin), style = MaterialTheme.typography.headlineSmall)
+            Text(
+                loaded.meanings.split(';').joinToString(" · ") { it.trim() },
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center
+            )
+            // Les mots qui l'emploient donnent le contexte que la glose seule ne donne pas : 什 ne
+            // veut rien dire tout seul, 什么 se retient d'un coup.
+            loaded.examples.forEach {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+            Instruction(
+                if (loaded.card.itemType == ItemType.WORD) "Retenez ce mot et son sens."
+                else "Retenez ce caractère et son sens. On ne vous demandera pas de l'écrire."
+            )
+            Button(
+                onClick = { teaching = false; viewModel.restartClock() },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+            ) { Text("J'ai retenu") }
+        } else if (answered) {
             // La lecture accompagne le sens dès que la réponse est donnée : la carte ne
             // l'interroge pas, mais quitter un caractère sans savoir comment il se dit laissait
             // la moitié de ce qu'on vient d'apprendre à la porte.
@@ -160,7 +189,10 @@ private fun RecognitionCardContent(loaded: RecognitionCard, index: Int, mode: Se
                 revealed = revealed
             )
         } else {
-            Instruction("Que veut dire ce caractère ?")
+            Instruction(
+                if (loaded.card.itemType == ItemType.WORD) "Que veut dire ce mot ?"
+                else "Que veut dire ce caractère ?"
+            )
             loaded.options.forEach { option ->
                 val wrong = option in rejected
                 OutlinedButton(

@@ -3,14 +3,32 @@ package fr.hanzicoach.domain
 import java.time.Instant
 import java.util.IdentityHashMap
 
-/** Un caractère candidat, réduit à ce dont le planificateur a besoin. */
-data class CharacterRef(val id: String, val level: Int, val introOrder: Int, val strokeCount: Int)
+/**
+ * Un caractère candidat, réduit à ce dont le planificateur a besoin.
+ *
+ * `level` est le niveau de **lecture**, celui qui fait entrer le caractère dans le programme ;
+ * `writeLevel` celui à partir duquel le standard en exige le tracé, ou `null` s'il ne l'exige
+ * jamais. C'est [HskDemand] qui tranche entre les deux ce que la carte de découverte demandera.
+ */
+data class CharacterRef(
+    val id: String,
+    val level: Int,
+    val writeLevel: Int?,
+    val introOrder: Int,
+    val strokeCount: Int
+)
 
 /**
  * Un mot candidat. `charCount` est le nombre de cases à tracer, donc ce qui fait le coût de la
  * carte : le tracé d'un mot de trois caractères prend trois fois celui d'un mot d'un caractère.
  */
-data class WordRef(val id: String, val level: Int, val charCount: Int)
+data class WordRef(
+    val id: String,
+    val level: Int,
+    val charCount: Int,
+    /** Le mot se trace, parce que tous ses caractères sont demandés à l'écrit (voir [HskDemand]). */
+    val written: Boolean = true
+)
 
 /** Une phrase à trou candidate. */
 data class SentenceRef(val id: String, val level: Int)
@@ -60,6 +78,12 @@ data class PlannerInput(
     val newWordsPerDay: Int,
     val newSentencesPerDay: Int,
     val targetLevel: Int,
+    /**
+     * Niveau jusqu'auquel la demande d'écriture du standard se lit, déjà replié par
+     * [HskDemand.horizon]. C'est lui qui décide si un caractère neuf s'apprend en le traçant ou
+     * en le reconnaissant.
+     */
+    val goalLevel: Int = LevelProgression.LAST_LEVEL,
     /** États FSRS existants, toutes natures et compétences confondues. */
     val states: List<LearningState>,
     /** Caractères déclarés connus au triage et pas encore vérifiés. */
@@ -228,11 +252,23 @@ class DailySessionPlanner(
         val discovered = playedByPhase[Phase.DISCOVERY].orEmpty()
         cards += discoveryCards(
             listOf(
+                // La compétence d'une découverte n'est plus donnée d'avance : elle est celle que
+                // le standard exige de cet objet-là (voir [HskDemand]). Un caractère que le HSK ne
+                // fait que lire s'apprend en le reconnaissant, et un mot dont les caractères ne
+                // sont pas tous demandés à l'écrit ne peut pas se tracer case par case.
                 discovered.filter { it.itemType == ItemType.CHARACTER } + newCharacters.map {
-                    Card(it.id, ItemType.CHARACTER, Skill.WRITING, Phase.DISCOVERY, CardCost.discovery(it.strokeCount))
+                    val skill = HskDemand.of(it.writeLevel, input.goalLevel)
+                    Card(
+                        it.id, ItemType.CHARACTER, skill, Phase.DISCOVERY,
+                        CardCost.teaching(ItemType.CHARACTER, skill, it.strokeCount)
+                    )
                 },
                 discovered.filter { it.itemType == ItemType.WORD } + newWords.map {
-                    Card(it.id, ItemType.WORD, Skill.WORD_PRODUCTION, Phase.DISCOVERY, CardCost.wordDiscovery(it.charCount))
+                    val skill = if (it.written) Skill.WORD_PRODUCTION else Skill.RECOGNITION
+                    Card(
+                        it.id, ItemType.WORD, skill, Phase.DISCOVERY,
+                        CardCost.teaching(ItemType.WORD, skill, it.charCount)
+                    )
                 },
                 discovered.filter { it.itemType == ItemType.SENTENCE } +
                     newSentences.map { Card(it.id, ItemType.SENTENCE, Skill.CLOZE, Phase.DISCOVERY, CardCost.CLOZE) }
@@ -268,7 +304,7 @@ class DailySessionPlanner(
                 .sortedByDescending { it.fragility(input.now) }) {
                 if (retaught.size == room) break
                 val size = input.teachingSizes[state.itemId] ?: continue
-                val cost = CardCost.teaching(state.itemType, size)
+                val cost = CardCost.teaching(state.itemType, state.skill, size)
                 if (cost > remaining) continue
                 retaught += Card(state.itemId, state.itemType, state.skill, Phase.RELEARNING, cost)
                 remaining -= cost
@@ -478,7 +514,7 @@ class DailySessionPlanner(
      * rallongerait ou se raccourcirait à chaque interruption.
      */
     private fun costOf(played: PlayedCard): Int =
-        if (played.phase.teaches) CardCost.teaching(played.itemType, played.size)
+        if (played.phase.teaches) CardCost.teaching(played.itemType, played.skill, played.size)
         else CardCost.review(played.skill)
 
     companion object {

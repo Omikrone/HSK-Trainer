@@ -144,11 +144,13 @@ fun SettingsScreen(
             )
 
             Group("Rythme quotidien")
-            // Changer d'intensité rouvre la journée : sans cela le nouveau plafond n'aurait pris
-            // effet que demain, et l'écran aurait continué d'annoncer douze caractères par jour à
-            // quelqu'un qui vient de demander « prudent ».
+            // On change l'intensité, et rien d'autre. Le nouveau plafond s'applique aussitôt —
+            // c'est `LearningRepository.decide` qui s'en charge, à chaque lecture —, mais la
+            // journée en cours n'est pas rejugée pour autant : elle a son rythme, et une séance
+            // déjà faite ne doit pas se rouvrir sur des cartes neuves parce qu'on est passé voir
+            // les réglages.
             IntensitySetting(current.intensity) { value ->
-                viewModel.update { it.copy(intensity = value, paceUpdatedEpochDay = 0) }
+                viewModel.update { it.copy(intensity = value) }
             }
             PaceNote(pace, current.sentencesEnabled)
             SwitchSetting(

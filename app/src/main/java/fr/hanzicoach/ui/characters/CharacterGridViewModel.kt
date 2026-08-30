@@ -12,7 +12,9 @@ import fr.hanzicoach.data.catalog.CharacterCell
 import fr.hanzicoach.data.progress.ItemType
 import fr.hanzicoach.data.progress.MasteryRow
 import fr.hanzicoach.data.progress.ProgressDao
+import fr.hanzicoach.domain.HskDemand
 import fr.hanzicoach.domain.LearningState
+import fr.hanzicoach.domain.LevelProgression
 import fr.hanzicoach.domain.Skill
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
@@ -23,10 +25,18 @@ data class GridUiState(
     val loading: Boolean = true,
     val level: Int = 1,
     val cells: List<CharacterCell> = emptyList(),
-    val mastery: Map<String, Mastery> = emptyMap()
+    val mastery: Map<String, Mastery> = emptyMap(),
+    /** Jusqu'où le standard sera suivi, pour dire de chaque case ce qu'il en exige. */
+    val horizon: Int = LevelProgression.LAST_LEVEL
 ) {
     fun masteryOf(charId: String): Mastery = mastery[charId] ?: Mastery.UNSEEN
     val masteredCount: Int get() = mastery.values.count { it == Mastery.MASTERED }
+
+    /** Le standard demande de savoir tracer ce caractère, et pas seulement de le reconnaître. */
+    fun demandsWriting(cell: CharacterCell): Boolean =
+        HskDemand.of(cell.writeLevel, horizon) == Skill.WRITING
+
+    val toWriteCount: Int get() = cells.count(::demandsWriting)
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -37,6 +47,7 @@ class CharacterGridViewModel(
 ) : ViewModel() {
 
     private val level = MutableStateFlow(1)
+    private val horizon = MutableStateFlow(LevelProgression.LAST_LEVEL)
 
     /**
      * Une seule requête par niveau (~250 à 440 lignes de texte léger), recroisée avec les états
@@ -47,13 +58,16 @@ class CharacterGridViewModel(
         .flatMapLatest { selected ->
             combine(
                 catalog.cellsForLevel(selected),
-                progress.masteryForLevel(selected, ItemType.CHARACTER.name)
-            ) { cells, rows ->
+                progress.masteryForLevel(selected, ItemType.CHARACTER.name),
+                horizon
+            ) { cells, rows, target ->
+                val demand = cells.associate { it.id to HskDemand.of(it.writeLevel, target) }
                 GridUiState(
                     loading = false,
                     level = selected,
                     cells = cells,
-                    mastery = rows.toMastery()
+                    mastery = rows.toMastery(demand),
+                    horizon = target
                 )
             }
         }
@@ -61,7 +75,9 @@ class CharacterGridViewModel(
 
     init {
         viewModelScope.launch {
-            level.value = settingsRepository.settings.first().targetLevel
+            val settings = settingsRepository.settings.first()
+            level.value = settings.targetLevel
+            horizon.value = HskDemand.horizon(settings.goalLevel)
         }
     }
 
@@ -78,22 +94,36 @@ class CharacterGridViewModel(
 }
 
 /**
- * Réduit les états par compétence à une seule couleur par caractère.
+ * Réduit les états par compétence à une seule couleur par objet.
  *
- * L'écriture pèse plus lourd que la reconnaissance ou la prononciation dans le verdict : savoir
- * tracer un caractère implique presque toujours de le reconnaître, l'inverse est faux. Une case
- * verte doit donc vouloir dire « je sais l'écrire », pas « je crois l'avoir déjà vu ».
+ * **La compétence qui tranche est celle que le standard exige**, et non l'écriture partout. Tant
+ * que l'application faisait tracer les 246 caractères du HSK 1, faire trancher l'écriture était
+ * juste : une case verte devait vouloir dire « je sais l'écrire », pas « je crois l'avoir déjà
+ * vu ». Depuis qu'elle suit la liste officielle, 151 de ces caractères ne recevront jamais d'état
+ * d'écriture — les faire juger par elle les laissait orange à vie, quand ils sont acquis au sens
+ * où le HSK l'entend.
+ *
+ * L'écriture reste acceptée là où seule la lecture est demandée : elle la contient (voir
+ * [HskDemand.satisfiedBy]). C'est ce qui rend leur couleur aux caractères tracés sous l'ancien
+ * modèle.
+ *
+ * @param demand ce que le programme attend de chaque objet ; à défaut, l'écriture, qui est
+ *   l'exigence la plus forte.
  */
-internal fun List<MasteryRow>.toMastery(now: Instant = Instant.now()): Map<String, Mastery> =
-    groupBy { it.itemId }.mapValues { (_, rows) ->
+internal fun List<MasteryRow>.toMastery(
+    demand: Map<String, Skill> = emptyMap(),
+    now: Instant = Instant.now()
+): Map<String, Mastery> =
+    groupBy { it.itemId }.mapValues { (itemId, rows) ->
         when {
             rows.any { it.lapses >= 2 } -> Mastery.STRUGGLING
             else -> {
-                // La compétence de production tranche : l'écriture pour un caractère, le tracé
-                // du mot pour un mot. À défaut, c'est la plus fragile qui parle.
-                val production = rows.firstOrNull { it.skill == Skill.WRITING.name }
-                    ?: rows.firstOrNull { it.skill == Skill.WORD_PRODUCTION.name }
-                val reference = production ?: rows.minByOrNull { it.stabilityDays }
+                val accepted = HskDemand.satisfiedBy(demand[itemId] ?: Skill.WRITING)
+                    .map { it.name }
+                // La compétence exigée tranche ; à défaut d'en avoir un état, c'est la plus
+                // fragile de celles qui existent qui parle.
+                val reference = rows.filter { it.skill in accepted }.maxByOrNull { it.stabilityDays }
+                    ?: rows.minByOrNull { it.stabilityDays }
                 val stability = reference?.stabilityDays ?: 0.0
                 when {
                     reference == null -> Mastery.UNSEEN

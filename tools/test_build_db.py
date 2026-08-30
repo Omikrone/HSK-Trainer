@@ -15,7 +15,7 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import build_db  # noqa: E402
 
-SCHEMA = pathlib.Path(__file__).resolve().parents[1] / "app/schemas/fr.hanzicoach.data.catalog.CatalogDatabase/3.json"
+SCHEMA = pathlib.Path(__file__).resolve().parents[1] / "app/schemas/fr.hanzicoach.data.catalog.CatalogDatabase/4.json"
 
 
 def tiny_catalog():
@@ -23,12 +23,16 @@ def tiny_catalog():
     return {
         "characters": [
             {
-                "id": "char-4eba", "glyph": "人", "level": 1, "pinyin": "ren2",
+                # Demandé à l'écrit un niveau plus tard que sa lecture : le cas des 95
+                # caractères du HSK 1 que le HSK 2 exige de savoir tracer.
+                "id": "char-4eba", "glyph": "人", "level": 1, "writeLevel": 2, "pinyin": "ren2",
                 "meanings": ["personne", "humain"],
                 "strokes": ["M 1 1", "M 2 2"],
                 "medians": [[[1, 1], [2, 2]], [[3, 3], [4, 4]]],
             },
             {
+                # Aucun `writeLevel` : un catalogue produit avant que la distinction 认读/书写
+                # n'existe doit encore se compiler, et le caractère passe en lecture seule.
                 "id": "char-597d", "glyph": "好", "level": 2, "pinyin": "hao3",
                 "meanings": ["bien"],
                 "strokes": ["M 1 1", "M 2 2", "M 3 3", "M 4 4", "M 5 5", "M 6 6"],
@@ -128,6 +132,20 @@ class BuildDbTest(unittest.TestCase):
                 for index in entity.get("indices", []):
                     with self.subTest(index=index["name"]):
                         self.assertIn(index["name"], present)
+
+    def test_the_handwriting_level_survives_the_compilation(self):
+        """Ce que le standard demande à l'écrit doit arriver jusqu'à la base, ou l'application
+        refera tracer les 246 caractères du HSK 1 que le HSK n'exige qu'en lecture."""
+        with self.connect() as connection:
+            rows = dict(connection.execute("SELECT glyph, writeLevel FROM characters"))
+        self.assertEqual(2, rows["人"])
+
+    def test_a_character_without_the_field_is_read_only(self):
+        """Même repli que `glossable` : l'absence vaut « jamais demandé à l'écrit », pas une
+        erreur de compilation."""
+        with self.connect() as connection:
+            rows = dict(connection.execute("SELECT glyph, writeLevel FROM characters"))
+        self.assertIsNone(rows["好"])
 
     def test_intro_order_is_a_gapless_sequence_ordered_by_level_then_strokes(self):
         with self.connect() as connection:

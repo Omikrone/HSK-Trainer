@@ -27,6 +27,9 @@ import fr.hanzicoach.data.catalog.CatalogDao
 import fr.hanzicoach.data.catalog.WordCell
 import fr.hanzicoach.data.progress.ItemType
 import fr.hanzicoach.data.progress.ProgressDao
+import fr.hanzicoach.domain.HskDemand
+import fr.hanzicoach.domain.LevelProgression
+import fr.hanzicoach.domain.Skill
 import fr.hanzicoach.ui.CellShape
 import fr.hanzicoach.ui.characters.Mastery
 import fr.hanzicoach.ui.characters.masteryColor
@@ -61,18 +64,25 @@ class WordGridViewModel(
 ) : ViewModel() {
 
     private val level = MutableStateFlow(1)
+    private val horizon = MutableStateFlow(LevelProgression.LAST_LEVEL)
 
-    val state: StateFlow<WordGridUiState> = level
-        .flatMapLatest { selected ->
+    val state: StateFlow<WordGridUiState> = combine(level, horizon, ::Pair)
+        .flatMapLatest { (selected, target) ->
             combine(
-                catalog.wordCellsForLevel(selected),
+                catalog.wordCellsForLevel(selected, target),
                 progress.masteryForLevel(selected, ItemType.WORD.name)
             ) { cells, rows ->
+                // Ce que le programme attend de chaque mot : le tracé s'il demande tous ses
+                // caractères à l'écrit, sa seule reconnaissance sinon. Juger les seconds sur une
+                // production qu'ils n'auront jamais les laissait gris à jamais.
+                val demand = cells.associate {
+                    it.id to if (it.written) Skill.WORD_PRODUCTION else Skill.RECOGNITION
+                }
                 WordGridUiState(
                     loading = false,
                     level = selected,
                     cells = cells,
-                    mastery = rows.toMastery()
+                    mastery = rows.toMastery(demand)
                 )
             }
         }
@@ -80,7 +90,9 @@ class WordGridViewModel(
 
     init {
         viewModelScope.launch {
-            level.value = settingsRepository.settings.first().targetLevel
+            val settings = settingsRepository.settings.first()
+            level.value = settings.targetLevel
+            horizon.value = HskDemand.horizon(settings.goalLevel)
         }
     }
 

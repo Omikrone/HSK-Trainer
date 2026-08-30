@@ -16,8 +16,14 @@ class GoalPlannerTest {
         strokes: Int = 7,
         wordChars: Int = 2,
         toDiscoverChars: Int = chars,
-        toDiscoverWords: Int = words
-    ) = GoalWorkload(chars, words, toDiscoverChars, toDiscoverWords, claims, strokes, wordChars)
+        toDiscoverWords: Int = words,
+        // Par défaut tout se trace : c'est le HSK 3 et au-delà, et c'était la seule façon de
+        // compter tant que l'application ignorait la liste 认读.
+        toDiscoverRead: Int = 0
+    ) = GoalWorkload(
+        chars, words, toDiscoverChars - toDiscoverRead, toDiscoverRead, toDiscoverWords,
+        claims, strokes, wordChars
+    )
 
     @Test
     fun `what is already started is not billed as a discovery`() {

@@ -13,11 +13,19 @@ class DailySessionPlannerTest {
     private val budget = 15 * 60
     private val planner = DailySessionPlanner()
 
-    private fun ref(index: Int, level: Int = 1, strokes: Int = 6) =
-        CharacterRef(id = "char-$index", level = level, introOrder = index, strokeCount = strokes)
+    /**
+     * Un caractère candidat. `writeLevel` vaut son niveau par défaut : le standard en demande donc
+     * le tracé, ce qui est le cas ordinaire à partir du HSK 3 — et ce qu'était tout caractère
+     * avant que l'application ne distingue les deux listes officielles.
+     */
+    private fun ref(index: Int, level: Int = 1, strokes: Int = 6, writeLevel: Int? = level) =
+        CharacterRef(
+            id = "char-$index", level = level, writeLevel = writeLevel, introOrder = index,
+            strokeCount = strokes
+        )
 
-    private fun word(index: Int, level: Int = 1, chars: Int = 2) =
-        WordRef(id = "vocab-$index", level = level, charCount = chars)
+    private fun word(index: Int, level: Int = 1, chars: Int = 2, written: Boolean = true) =
+        WordRef(id = "vocab-$index", level = level, charCount = chars, written = written)
 
     private fun sentence(index: Int, level: Int = 1) =
         SentenceRef(id = "sent-$index", level = level)
@@ -35,6 +43,7 @@ class DailySessionPlannerTest {
         newWordsPerDay: Int = 0,
         newSentencesPerDay: Int = 0,
         targetLevel: Int = 3,
+        goalLevel: Int = LevelProgression.LAST_LEVEL,
         budgetSeconds: Int = budget,
         playedToday: List<PlayedCard> = emptyList(),
         practicedToday: Map<Pair<String, Skill>, Int> = emptyMap(),
@@ -42,7 +51,7 @@ class DailySessionPlannerTest {
     ) = PlannerInput(
         now = now, budgetSeconds = budgetSeconds, newCharsPerDay = newCharsPerDay,
         newWordsPerDay = newWordsPerDay, newSentencesPerDay = newSentencesPerDay,
-        targetLevel = targetLevel,
+        targetLevel = targetLevel, goalLevel = goalLevel,
         states = states, unverifiedClaims = claims, neverSeen = neverSeen,
         neverSeenWords = neverSeenWords, neverSeenSentences = neverSeenSentences,
         introducedToday = introducedToday, introducedWordsToday = introducedWordsToday,
@@ -273,6 +282,108 @@ class DailySessionPlannerTest {
         val full = sessionAfter(emptyList())
         assertTrue("séance trop courte pour le test : ${full.cards.size}", full.cards.size > 12)
         for (stop in listOf(1, 3, 6, 10)) {
+            assertEquals(
+                "reprise après $stop carte(s)",
+                full.cards.drop(stop),
+                sessionAfter(full.cards.take(stop)).cards
+            )
+        }
+    }
+
+    /**
+     * Un caractère que le standard ne fait que lire s'apprend sans tracé.
+     *
+     * C'est le cœur du changement : jusqu'ici toute découverte de caractère était une carte
+     * d'écriture, y compris pour les 151 caractères du HSK 1 dont le standard ne demande jamais
+     * le tracé.
+     */
+    @Test
+    fun `a character the standard only reads is discovered by recognition`() {
+        val plan = planner.plan(
+            input(
+                neverSeen = listOf(ref(1, writeLevel = null), ref(2, writeLevel = 2)),
+                goalLevel = 2,
+                newCharsPerDay = 2
+            )
+        )
+        val discovery = plan.cards.filter { it.phase == Phase.DISCOVERY }
+            .associate { it.itemId to it.skill }
+        assertEquals(Skill.RECOGNITION, discovery["char-1"])
+        assertEquals(Skill.WRITING, discovery["char-2"])
+    }
+
+    /** Et l'exigence se lit jusqu'à l'objectif : viser le HSK 1 ne fait rien tracer du tout. */
+    @Test
+    fun `a lower goal turns a future writing demand back into plain reading`() {
+        val plan = planner.plan(
+            input(neverSeen = listOf(ref(2, writeLevel = 2)), goalLevel = 1, newCharsPerDay = 1)
+        )
+        assertEquals(
+            listOf(Skill.RECOGNITION),
+            plan.cards.filter { it.phase == Phase.DISCOVERY }.map { it.skill }
+        )
+    }
+
+    /**
+     * Une découverte sans tracé coûte moins cher, et la séance doit le savoir : la facturer au
+     * prix d'un tracé aurait rendu une séance deux fois plus courte que le budget demandé.
+     */
+    @Test
+    fun `discovering without tracing costs less than discovering a stroke order`() {
+        val reading = planner.plan(
+            input(neverSeen = listOf(ref(1, strokes = 12, writeLevel = null)), newCharsPerDay = 1)
+        )
+        val tracing = planner.plan(
+            input(neverSeen = listOf(ref(1, strokes = 12, writeLevel = 1)), newCharsPerDay = 1)
+        )
+        assertEquals(CardCost.RECOGNITION_DISCOVERY, reading.estimatedSeconds)
+        assertTrue(tracing.estimatedSeconds > reading.estimatedSeconds)
+    }
+
+    /** Un mot dont les caractères ne se tracent pas tous se reconnaît, il ne se produit pas. */
+    @Test
+    fun `a word whose characters are not all handwritten is discovered by recognition`() {
+        val plan = planner.plan(
+            input(
+                neverSeenWords = listOf(word(1), word(2, written = false)),
+                newCharsPerDay = 0,
+                newWordsPerDay = 2
+            )
+        )
+        val discovery = plan.cards.filter { it.phase == Phase.DISCOVERY }
+            .associate { it.itemId to it.skill }
+        assertEquals(Skill.WORD_PRODUCTION, discovery["vocab-1"])
+        assertEquals(Skill.RECOGNITION, discovery["vocab-2"])
+    }
+
+    /**
+     * Et la reprise du jour reste exacte sur un vivier mêlé : le prix d'une carte déjà jouée se
+     * reconstruit sur sa compétence autant que sur sa nature, sans quoi la séance se rallongerait
+     * à chaque interruption dès qu'elle contient une découverte sans tracé.
+     */
+    @Test
+    fun `resuming a day of mixed discoveries hands back the same order`() {
+        val newChars = listOf(
+            ref(101, strokes = 9, writeLevel = 1), ref(102, strokes = 7, writeLevel = null),
+            ref(103, strokes = 11, writeLevel = 1), ref(104, strokes = 5, writeLevel = null)
+        )
+        fun sessionAfter(done: List<Card>) = planner.plan(
+            input(
+                states = (1..20).map { dueState(it, stability = it * .3) },
+                neverSeen = newChars.filterNot { c -> done.any { it.itemId == c.id } },
+                newCharsPerDay = 4,
+                introducedToday = done.count { it.phase == Phase.DISCOVERY },
+                playedToday = done.map {
+                    played(
+                        it.itemId, skill = it.skill, phase = it.phase, itemType = it.itemType,
+                        size = newChars.firstOrNull { c -> c.id == it.itemId }?.strokeCount ?: 6
+                    )
+                }
+            )
+        )
+        val full = sessionAfter(emptyList())
+        assertTrue("séance trop courte : ${full.cards.size}", full.cards.size > 8)
+        for (stop in listOf(1, 2, 4)) {
             assertEquals(
                 "reprise après $stop carte(s)",
                 full.cards.drop(stop),
@@ -913,6 +1024,14 @@ class DailySessionPlannerTest {
 /** Le scénario qui casserait l'application : un triage massif à l'installation. */
 class TriageLoadTest {
 
+    /** Même convention que dans [DailySessionPlannerTest] : par défaut, le tracé est demandé. */
+    private fun ref(index: Int, level: Int = 1, strokes: Int = 6, writeLevel: Int? = level) =
+        CharacterRef(
+            id = "char-$index", level = level, writeLevel = writeLevel, introOrder = index,
+            strokeCount = strokes
+        )
+
+
     private val start: Instant = Instant.parse("2027-03-01T08:00:00Z")
     private val budget = 15 * 60
     private val planner = DailySessionPlanner()
@@ -925,7 +1044,7 @@ class TriageLoadTest {
      */
     @Test
     fun `six hundred declared characters never blow the daily budget and all get verified`() {
-        val refs = (1..600).map { CharacterRef("char-$it", level = if (it <= 246) 1 else 2, introOrder = it, strokeCount = 8) }
+        val refs = (1..600).map { ref(it, level = if (it <= 246) 1 else 2, strokes = 8) }
         val declarations = refs.map { Declaration(it, Claim.RECOGNISED) }
         val rate = planner.verificationsPerSession(budget)
         val seeded = KnowledgeSeeder.seed(declarations, start, verificationsPerDay = rate)
@@ -948,7 +1067,7 @@ class TriageLoadTest {
                     now = now, budgetSeconds = budget, newCharsPerDay = 5, newWordsPerDay = 0,
                     newSentencesPerDay = 0, targetLevel = 2,
                     states = emptyList(), unverifiedClaims = claims,
-                    neverSeen = (2000..2050).map { CharacterRef("new-$it", 1, it, 6) }
+                    neverSeen = (2000..2050).map { ref(it, level = 1) }
                 )
             )
             assertTrue(
@@ -974,7 +1093,7 @@ class TriageLoadTest {
         for (minutes in listOf(5, 10, 15, 20, 30, 45)) {
             val budget = minutes * 60
             val rate = planner.verificationsPerSession(budget)
-            val refs = (1..rate * 3).map { CharacterRef("char-$it", 1, it, 8) }
+            val refs = (1..rate * 3).map { ref(it, strokes = 8) }
             val claims = refs.map { ClaimedCharacter(it, Claim.RECOGNISED, start) }
             val plan = planner.plan(
                 PlannerInput(

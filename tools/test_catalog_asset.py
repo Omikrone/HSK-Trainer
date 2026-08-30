@@ -17,6 +17,43 @@ class CatalogAssetTest(unittest.TestCase):
         self.assertGreaterEqual(len(self.catalog["vocabulary"]), 5300)
         self.assertEqual(set(range(1, 7)), {row["level"] for row in self.catalog["vocabulary"]})
 
+    def test_the_handwriting_list_is_a_subset_of_the_reading_list(self):
+        """Le standard ne demande jamais d'écrire ce qu'il n'a pas d'abord fait lire.
+
+        C'est ce qui autorise `level` à rester le niveau de lecture, et `writeLevel` à n'être
+        qu'une exigence supplémentaire posée par-dessus."""
+        for row in self.catalog["characters"]:
+            if row["writeLevel"] is not None:
+                self.assertGreaterEqual(row["writeLevel"], row["level"], row["glyph"])
+
+    def test_hsk_one_demands_no_handwriting_at_all(self):
+        """Le chiffre qui a motivé toute la distinction : le HSK 1 fait lire 246 caractères et
+        n'en fait écrire aucun. L'application les faisait tous tracer."""
+        level_one = [row for row in self.catalog["characters"] if row["level"] == 1]
+        self.assertEqual(246, len(level_one))
+        self.assertEqual([], [row["glyph"] for row in level_one if row["writeLevel"] == 1])
+
+    def test_ninety_five_characters_of_hsk_one_are_owed_at_hsk_two(self):
+        """L'écriture retarde d'un niveau, et seulement du HSK 1 au HSK 2 : ces 95 caractères
+        sont ce que l'anticipation fait travailler pendant le HSK 1."""
+        level_one = [row for row in self.catalog["characters"] if row["level"] == 1]
+        self.assertEqual(95, sum(1 for row in level_one if row["writeLevel"] == 2))
+
+    def test_each_level_from_three_demands_its_own_hundred_and_fifty(self):
+        """À partir du HSK 3, les 150 caractères à écrire sont pris dans la liste de lecture du
+        même niveau : plus aucun décalage."""
+        for level in range(3, 7):
+            rows = [row for row in self.catalog["characters"] if row["level"] == level]
+            written = [row["writeLevel"] for row in rows if row["writeLevel"] is not None]
+            self.assertEqual(150, len(written), f"HSK {level}")
+            self.assertEqual({level}, set(written), f"HSK {level}")
+
+    def test_only_a_third_of_the_catalogue_is_ever_handwritten(self):
+        """700 caractères sur 1 940 : c'est la mesure de ce que l'ancien modèle demandait en
+        trop, et le repère qui dira qu'une resynchronisation a changé le standard."""
+        written = [row for row in self.catalog["characters"] if row["writeLevel"] is not None]
+        self.assertEqual(700, len(written))
+
     def test_ids_and_required_fields_are_valid(self):
         rows = self.catalog["characters"] + self.catalog["vocabulary"]
         self.assertEqual(len(rows), len({row["id"] for row in rows}))

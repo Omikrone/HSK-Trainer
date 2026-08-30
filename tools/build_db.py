@@ -18,7 +18,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from extract_decompositions import components_of
 
 DEFAULT_CATALOG = pathlib.Path("data/catalog-v1.json")
-DEFAULT_SCHEMA = pathlib.Path("app/schemas/fr.hanzicoach.data.catalog.CatalogDatabase/3.json")
+DEFAULT_SCHEMA = pathlib.Path("app/schemas/fr.hanzicoach.data.catalog.CatalogDatabase/4.json")
 DEFAULT_OUTPUT = pathlib.Path("app/src/main/assets/catalog.db")
 DEFAULT_DECOMPOSITIONS = pathlib.Path("data/decompositions.json")
 DEFAULT_SENTENCES = pathlib.Path("data/sentences-v1.json")
@@ -119,6 +119,9 @@ def build_rows(catalog, decompositions=None, sentences=None):
             "id": entry["id"],
             "glyph": entry["glyph"],
             "level": entry["level"],
+            # Absent du JSON tant qu'un caractère n'est jamais demandé à l'écrit — et absent de
+            # tout un catalogue produit avant que la distinction 认读/书写 n'existe.
+            "writeLevel": entry.get("writeLevel"),
             "pinyin": entry["pinyin"],
             "meanings": ";".join(entry["meanings"]),
             "strokeCount": len(entry["strokes"]),

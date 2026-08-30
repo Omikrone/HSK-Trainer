@@ -82,7 +82,7 @@ data class TodayUiState(
      */
     val block: SessionBlock? = null,
     /** Niveau HSK en cours et son avancement : il n'est pas choisi, il se franchit. */
-    val level: LevelStatus = LevelStatus(1, 0, 0),
+    val level: LevelStatus = LevelStatus(1, 0, 0, 0, 0),
     /** Les rythmes du jour et ce qui les a décidés, ou `null` tant qu'ils ne sont pas chargés. */
     val pace: PaceExplanation? = null,
     /** L'objectif et son écart au rythme tenu, ou `null` si aucun objectif n'a été fixé. */
@@ -209,7 +209,7 @@ class TodayViewModel(
                 remainingSeconds = plan.estimatedSeconds,
                 knownCount = learning.knownItemCount(),
                 block = SessionSplit(settings.sessionBlocks, input.budgetSeconds).blockOf(plan, spent),
-                level = learning.levelStatus(input.targetLevel),
+                level = learning.levelStatus(input.targetLevel, settings.goalLevel),
                 pace = day.pace,
                 // Lu dans le plan du jour, et non redemandé : c'est le même rythme et les
                 // mêmes réglages que ceux qui viennent de composer la séance affichée juste en
@@ -242,14 +242,14 @@ class TodayViewModel(
         writeSettings { it.copy(sessionMinutes = minutes, dailyBlocks = blocks) }
 
     /**
-     * Change l'intensité, et remet du même coup l'ancre du rythme à zéro.
+     * Lève le plafond d'intensité, sans rejuger la journée en cours.
      *
-     * C'est voulu, et c'est le seul moyen offert par l'interface d'obtenir une décision de rythme
-     * le jour même : sans cela, le nouveau plafond ne s'appliquerait qu'au prochain jour, et le
-     * bouton semblerait n'avoir rien fait.
+     * Le bouton relève le plafond, il n'achète pas un cran : le rythme continue de monter d'un
+     * par jour, à la première ouverture du lendemain. Ce que l'écran montre tout de suite, c'est
+     * l'objectif recalculé — c'est bien ce que ce bouton-ci sert à débloquer, et c'est ce que la
+     * carte affiche juste au-dessus.
      */
-    fun raiseIntensity(intensity: Intensity) =
-        writeSettings { it.copy(intensity = intensity, paceUpdatedEpochDay = 0) }
+    fun raiseIntensity(intensity: Intensity) = writeSettings { it.copy(intensity = intensity) }
 
     private fun writeSettings(change: (fr.hanzicoach.data.UserSettings) -> fr.hanzicoach.data.UserSettings) {
         viewModelScope.launch {
@@ -296,9 +296,17 @@ fun TodayScreen(
         LinearProgressIndicator({ state.level.ratio }, Modifier.fillMaxWidth())
         // Les deux moitiés du niveau, dites séparément : la barre les additionne, mais un niveau
         // se franchit sur les deux, et c'est celle qui traîne qu'on a besoin de voir.
+        // Les trois exigences du niveau, dites séparément. La barre les additionne, mais le HSK
+        // demande trois choses différentes — tracer, reconnaître, savoir le vocabulaire — et c'est
+        // celle qui traîne qu'on a besoin de voir. La part « à écrire » disparaît quand le
+        // standard n'en demande aucune : c'est le cas du HSK 1 pour qui ne vise pas plus haut, et
+        // annoncer « 0 / 0 à écrire » se lirait comme une panne.
         Text(
-            "${state.level.validated} / ${state.level.total} caractères  ·  " +
-                "${state.level.validatedWords} / ${state.level.totalWords} mots" + state.nextLevelNote,
+            buildList {
+                if (state.level.toWrite > 0) add("${state.level.written} / ${state.level.toWrite} à écrire")
+                add("${state.level.read} / ${state.level.toRead} à lire")
+                add("${state.level.validatedWords} / ${state.level.totalWords} mots")
+            }.joinToString("  ·  ") + state.nextLevelNote,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

@@ -110,13 +110,31 @@ class LearningRepository(
      * niveau, mots validés sur mots à carte du niveau. Les totaux viennent du catalogue, les
      * comptes des états de progression.
      */
-    suspend fun levelStatus(level: Int): LevelStatus = LevelStatus(
-        level = level,
-        validated = progress.countValidatedForLevel(level, LearningState.VALIDATED_STABILITY_DAYS),
-        total = characterCount(level),
-        validatedWords = progress.countValidatedWordsForLevel(level, LearningState.VALIDATED_STABILITY_DAYS),
-        totalWords = wordCardCount(level)
-    )
+    suspend fun levelStatus(level: Int, goalLevel: Int): LevelStatus {
+        val horizon = HskDemand.horizon(goalLevel)
+        val (toWrite, toRead) = charactersOf(level)
+            .partition { HskDemand.of(it.writeLevel, horizon) == Skill.WRITING }
+        val (traced, recognised) = wordCardsOf(level, horizon).partition { it.written }
+        return LevelStatus(
+            level = level,
+            written = countValidated(toWrite.map { it.id }, setOf(Skill.WRITING)),
+            toWrite = toWrite.size,
+            read = countValidated(toRead.map { it.id }, HskDemand.satisfiedBy(Skill.RECOGNITION)),
+            toRead = toRead.size,
+            validatedWords = countValidated(traced.map { it.id }, setOf(Skill.WORD_PRODUCTION)) +
+                countValidated(recognised.map { it.id }, HskDemand.satisfiedBy(Skill.RECOGNITION)),
+            totalWords = traced.size + recognised.size
+        )
+    }
+
+    private suspend fun countValidated(ids: List<String>, skills: Set<Skill>): Int =
+        if (ids.isEmpty()) 0
+        else progress.countValidatedIn(
+            ids, skills.map { it.name }, LearningState.VALIDATED_STABILITY_DAYS
+        )
+
+    private suspend fun countStarted(ids: List<String>, skills: Set<Skill>): Int =
+        if (ids.isEmpty()) 0 else progress.countStartedIn(ids, skills.map { it.name })
 
     /**
      * Combien de mots neufs par jour pour que le vocabulaire d'un niveau s'achève en même temps
@@ -134,10 +152,10 @@ class LearningRepository(
      * séance borne ce qui entre réellement, et un mot ne se propose de toute façon qu'une fois
      * tous ses caractères validés.
      */
-    suspend fun wordsPerDay(level: Int, newCharsPerDay: Int): Int {
+    suspend fun wordsPerDay(level: Int, newCharsPerDay: Int, goalLevel: Int): Int {
         if (newCharsPerDay <= 0) return 0
-        val characters = characterCount(level)
-        val words = wordCardCount(level)
+        val characters = charactersOf(level).size
+        val words = wordCardsOf(level, HskDemand.horizon(goalLevel)).size
         if (characters <= 0 || words <= 0) return 0
         return ((newCharsPerDay * words + characters - 1) / characters).coerceAtLeast(1)
     }
@@ -155,22 +173,37 @@ class LearningRepository(
      * bien avant la découverte.
      */
     suspend fun goalWorkload(goalLevel: Int): GoalWorkload {
+        val horizon = HskDemand.horizon(goalLevel)
         var remainingChars = 0
         var remainingWords = 0
-        var toDiscoverChars = 0
+        var toWrite = 0
+        var toRead = 0
         var toDiscoverWords = 0
         for (level in LevelProgression.FIRST_LEVEL..goalLevel) {
-            val status = levelStatus(level)
+            val status = levelStatus(level, goalLevel)
             remainingChars += (status.total - status.validated).coerceAtLeast(0)
             remainingWords += (status.totalWords - status.validatedWords).coerceAtLeast(0)
-            // Ce qui est déjà commencé ne repassera pas par la découverte, validé ou non.
-            toDiscoverChars += (status.total - progress.countStartedForLevel(level)).coerceAtLeast(0)
-            toDiscoverWords += (status.totalWords - progress.countStartedWordsForLevel(level)).coerceAtLeast(0)
+            // Ce qui est déjà commencé ne repassera pas par la découverte, validé ou non. Le reste
+            // se compte séparément selon ce que le standard exige : une découverte d'écriture coûte
+            // deux à trois fois une découverte de reconnaissance, et les mélanger faisait réclamer
+            // une durée de séance calculée comme si tout se traçait.
+            val (written, read) = charactersOf(level)
+                .partition { HskDemand.of(it.writeLevel, horizon) == Skill.WRITING }
+            toWrite += (written.size - countStarted(written.map { it.id }, setOf(Skill.WRITING)))
+                .coerceAtLeast(0)
+            toRead += (read.size - countStarted(read.map { it.id }, HskDemand.satisfiedBy(Skill.RECOGNITION)))
+                .coerceAtLeast(0)
+            val (traced, recognised) = wordCardsOf(level, horizon).partition { it.written }
+            toDiscoverWords += (traced.size - countStarted(traced.map { it.id }, setOf(Skill.WORD_PRODUCTION)))
+                .coerceAtLeast(0)
+            toDiscoverWords += (recognised.size - countStarted(recognised.map { it.id }, HskDemand.satisfiedBy(Skill.RECOGNITION)))
+                .coerceAtLeast(0)
         }
         return GoalWorkload(
             remainingChars = remainingChars,
             remainingWords = remainingWords,
-            toDiscoverChars = toDiscoverChars,
+            toDiscoverWritten = toWrite,
+            toDiscoverRead = toRead,
             toDiscoverWords = toDiscoverWords,
             pendingClaims = pendingVerification().size,
             // Un catalogue amputé rendrait `null` : on retombe alors sur des valeurs qui ne
@@ -261,19 +294,25 @@ class LearningRepository(
     }
 
     /**
-     * Les deux totaux d'un niveau, retenus une fois pour toutes : le catalogue est en lecture
-     * seule, ces comptes ne changent donc jamais d'une séance à l'autre, et ils sont demandés à
-     * chaque ouverture de l'accueil comme de la séance.
+     * Le contenu d'un niveau, retenu une fois pour toutes : le catalogue est en lecture seule, ce
+     * qu'un niveau demande ne change donc jamais d'une séance à l'autre, et il est relu à chaque
+     * ouverture de l'accueil comme de la séance.
+     *
+     * Les caractères sont mémoïsés sur le seul niveau : ce que le standard exige de chacun se
+     * déduit ensuite en Kotlin, ce qui garde le cache juste le jour où l'objectif change. Les mots
+     * ne le peuvent pas — la nature de leur carte dépend de tous leurs caractères, donc de
+     * l'objectif —, d'où la clé double.
      */
-    private val levelTotals = java.util.concurrent.ConcurrentHashMap<Int, Pair<Int, Int>>()
+    private val levelCharacters = java.util.concurrent.ConcurrentHashMap<Int, List<CharacterRefRow>>()
+    private val levelWordCards =
+        java.util.concurrent.ConcurrentHashMap<Pair<Int, Int>, List<WordRefRow>>()
 
-    private suspend fun characterCount(level: Int): Int = totalsOf(level).first
+    private suspend fun charactersOf(level: Int): List<CharacterRefRow> =
+        levelCharacters[level] ?: catalog.refsOfLevel(level).also { levelCharacters[level] = it }
 
-    private suspend fun wordCardCount(level: Int): Int = totalsOf(level).second
-
-    private suspend fun totalsOf(level: Int): Pair<Int, Int> =
-        levelTotals[level] ?: (catalog.countForLevel(level) to catalog.countWordCardsForLevel(level))
-            .also { levelTotals[level] = it }
+    private suspend fun wordCardsOf(level: Int, horizon: Int): List<WordRefRow> =
+        levelWordCards[level to horizon]
+            ?: catalog.wordCardsOfLevel(level, horizon).also { levelWordCards[level to horizon] = it }
 
     /**
      * Niveau HSK travaillé aujourd'hui, avancé si le précédent est terminé.
@@ -294,7 +333,7 @@ class LearningRepository(
         // reparti. Sans objectif, le parcours va jusqu'au HSK 6 comme avant.
         val ceiling = settings.goalLevel.takeIf { it > 0 } ?: LevelProgression.LAST_LEVEL
         while (true) {
-            val next = LevelProgression.next(levelStatus(level), ceiling)
+            val next = LevelProgression.next(levelStatus(level, settings.goalLevel), ceiling)
             if (next == level) break
             level = next
         }
@@ -384,7 +423,7 @@ class LearningRepository(
             settings = resolved,
             explanation = PaceExplanation(
                 charPace = resolved.charPace,
-                wordsPerDay = wordsPerDay(level, resolved.charPace),
+                wordsPerDay = wordsPerDay(level, resolved.charPace, resolved.goalLevel),
                 sentencePace = resolved.effectiveSentencePace,
                 characters = charDecision,
                 sentences = sentenceDecision
@@ -395,19 +434,18 @@ class LearningRepository(
     /**
      * Applique le régulateur, ou se contente de mesurer.
      *
-     * Hors de la première résolution du jour, la décision est ramenée à un constat : mêmes
-     * mesures, même motif, mais aucun mouvement. C'est ce qui permet aux écrans de montrer où en
-     * est la charge à tout moment sans que le rythme ne bouge dix fois dans la journée.
+     * Hors de la première résolution du jour, la décision est ramenée à un constat — mêmes
+     * mesures, même motif, mais aucun cran, et le seul plafond d'intensité pour bouger le rythme.
+     * Voir [PaceController.hold], qui porte le pourquoi.
      */
     private fun decide(
         current: Int,
         signals: PaceSignals,
         settings: UserSettings,
         apply: Boolean
-    ): PaceDecision {
-        val decision = PaceController.next(current, signals, settings.intensity, settings.retention)
-        return if (apply) decision else decision.copy(pace = current, previous = current)
-    }
+    ): PaceDecision =
+        if (apply) PaceController.next(current, signals, settings.intensity, settings.retention)
+        else PaceController.hold(current, signals, settings.intensity, settings.retention)
 
     /**
      * Les caractères déclarés au triage et pas encore confirmés.
@@ -440,6 +478,9 @@ class LearningRepository(
         // écriture de réglages de la passe.
         val day = resolveDay(settings, now, stateRows, pending.toSet())
         val level = day.level
+        // Jusqu'où le standard sera-t-il suivi : c'est l'objectif qui le dit, et c'est ce qui
+        // décide, caractère par caractère, si le programme en demande le tracé (voir [HskDemand]).
+        val horizon = HskDemand.horizon(day.settings.goalLevel)
         val refById = (if (pending.isEmpty()) emptyList() else catalog.refsFor(pending)).associateBy { it.id }
         val unverified = claims.mapNotNull { claim ->
             val ref = refById[claim.charId] ?: return@mapNotNull null
@@ -471,7 +512,7 @@ class LearningRepository(
         // est la seule phase à laquelle cette règle ne s'appliquait pas, faute d'en avoir jamais
         // eu besoin — un caractère vérifié le matin ne pouvait pas être un caractère neuf. Il
         // peut l'être maintenant, et reviendrait donc le jour même par une autre porte.
-        val playedToday = playedToday(startOfToday(now))
+        val playedToday = playedToday(startOfToday(now), horizon)
         val answeredToday = playedToday.mapTo(mutableSetOf()) { it.itemId }
         // Le journal complète les états : un caractère dont l'écriture a déjà été demandée ne
         // redevient jamais neuf, même si son état d'écriture a disparu entre-temps. Les deux
@@ -481,22 +522,30 @@ class LearningRepository(
             .filter { it.itemType == ItemType.CHARACTER.name && it.skill == Skill.WRITING.name }
             .map { it.itemId }
             .toSet() + progress.writtenCharIds() + pending + answeredToday
+        // Et son pendant pour la reconnaissance, depuis qu'un caractère peut s'introduire par elle.
+        // Les deux portes ne se ferment pas au même moment : reconnaître un caractère n'empêche pas
+        // de devoir encore apprendre à le tracer — c'est même le cas ordinaire d'une déclaration de
+        // triage —, mais savoir le tracer dispense de le découvrir en reconnaissance.
+        val recognitionCovered = writingCovered + stateRows
+            .filter { it.itemType == ItemType.CHARACTER.name && it.skill == Skill.RECOGNITION.name }
+            .map { it.itemId }
         val seenWords = stateRows.filter { it.itemType == ItemType.WORD.name }.map { it.itemId }.toSet()
+        // Les mots déjà travaillés **en production**. Comme pour les caractères, chaque exigence a
+        // sa porte : un mot rencontré en reconnaissance reste à découvrir en production le jour où
+        // l'objectif monte et fait entrer ses caractères dans la liste 书写. Un seul ensemble
+        // « déjà vu » l'aurait laissé pour toujours du mauvais côté de la validation du niveau.
+        val producedWords = stateRows
+            .filter { it.itemType == ItemType.WORD.name && it.skill == Skill.WORD_PRODUCTION.name }
+            .map { it.itemId }
+            .toSet()
         val seenSentences = stateRows.filter { it.itemType == ItemType.SENTENCE.name }.map { it.itemId }.toSet()
-        val validatedWords = stateRows.asSequence()
-            .filter { it.itemType == ItemType.WORD.name }
-            .filter { it.stabilityDays >= LearningState.VALIDATED_STABILITY_DAYS }
-            .map { it.itemId }
-            .toSet()
 
-        // Les caractères que l'utilisateur sait tracer. C'est la clé du déblocage des mots :
-        // proposer 电脑 avant de savoir écrire 电 et 脑 reviendrait à faire découvrir deux
-        // caractères sous couvert de vocabulaire, hors du quota prévu pour cela.
-        val writtenChars = stateRows.asSequence()
-            .filter { it.itemType == ItemType.CHARACTER.name && it.skill == Skill.WRITING.name }
-            .filter { it.stabilityDays >= LearningState.VALIDATED_STABILITY_DAYS }
-            .map { it.itemId }
-            .toSet()
+        // Ce que la journée a enseigné ne débloque rien avant demain : c'est ce qui garde la file
+        // de découverte identique d'une reprise à l'autre (voir [Unlocking]).
+        val taughtToday = Unlocking.taughtToday(playedToday)
+        val validatedWords = Unlocking.words(states, taughtToday)
+        val writtenChars = Unlocking.charactersWritten(states, taughtToday)
+        val acquiredChars = Unlocking.charactersAcquired(states, taughtToday)
 
         val pace = day.explanation
 
@@ -507,19 +556,22 @@ class LearningRepository(
             newWordsPerDay = pace.wordsPerDay,
             newSentencesPerDay = pace.sentencePace,
             targetLevel = level,
+            goalLevel = horizon,
             states = states,
             unverifiedClaims = unverified,
-            neverSeen = nextNew(level, writingCovered, pace.charPace),
-            neverSeenWords = nextNewWords(level, seenWords, pace.wordsPerDay, writtenChars),
+            neverSeen = nextNew(level, horizon, writingCovered, recognitionCovered, pace.charPace),
+            neverSeenWords = nextNewWords(
+                level, horizon, seenWords, producedWords, pace.wordsPerDay, writtenChars, acquiredChars
+            ),
             neverSeenSentences = nextNewSentences(
-                level, seenSentences, pace.sentencePace, writtenChars, validatedWords
+                level, seenSentences, pace.sentencePace, acquiredChars, validatedWords
             ),
             introducedToday = playedToday.countIntroduced(ItemType.CHARACTER),
             introducedWordsToday = playedToday.countIntroduced(ItemType.WORD),
             introducedSentencesToday = playedToday.countIntroduced(ItemType.SENTENCE),
             playedToday = playedToday,
             practicedToday = practicedToday(startOfToday(now)),
-            teachingSizes = teachingSizes(states, now, answeredToday)
+            teachingSizes = teachingSizes(states, now, answeredToday, horizon)
         ))
     }
 
@@ -534,7 +586,8 @@ class LearningRepository(
     private suspend fun teachingSizes(
         states: List<LearningState>,
         now: Instant,
-        answeredToday: Set<String>
+        answeredToday: Set<String>,
+        horizon: Int
     ): Map<String, Int> {
         val candidates = states.asSequence()
             .filter { it.resists && it.skill.teachable }
@@ -548,7 +601,7 @@ class LearningRepository(
         val wordIds = candidates.filter { it.itemType == ItemType.WORD }.map { it.itemId }
         return buildMap {
             if (charIds.isNotEmpty()) catalog.refsFor(charIds).forEach { put(it.id, it.strokeCount) }
-            if (wordIds.isNotEmpty()) catalog.wordRefsFor(wordIds).forEach { put(it.id, it.charCount) }
+            if (wordIds.isNotEmpty()) catalog.wordRefsFor(wordIds, horizon).forEach { put(it.id, it.charCount) }
         }
     }
 
@@ -572,7 +625,7 @@ class LearningRepository(
      * d'un caractère, le nombre de cases d'un mot. Ces deux relevés-là sont donc les seuls à
      * demander un aller-retour, sur les quelques nouveautés du jour et sur elles seules.
      */
-    private suspend fun playedToday(dayStart: Long): List<PlayedCard> {
+    private suspend fun playedToday(dayStart: Long, horizon: Int): List<PlayedCard> {
         val rows = progress.playedSince(dayStart)
         // Les ré-enseignements y sont aussi : ils se tarifent comme une découverte, donc sur la
         // même mesure. Les oublier ici leur donnait une taille nulle, et la séance du jour se
@@ -582,7 +635,7 @@ class LearningRepository(
         val wordIds = taught.filter { it.itemType == ItemType.WORD.name }.map { it.itemId }.distinct()
         val sizes = buildMap {
             if (charIds.isNotEmpty()) catalog.refsFor(charIds).forEach { put(it.id, it.strokeCount) }
-            if (wordIds.isNotEmpty()) catalog.wordRefsFor(wordIds).forEach { put(it.id, it.charCount) }
+            if (wordIds.isNotEmpty()) catalog.wordRefsFor(wordIds, horizon).forEach { put(it.id, it.charCount) }
         }
         return rows.map {
             PlayedCard(
@@ -600,17 +653,35 @@ class LearningRepository(
      * caractères déjà connus sont dispersés dans le catalogue, donc un simple OFFSET ne suffit
      * pas — mais quelques pages de cent lignes suffisent à en trouver cinq.
      *
-     * @param covered ceux dont l'écriture est déjà prise en charge, à ne pas réintroduire.
+     * L'ordre vient du catalogue, qui place devant ce que le standard demandera à l'écrit d'ici au
+     * niveau visé (voir [CatalogDao.refsByIntroOrder]) : on apprend à tracer les caractères que le
+     * HSK exige avant de se contenter de lire ceux dont il ne demandera jamais le tracé.
+     *
+     * @param writingCovered ceux dont l'écriture est déjà prise en charge.
+     * @param recognitionCovered ceux dont la reconnaissance l'est — un sur-ensemble du précédent.
      */
-    private suspend fun nextNew(targetLevel: Int, covered: Set<String>, count: Int): List<CharacterRef> {
+    private suspend fun nextNew(
+        targetLevel: Int,
+        horizon: Int,
+        writingCovered: Set<String>,
+        recognitionCovered: Set<String>,
+        count: Int
+    ): List<CharacterRef> {
         if (count <= 0) return emptyList()
         val found = mutableListOf<CharacterRef>()
         var offset = 0
         while (found.size < count) {
-            val page = catalog.refsByIntroOrder(targetLevel, PAGE, offset)
+            val page = catalog.refsByIntroOrder(targetLevel, horizon, PAGE, offset)
             if (page.isEmpty()) break
             page.asSequence()
-                .filter { it.id !in covered }
+                // Chaque exigence a sa propre porte : un caractère déjà reconnu reste à découvrir
+                // en écriture si le standard la demande, et un caractère déjà écrit n'a plus rien
+                // à apprendre en reconnaissance.
+                .filterNot {
+                    val covered = if (HskDemand.of(it.writeLevel, horizon) == Skill.WRITING)
+                        writingCovered else recognitionCovered
+                    it.id in covered
+                }
                 .take(count - found.size)
                 .forEach { found += it.toDomain() }
             offset += PAGE
@@ -621,9 +692,14 @@ class LearningRepository(
     /**
      * Les mots débloqués et jamais vus, dans l'ordre du catalogue.
      *
-     * Un mot n'est proposé que si **tous** ses caractères sont validés en écriture. La règle se
-     * vérifie ici et non en SQL : les états vivent dans `progress.db`, la jointure caractère-mot
-     * dans `catalog.db`, et SQLite ne peut pas joindre deux bases distinctes.
+     * Un mot n'est proposé que si **tous** ses caractères sont acquis dans ce que le programme
+     * exige d'eux : validés en écriture si le mot se trace, acquis tout court — écriture ou
+     * reconnaissance — s'il ne se fait que reconnaître. Exiger le tracé partout, comme on l'a
+     * longtemps fait, laissait 103 des 153 mots à carte du HSK 1 définitivement verrouillés dès
+     * lors que l'écriture s'est limitée à la liste officielle, et le niveau ne pouvait plus se
+     * terminer. La règle se vérifie ici et non en SQL : les états vivent dans `progress.db`, la
+     * jointure caractère-mot dans `catalog.db`, et SQLite ne peut pas joindre deux bases
+     * distinctes.
      *
      * Le parcours est paginé pour la même raison que celui des caractères — les mots déjà vus et
      * ceux encore verrouillés sont dispersés dans le catalogue, donc un OFFSET seul ne suffit
@@ -633,26 +709,30 @@ class LearningRepository(
      */
     private suspend fun nextNewWords(
         targetLevel: Int,
+        horizon: Int,
         seen: Set<String>,
+        produced: Set<String>,
         count: Int,
-        writtenChars: Set<String>
+        writtenChars: Set<String>,
+        acquiredChars: Set<String>
     ): List<WordRef> {
-        if (count <= 0 || writtenChars.isEmpty()) return emptyList()
+        if (count <= 0 || acquiredChars.isEmpty()) return emptyList()
         val found = mutableListOf<WordRef>()
         var offset = 0
         var pages = 0
         val budget = MAX_WORD_PAGES + seen.size / PAGE
         while (found.size < count && pages < budget) {
-            val page = catalog.wordRefsByLevel(targetLevel, PAGE, offset)
+            val page = catalog.wordRefsByLevel(targetLevel, horizon, PAGE, offset)
             if (page.isEmpty()) break
-            val candidates = page.filter { it.id !in seen }
+            val candidates = page.filter { if (it.written) it.id !in produced else it.id !in seen }
             val components = if (candidates.isEmpty()) emptyList()
             else catalog.componentsOf(candidates.map { it.id })
             val charsOf = components.groupBy({ it.vocabId }, { it.charId })
             for (candidate in candidates) {
                 if (found.size == count) break
                 val chars = charsOf[candidate.id] ?: continue
-                if (chars.all { it in writtenChars }) found += candidate.toDomain()
+                val required = if (candidate.written) writtenChars else acquiredChars
+                if (chars.all { it in required }) found += candidate.toDomain()
             }
             offset += PAGE
             pages++
@@ -666,9 +746,11 @@ class LearningRepository(
      * Deux conditions, et les deux comptent :
      *
      * - **Tout ce que la phrase emploie est su.** Chaque unité de la phrase — mot ou caractère
-     *   rattrapé par la segmentation — doit avoir tous ses caractères validés en écriture. Sans
-     *   cela la phrase n'est pas lisible, et un exercice sur un texte qu'on ne peut pas lire ne
-     *   mesure rien.
+     *   rattrapé par la segmentation — doit avoir tous ses caractères acquis, en écriture ou en
+     *   reconnaissance. Sans cela la phrase n'est pas lisible, et un exercice sur un texte qu'on
+     *   ne peut pas lire ne mesure rien. La reconnaissance suffit ici parce que c'est de lecture
+     *   qu'il s'agit : la réponse se tape au clavier chinois, qui compose à partir du pinyin, et
+     *   n'a jamais rien demandé au tracé à la main.
      * - **Le mot masqué est produisible.** S'il est glossable, il a eu sa carte de vocabulaire et
      *   celle-ci est validée. S'il ne l'est pas — particule, classificateur —, il n'aura jamais de
      *   carte à lui : c'est justement le rôle des phrases à trou de les enseigner, et savoir en
@@ -681,10 +763,10 @@ class LearningRepository(
         targetLevel: Int,
         seen: Set<String>,
         count: Int,
-        writtenChars: Set<String>,
+        acquiredChars: Set<String>,
         validatedWords: Set<String>
     ): List<SentenceRef> {
-        if (count <= 0 || writtenChars.isEmpty()) return emptyList()
+        if (count <= 0 || acquiredChars.isEmpty()) return emptyList()
         val found = mutableListOf<SentenceRef>()
         var offset = 0
         var pages = 0
@@ -699,8 +781,8 @@ class LearningRepository(
                 val wordIds = itemsBySentence.values.flatten().filter { it.startsWith(VOCAB_PREFIX) }.distinct()
                 val charsByWord = catalog.componentsOf(wordIds).groupBy({ it.vocabId }, { it.charId })
                 fun known(itemId: String): Boolean =
-                    if (itemId.startsWith(VOCAB_PREFIX)) charsByWord[itemId]?.all { it in writtenChars } == true
-                    else itemId in writtenChars
+                    if (itemId.startsWith(VOCAB_PREFIX)) charsByWord[itemId]?.all { it in acquiredChars } == true
+                    else itemId in acquiredChars
                 for (candidate in candidates) {
                     if (found.size == count) break
                     val items = itemsBySentence[candidate.id] ?: continue
@@ -753,26 +835,32 @@ class LearningRepository(
     }
 
     /**
-     * Ouvre la prononciation d'un objet dès qu'on sait l'écrire.
+     * Ouvre la prononciation d'un objet dès qu'on le tient dans ce que le programme en demande.
      *
-     * L'ordre est délibéré : demander le pinyin d'un caractère qu'on ne sait pas encore tracer
-     * ferait deux apprentissages de front. Une fois l'écriture acquise, en revanche, la lecture
-     * n'a plus de raison d'attendre — et c'est la compétence qui manquait à l'appel, le modèle
-     * la prévoyant depuis toujours sans qu'aucun exercice ne l'emploie.
+     * L'ordre est délibéré : demander le pinyin d'un caractère qu'on ne sait pas encore retrouver
+     * ferait deux apprentissages de front. Une fois cette première compétence acquise, en
+     * revanche, la lecture n'a plus de raison d'attendre.
+     *
+     * La compétence qui ouvre la porte n'est plus l'écriture seule. Depuis que le standard ne fait
+     * pas tracer tout ce qu'il fait lire, un caractère en lecture seule n'aura jamais d'état
+     * d'écriture : conditionner la prononciation au tracé aurait privé de carte de prononciation
+     * les 151 caractères du seul HSK 1 que le HSK ne demande qu'en lecture. C'est donc la carte
+     * qui vient d'être validée qui ouvre, quelle qu'elle soit — sauf la prononciation elle-même et
+     * les phrases à trou, qui portent sur autre chose.
      *
      * La première échéance est celle de la révision qui vient : la carte de prononciation arrive
      * ainsi le jour où l'objet devait de toute façon revenir, et n'ajoute aucune journée chargée
-     * là où il n'y en avait pas. Rien n'est amorcé tant que l'écriture n'est pas validée, ni si
+     * là où il n'y en avait pas. Rien n'est amorcé tant que la compétence n'est pas validée, ni si
      * la prononciation a déjà son état — le triage en crée pour tout ce qui est déclaré connu.
      */
     private suspend fun openPinyin(
         card: Card,
-        written: LearningState,
+        acquired: LearningState,
         level: Int,
         states: List<LearningStateEntity>
     ) {
-        if (card.skill != Skill.WRITING && card.skill != Skill.WORD_PRODUCTION) return
-        if (written.stabilityDays < LearningState.VALIDATED_STABILITY_DAYS) return
+        if (card.skill == Skill.TONE || card.skill == Skill.CLOZE) return
+        if (acquired.stabilityDays < LearningState.VALIDATED_STABILITY_DAYS) return
         if (states.any { it.skill == Skill.TONE.name }) return
         progress.save(
             LearningState(
@@ -780,7 +868,7 @@ class LearningRepository(
                 skill = Skill.TONE,
                 itemType = card.itemType,
                 level = level,
-                dueAt = written.dueAt
+                dueAt = acquired.dueAt
             ).toEntity()
         )
     }
@@ -921,8 +1009,8 @@ internal fun LearningState.toEntity() = LearningStateEntity(
     lastReviewEpochMillis = lastReviewAt?.toEpochMilli()
 )
 
-internal fun CharacterRefRow.toDomain() = CharacterRef(id, level, introOrder, strokeCount)
+internal fun CharacterRefRow.toDomain() = CharacterRef(id, level, writeLevel, introOrder, strokeCount)
 
-internal fun WordRefRow.toDomain() = WordRef(id, level, charCount)
+internal fun WordRefRow.toDomain() = WordRef(id, level, charCount, written)
 
 internal fun SentenceRefRow.toDomain() = SentenceRef(id, level)

@@ -21,21 +21,31 @@ data class GoalWorkload(
     val remainingWords: Int,
     /**
      * Ce qui reste à **introduire**, c'est-à-dire ce qui n'a encore aucun état de la compétence
-     * qui enseigne.
+     * que le programme exige, séparé selon cette exigence.
      *
      * Toujours inférieur ou égal au précédent, et c'est la distinction qui donne son prix au
      * calcul : un caractère déclaré « je sais l'écrire » au triage n'est pas validé — rien ne l'a
      * prouvé — mais il ne sera jamais proposé en découverte pour autant, son état existe déjà.
      * Lui facturer une découverte complète réclamait trente-cinq minutes par jour à qui venait de
      * déclarer connaître tout le niveau.
+     *
+     * Les deux moitiés se comptent à part parce qu'elles ne se paient pas au même prix : une
+     * découverte d'écriture coûte deux à trois fois une découverte de reconnaissance (voir
+     * [CardCost]). Les confondre, comme on l'a fait tant que tout se traçait, réclamait une durée
+     * de séance calculée sur le tarif le plus cher pour les trois quarts du programme, qui ne
+     * l'atteindront jamais.
      */
-    val toDiscoverChars: Int,
+    val toDiscoverWritten: Int,
+    val toDiscoverRead: Int,
     val toDiscoverWords: Int,
     /** Déclarations de triage qui attendent encore d'être confirmées par une carte. */
     val pendingClaims: Int,
     val averageStrokes: Int,
     val averageWordChars: Int
 ) {
+    /** Tout ce qui reste à introduire en caractères, les deux exigences réunies. */
+    val toDiscoverChars: Int get() = toDiscoverWritten + toDiscoverRead
+
     val nothingLeft: Boolean
         get() = toDiscoverChars <= 0 && toDiscoverWords <= 0 && pendingClaims <= 0
 }
@@ -114,18 +124,28 @@ object GoalPlanner {
      * HSK 6. Sur un objectif « HSK 3 » pris depuis zéro, le ratio du seul niveau 3 surestimait le
      * vocabulaire des deux premiers de moitié.
      */
-    private fun discoverySeconds(workload: GoalWorkload, charPace: Int, wordPace: Int): Int =
-        charPace * CardCost.discovery(workload.averageStrokes) +
+    private fun discoverySeconds(
+        workload: GoalWorkload,
+        writtenPace: Int,
+        readPace: Int,
+        wordPace: Int
+    ): Int =
+        writtenPace * CardCost.discovery(workload.averageStrokes) +
+            readPace * CardCost.RECOGNITION_DISCOVERY +
+            // Le vocabulaire garde le tarif de la production, qui est le plus cher des deux : les
+            // mots qui ne se font que reconnaître ne se distinguent pas ici, et surestimer un peu
+            // vaut mieux que promettre une date sur une séance trop courte.
             wordPace * CardCost.wordDiscovery(workload.averageWordChars)
 
     /** Le budget de séance, en secondes, qu'exige d'introduire tout cela en [daysLeft] jours. */
     private fun requiredSeconds(workload: GoalWorkload, daysLeft: Int): Int {
         val days = daysLeft.coerceAtLeast(1)
-        val charPace = divideUp(workload.toDiscoverChars, days)
+        val writtenPace = divideUp(workload.toDiscoverWritten, days)
+        val readPace = divideUp(workload.toDiscoverRead, days)
         val wordPace = divideUp(workload.toDiscoverWords, days)
         val claimsPerDay = divideUp(workload.pendingClaims, days)
 
-        val fromDiscovery = discoverySeconds(workload, charPace, wordPace) /
+        val fromDiscovery = discoverySeconds(workload, writtenPace, readPace, wordPace) /
             DailySessionPlanner.DISCOVERY_SHARE
         val fromVerification = claimsPerDay * CardCost.RECOGNITION /
             DailySessionPlanner.VERIFICATION_SHARE

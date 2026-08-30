@@ -45,6 +45,17 @@ internal object CardCost {
      */
     const val CLOZE = 20
 
+    /**
+     * Découvrir un objet qu'on n'aura jamais à tracer : lire le glyphe, sa prononciation, ses sens
+     * et un ou deux mots qui l'emploient, puis répondre au choix multiple.
+     *
+     * Le prix ne dépend d'aucune taille — il n'y a pas de trait à apprendre —, d'où une constante
+     * là où la découverte d'écriture a une fonction. Deux fois le prix d'une révision de
+     * reconnaissance, la moitié d'une découverte de caractère à huit traits : c'est bien un temps
+     * d'enseignement, mais le plus court des trois.
+     */
+    const val RECOGNITION_DISCOVERY = 25
+
     private const val DISCOVERY_BASE = 20
     private const val PER_STROKE = 3
     private const val DISCOVERY_MAX = 75
@@ -85,14 +96,19 @@ internal object CardCost {
 
     /**
      * Ce que coûte une carte qui **enseigne** — découverte ou ré-enseignement — pour un objet de
-     * cette nature et de cette taille.
+     * cette nature, enseigné dans cette compétence, et de cette taille.
      *
      * Un ré-enseignement se paie au prix d'une découverte et non d'une révision : il en reprend
-     * exactement le déroulé, modèle montré et repassé avant d'être écrit de mémoire.
+     * exactement le déroulé, modèle montré et repassé avant d'être redemandé de mémoire.
+     *
+     * La compétence est nécessaire depuis que la découverte ne passe plus forcément par le tracé :
+     * ce que le standard ne demande qu'en lecture s'enseigne en le montrant, pas en le faisant
+     * écrire, et la taille — traits, cases — n'y veut alors plus rien dire.
      */
-    fun teaching(itemType: ItemType, size: Int) = when (itemType) {
-        ItemType.CHARACTER -> discovery(size)
-        ItemType.WORD -> wordDiscovery(size)
-        ItemType.SENTENCE -> CLOZE
+    fun teaching(itemType: ItemType, skill: Skill, size: Int) = when {
+        skill == Skill.RECOGNITION -> RECOGNITION_DISCOVERY
+        itemType == ItemType.CHARACTER -> discovery(size)
+        itemType == ItemType.WORD -> wordDiscovery(size)
+        else -> CLOZE
     }
 }

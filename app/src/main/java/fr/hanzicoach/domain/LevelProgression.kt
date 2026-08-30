@@ -14,13 +14,18 @@ package fr.hanzicoach.domain
  */
 data class LevelStatus(
     val level: Int,
-    val validated: Int,
-    val total: Int,
+    /** Caractères du niveau demandés à l'écrit, et ceux d'entre eux qui sont validés. */
+    val written: Int,
+    val toWrite: Int,
+    /** Caractères du niveau demandés en lecture seule, et ceux d'entre eux qui sont validés. */
+    val read: Int,
+    val toRead: Int,
     val validatedWords: Int = 0,
     val totalWords: Int = 0
 ) {
-    /** Les caractères du niveau sont tous validés. */
-    val charactersComplete: Boolean get() = total > 0 && validated >= total
+    /** Tous les caractères du niveau sont acquis, chacun dans ce que le standard exige de lui. */
+    val charactersComplete: Boolean
+        get() = (toWrite + toRead) > 0 && written >= toWrite && read >= toRead
 
     /**
      * Les mots du niveau sont tous validés. Un niveau sans mot à carte — cas qui n'existe pas
@@ -30,6 +35,12 @@ data class LevelStatus(
     val wordsComplete: Boolean get() = totalWords <= 0 || validatedWords >= totalWords
 
     val isComplete: Boolean get() = charactersComplete && wordsComplete
+
+    /** Total des caractères du niveau, les deux exigences réunies. */
+    val total: Int get() = toWrite + toRead
+
+    /** Caractères acquis, les deux exigences réunies. */
+    val validated: Int get() = written + read
 
     /**
      * Avancement du niveau entier, caractères et mots confondus : c'est ce qu'il faut terminer
@@ -58,13 +69,18 @@ data class LevelStatus(
  * la seconde, et le HSK blanc qui doit constater l'arrivée n'aurait plus rien à constater — on
  * l'aurait dépassé avant de l'avoir passé.
  *
- * Un caractère est **validé** quand il a été écrit de mémoire au moins une fois dans
- * l'application et que son état d'écriture n'est pas retombé en réapprentissage (voir
- * [LearningState.VALIDATED_STABILITY_DAYS]) ; un mot l'est aux mêmes conditions, son sens
- * français donné et son écriture retrouvée. C'est bien le tracé qui est exigé de part et
- * d'autre, et non la reconnaissance : celle-ci se demande en désignant une glose parmi quatre,
- * ce qui ne dit rien de ce que l'application enseigne. Une simple déclaration au triage ne suffit
- * pas davantage : elle doit avoir été confirmée par un tracé.
+ * Un objet est **validé** quand il a été retrouvé de mémoire au moins une fois dans
+ * l'application, dans la compétence que le standard exige de lui, et que cet état-là n'est pas
+ * retombé en réapprentissage (voir [LearningState.VALIDATED_STABILITY_DAYS]).
+ *
+ * « La compétence que le standard exige » est ce qui a changé : le HSK publie deux listes par
+ * niveau, et exiger le tracé de tout ce qu'il fait lire réclamait quatre fois le travail du
+ * programme officiel — 246 tracés au HSK 1, là où le standard n'en demande aucun (voir
+ * [HskDemand]). Un caractère demandé à l'écrit se valide donc par l'écrit ; un caractère demandé
+ * en lecture, par sa carte de reconnaissance — ou par son écriture, qui la contient.
+ *
+ * Ce que l'exigence n'a pas cessé d'être, en revanche : une déclaration au triage ne vaut rien
+ * tant qu'une carte ne l'a pas confirmée.
  */
 object LevelProgression {
     const val FIRST_LEVEL = 1
