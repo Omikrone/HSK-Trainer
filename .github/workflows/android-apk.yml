@@ -53,15 +53,20 @@ jobs:
         run: |
           python3 - <<'PY'
           import json, pathlib, sqlite3, sys
-          schema = json.loads(pathlib.Path(
-              "app/schemas/fr.hanzicoach.data.catalog.CatalogDatabase/3.json"
-          ).read_text())["database"]
+          # La version courante est celle du schéma le plus récent exporté par Room à la
+          # compilation : inutile de la mettre à jour ici à chaque migration.
+          dossier = pathlib.Path("app/schemas/fr.hanzicoach.data.catalog.CatalogDatabase")
+          fichier = max(dossier.glob("*.json"), key=lambda f: int(f.stem))
+          schema = json.loads(fichier.read_text())["database"]
           db = next(pathlib.Path("app/build/generated/catalog").glob("catalog.db"))
           with sqlite3.connect(db) as c:
+              version = c.execute("PRAGMA user_version").fetchone()[0]
               stored = c.execute("SELECT identity_hash FROM room_master_table WHERE id = 42").fetchone()
+          if version != schema["version"]:
+              sys.exit(f"version divergente : base={version} schéma={schema['version']}")
           if not stored or stored[0] != schema["identityHash"]:
               sys.exit(f"empreinte divergente : base={stored} schéma={schema['identityHash']}")
-          print("empreinte cohérente :", schema["identityHash"])
+          print(f"catalogue cohérent : v{version} {schema['identityHash']}")
           PY
 
       - name: APK de release minifié
