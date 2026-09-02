@@ -196,7 +196,16 @@ data class SessionUiState(
      * attend » : sans cette distinction, l'écran de fin annonçait une journée terminée alors
      * qu'il en restait les deux tiers.
      */
-    val block: SessionBlock? = null
+    val block: SessionBlock? = null,
+    /**
+     * Échéance réellement inscrite pour la carte qu'on vient de juger, ou `null` tant qu'elle ne
+     * l'est pas — en révision libre, elle le reste : rien n'y est replanifié.
+     *
+     * Elle vient de l'écriture elle-même. La séance la recalculait de son côté sur un état neuf,
+     * et annonçait donc « dans 2 j » à un caractère qui repartait à trois semaines : le seul
+     * chiffre juste est celui que le planificateur vient d'écrire.
+     */
+    val nextDueAt: Instant? = null
 ) {
     private val done: Int get() = index + if (judged) 1 else 0
     val remaining: Int get() = (plan.cards.size - done).coerceAtLeast(0)
@@ -518,6 +527,9 @@ class SessionViewModel(
             // Une carte oubliée revient en fin de séance plutôt que d'être perdue pour la journée.
             plan = if (rating == Rating.AGAIN) planner.requeueFailed(current.plan, loaded.card) else current.plan,
             judged = true,
+            // L'échéance de la carte précédente n'a rien à faire sous celle-ci le temps que
+            // l'écriture rende la sienne.
+            nextDueAt = null,
             answered = current.answered + 1,
             correct = current.correct + if (rating != Rating.AGAIN) 1 else 0,
             secondsSpent = current.secondsSpent + (elapsed / 1000).toInt()
@@ -536,7 +548,7 @@ class SessionViewModel(
             if (mode.isPractice) {
                 learning.recordPractice(loaded.card, rating, attempt, Instant.now())
             } else {
-                learning.record(
+                val next = learning.record(
                     card = loaded.card,
                     rating = rating,
                     attempt = attempt,
@@ -544,6 +556,11 @@ class SessionViewModel(
                     retention = settings.retention,
                     now = Instant.now()
                 )
+                // La conclusion est déjà à l'écran : l'échéance vient s'y poser dès qu'elle est
+                // écrite, et seulement si la carte affichée est toujours celle qu'on vient de
+                // juger — passer à la suivante pendant l'écriture ne doit pas lui coller la date
+                // de la précédente.
+                _state.update { if (it.judged && it.index == judgedIndex) it.copy(nextDueAt = next.dueAt) else it }
             }
         }
     }
@@ -555,7 +572,7 @@ class SessionViewModel(
             // suivante chargée : entre les deux, la carte quittée était comptée deux fois — une
             // fois par son rang, une fois par son jugement —, et le compte des cartes restantes
             // perdait une unité le temps d'un aller-retour en base avant de la retrouver.
-            _state.update { it.copy(index = it.index + 1, judged = false) }
+            _state.update { it.copy(index = it.index + 1, judged = false, nextDueAt = null) }
             loadCurrent()
         }
     }
@@ -581,15 +598,6 @@ class SessionViewModel(
                 failedChecks = failedChecks
             )
         )
-    }
-
-    /** Intervalle qu'entraîne la note déduite, affiché en fin de carte. */
-    fun previewDays(rating: Rating): Long {
-        val loaded = _state.value.loaded ?: return 0
-        val now = Instant.now()
-        val base = LearningState(loaded.card.itemId, loaded.card.skill, loaded.card.itemType, loaded.level)
-        val next = FsrsScheduler().review(base, rating, now)
-        return java.time.Duration.between(now, next.dueAt).toDays().coerceAtLeast(1)
     }
 
     companion object {

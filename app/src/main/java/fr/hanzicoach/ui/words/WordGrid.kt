@@ -28,7 +28,6 @@ import fr.hanzicoach.data.catalog.WordCell
 import fr.hanzicoach.data.progress.ItemType
 import fr.hanzicoach.data.progress.ProgressDao
 import fr.hanzicoach.domain.HskDemand
-import fr.hanzicoach.domain.LevelProgression
 import fr.hanzicoach.domain.Skill
 import fr.hanzicoach.ui.CellShape
 import fr.hanzicoach.ui.characters.Mastery
@@ -64,7 +63,11 @@ class WordGridViewModel(
 ) : ViewModel() {
 
     private val level = MutableStateFlow(1)
-    private val horizon = MutableStateFlow(LevelProgression.LAST_LEVEL)
+
+    /** Suit l'objectif au lieu de le photographier — voir `CharacterGridViewModel.horizon`. */
+    private val horizon = settingsRepository.settings
+        .map { HskDemand.horizon(it.goalLevel) }
+        .distinctUntilChanged()
 
     val state: StateFlow<WordGridUiState> = combine(level, horizon, ::Pair)
         .flatMapLatest { (selected, target) ->
@@ -89,11 +92,7 @@ class WordGridViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WordGridUiState())
 
     init {
-        viewModelScope.launch {
-            val settings = settingsRepository.settings.first()
-            level.value = settings.targetLevel
-            horizon.value = HskDemand.horizon(settings.goalLevel)
-        }
+        viewModelScope.launch { level.value = settingsRepository.settings.first().targetLevel }
     }
 
     fun selectLevel(value: Int) { level.value = value }

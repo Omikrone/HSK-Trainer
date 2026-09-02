@@ -1010,7 +1010,14 @@ private fun Conclusion(
         // parce qu'une carte peut être relue depuis une sauvegarde qui en porte encore.
         Rating.EASY -> "Sans la moindre hésitation." to MaterialTheme.colorScheme.secondary
     }
-    val days = if (practice) 0L else viewModel.previewDays(rating)
+    // L'échéance annoncée est celle qui vient d'être **écrite**, et non une simulation refaite
+    // ici : reconstruire un état FSRS neuf pour l'occasion promettait un ou deux jours à des
+    // cartes replanifiées à trois semaines. Elle arrive avec l'écriture, d'où le temps — bref —
+    // pendant lequel il n'y a encore rien à annoncer.
+    val sessionState by viewModel.state.collectAsStateWithLifecycle()
+    val days = sessionState.nextDueAt?.let {
+        java.time.Duration.between(java.time.Instant.now(), it).toDays().coerceAtLeast(1)
+    }
 
     Column(
         Modifier.fillMaxWidth(),
@@ -1022,7 +1029,11 @@ private fun Conclusion(
             when {
                 // En révision libre, annoncer une échéance serait mentir : rien n'est replanifié.
                 practice -> "Entraînement : votre calendrier de révision reste inchangé"
-                days >= 30 -> "Prochaine révision dans ${days / 30} mois"
+                // Le temps que l'écriture rende l'échéance. Une ligne vide plutôt qu'un chiffre
+                // provisoire : celui d'avant serait faux, et un « … » clignoterait à chaque carte.
+                days == null -> ""
+                days >= 60 -> "Prochaine révision dans ${days / 30} mois"
+                days >= 30 -> "Prochaine révision dans un mois"
                 else -> "Prochaine révision dans $days j"
             },
             style = MaterialTheme.typography.bodySmall,

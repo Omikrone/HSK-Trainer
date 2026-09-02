@@ -47,7 +47,19 @@ class CharacterGridViewModel(
 ) : ViewModel() {
 
     private val level = MutableStateFlow(1)
-    private val horizon = MutableStateFlow(LevelProgression.LAST_LEVEL)
+
+    /**
+     * L'horizon **suit** l'objectif, il ne le photographie pas.
+     *
+     * Il était lu une seule fois à la création du modèle de vue. Changer d'objectif en cours de
+     * route laissait donc la grille peindre selon l'ancien programme jusqu'au prochain démarrage
+     * du processus — et les cases changeaient de couleur « toutes seules », le lendemain, sans
+     * qu'aucune carte n'ait été jouée entre-temps. C'est exactement ce qu'on croit voir quand on
+     * croit avoir oublié un caractère : la grille rattrapait en silence un changement de la veille.
+     */
+    private val horizon = settingsRepository.settings
+        .map { HskDemand.horizon(it.goalLevel) }
+        .distinctUntilChanged()
 
     /**
      * Une seule requête par niveau (~250 à 440 lignes de texte léger), recroisée avec les états
@@ -74,11 +86,10 @@ class CharacterGridViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GridUiState())
 
     init {
-        viewModelScope.launch {
-            val settings = settingsRepository.settings.first()
-            level.value = settings.targetLevel
-            horizon.value = HskDemand.horizon(settings.goalLevel)
-        }
+        // Le niveau, lui, reste une photographie : c'est un onglet, que l'utilisateur déplace
+        // ensuite à la main. Le rebrancher sur les réglages ramènerait la grille à son niveau
+        // visé sous les doigts de qui consulte un autre niveau.
+        viewModelScope.launch { level.value = settingsRepository.settings.first().targetLevel }
     }
 
     fun selectLevel(value: Int) { level.value = value }

@@ -803,8 +803,18 @@ class LearningRepository(
         return found
     }
 
-    /** Applique une note FSRS et journalise la réponse. */
-    suspend fun record(card: Card, rating: Rating, attempt: Attempt, level: Int, retention: Double, now: Instant) {
+    /**
+     * Applique une note FSRS et journalise la réponse.
+     *
+     * @return l'état obtenu, dont la séance tire l'échéance qu'elle annonce. Elle la recalculait
+     *   jusque-là de son côté, à partir d'un état **vierge** : l'aperçu de fin de carte promettait
+     *   donc toujours la première échéance venue — un ou deux jours —, quand la carte repartait en
+     *   réalité à trois semaines. Rendre l'état calculé ici est le seul moyen d'annoncer la date
+     *   qui sera réellement tenue, sans rejouer le moteur une seconde fois.
+     */
+    suspend fun record(
+        card: Card, rating: Rating, attempt: Attempt, level: Int, retention: Double, now: Instant
+    ): LearningState {
         val states = progress.statesFor(card.itemId)
         val existing = states.firstOrNull { it.skill == card.skill.name }
         val current = existing?.toDomain() ?: LearningState(card.itemId, card.skill, card.itemType, level)
@@ -832,6 +842,7 @@ class LearningRepository(
             progress.deleteState(card.itemId, Skill.RECOGNITION.name)
             progress.deleteState(card.itemId, Skill.TONE.name)
         }
+        return next
     }
 
     /**
