@@ -112,14 +112,18 @@ class ProgressViewModel(
             val mastered = acquisition
                 .filter { it.stabilityDays >= LearningState.MASTERED_STABILITY_DAYS }
                 .map { it.itemId }.distinct().size
-            val struggling = states.filter { it.lapses >= 2 }.map { it.itemId }.distinct().size
+            // « Difficiles » compte ce qui l'est encore, pas ce qui l'a été : un oubli ne se
+            // rattrape jamais dans le compteur de FSRS (voir [LearningState.struggling]). Le
+            // compteur et la liste qui le détaille lisent donc la même règle, sur les mêmes états.
+            val progression = states.map { it.toDomain() }
+            val struggling = progression.filter { it.struggling }.map { it.itemId }.distinct().size
 
             // Le compteur « Difficiles » existait, mais ne menait nulle part : il annonçait un
             // nombre sans jamais dire lesquels, alors que c'est la seule chose qu'on veuille en
             // faire. L'ordre suit la même fragilité que celle dont la révision libre tire le sien,
             // sans quoi la carte annoncée ici comme la plus fragile ne serait pas celle que la
             // révision libre pose en premier.
-            val resisting = resisting(states.map { it.toDomain() }, now)
+            val resisting = resisting(progression, now)
 
             // Série : on remonte les jours consécutifs d'activité depuis aujourd'hui.
             val activeDays = events.map { Instant.ofEpochMilli(it.reviewedAt).atZone(zone).toLocalDate() }.toSet()
@@ -179,7 +183,7 @@ class ProgressViewModel(
      */
     private suspend fun resisting(states: List<LearningState>, now: Instant): List<Difficulty> {
         val worst = states
-            .filter { it.lapses >= LAPSES_WORTH_SHOWING }
+            .filter { it.struggling }
             .sortedByDescending { it.fragility(now) }
             .take(SHOWN)
         if (worst.isEmpty()) return emptyList()
@@ -205,9 +209,6 @@ class ProgressViewModel(
     }
 
     companion object {
-        /** En dessous de deux oublis, ce n'est pas encore une difficulté : c'est l'apprentissage. */
-        private const val LAPSES_WORTH_SHOWING = 2
-
         /**
          * Une liste, pas un inventaire. Au-delà d'une dizaine, on ne lit plus : on constate un
          * chiffre, ce que la statistique juste au-dessus dit déjà mieux.

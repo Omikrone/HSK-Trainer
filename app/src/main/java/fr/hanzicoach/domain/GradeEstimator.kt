@@ -13,7 +13,17 @@ data class Attempt(
     /** L'utilisateur a renoncé et demandé la réponse. */
     val revealed: Boolean = false,
     /** Vérifications ratées du caractère entier, quand il a été écrit de mémoire. */
-    val failedChecks: Int = 0
+    val failedChecks: Int = 0,
+    /**
+     * Essais où la lecture était bonne et où seul le ton manquait.
+     *
+     * Ils sont comptés à part parce qu'ils ne valent pas un essai perdu. Retrouver `bu ke qi`
+     * devant 不客气 et se tromper de ton, ce n'est pas ne pas savoir : c'est savoir la moitié de
+     * ce que la carte demande, et la moitié qui manque est justement celle qu'on vient
+     * d'apprendre en lisant la correction. Les mettre sur le même pied qu'une lecture fausse
+     * envoyait au rattrapage quelqu'un qui n'avait jamais cessé de reconnaître le mot.
+     */
+    val toneSlips: Int = 0
 )
 
 /**
@@ -36,6 +46,17 @@ object GradeEstimator {
     /** Au-delà, le caractère n'a pas été retrouvé : il a fini par être recopié. */
     private const val FAILED_CHECKS_FOR_AGAIN = 3
 
+    /**
+     * Ce que pèse un essai manqué, et ce que pèse un ton manqué : deux contre un.
+     *
+     * Le compte se fait en demi-essais pour n'avoir pas à manier de fractions. Un ton manqué
+     * suffit donc encore à faire descendre la carte de « juste du premier coup » à « retrouvé,
+     * mais avec de l'aide » — l'erreur est réelle et l'échéance doit s'en ressentir —, mais il en
+     * faut six pour la renvoyer au rattrapage, là où trois lectures fausses y suffisent.
+     */
+    private const val MISS_WEIGHT = 2
+    private const val TONE_SLIP_WEIGHT = 1
+
     /** Part d'erreurs au-delà de laquelle un tracé n'est plus une hésitation mais un oubli. */
     private const val ERROR_RATE_FOR_AGAIN = .34f
 
@@ -45,9 +66,10 @@ object GradeEstimator {
         // Une vérification ratée porte sur le caractère entier, pas sur un trait : elle ne se
         // rapporte donc pas à un nombre de traits, et se juge en valeur absolue. Trois essais
         // manqués disent la même chose qu'un caractère non retrouvé, qu'il fasse deux traits
-        // ou vingt.
-        if (attempt.failedChecks >= FAILED_CHECKS_FOR_AGAIN) return Rating.AGAIN
-        if (attempt.failedChecks > 0) return Rating.HARD
+        // ou vingt. Un ton manqué compte pour la moitié d'un essai : voir [Attempt.toneSlips].
+        val missed = attempt.failedChecks * MISS_WEIGHT + attempt.toneSlips * TONE_SLIP_WEIGHT
+        if (missed >= FAILED_CHECKS_FOR_AGAIN * MISS_WEIGHT) return Rating.AGAIN
+        if (missed > 0) return Rating.HARD
         if (attempt.hintsUsed > 0 || attempt.wrongStrokes > 0) {
             // Un caractère de vingt traits tolère plus d'hésitations qu'un caractère de deux :
             // on raisonne en proportion, pas en valeur absolue.

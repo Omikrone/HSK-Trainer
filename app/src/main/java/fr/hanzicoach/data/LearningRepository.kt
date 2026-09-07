@@ -381,7 +381,9 @@ class LearningRepository(
 
         val outcomes = progress.outcomesSince(now.minus(PACE_WINDOW_DAYS, ChronoUnit.DAYS).toEpochMilli())
             .associateBy { it.itemType }
-        val nowMillis = now.toEpochMilli()
+        // La journée entière, et non l'instant : c'est l'horizon sur lequel la séance se compose
+        // (voir [PlannerInput.dayEnd]), et le retard doit se chiffrer sur le même.
+        val dayEndMillis = endOfToday(now).toEpochMilli()
 
         // Le retard est chiffré en secondes, avec la table de prix de la séance elle-même : c'est
         // la seule façon de le rapporter à un budget de séance. Les mêmes filtres que la file de
@@ -392,7 +394,7 @@ class LearningRepository(
             val names = types.mapTo(mutableSetOf()) { it.name }
             val dueSeconds = stateRows.asSequence()
                 .filter { it.itemType in names }
-                .filter { it.dueEpochMillis <= nowMillis }
+                .filter { it.dueEpochMillis <= dayEndMillis }
                 .filter { it.level <= level }
                 .filterNot { it.itemId in pendingVerification }
                 .sumOf { CardCost.review(Skill.valueOf(it.skill)) }
@@ -551,6 +553,7 @@ class LearningRepository(
 
         DayPlan(pace = pace, goal = outlookOf(day.settings, pace.charPace, now), input = PlannerInput(
             now = now,
+            dayEnd = endOfToday(now),
             budgetSeconds = settings.sessionMinutes * 60,
             newCharsPerDay = pace.charPace,
             newWordsPerDay = pace.wordsPerDay,
@@ -571,7 +574,7 @@ class LearningRepository(
             introducedSentencesToday = playedToday.countIntroduced(ItemType.SENTENCE),
             playedToday = playedToday,
             practicedToday = practicedToday(startOfToday(now)),
-            teachingSizes = teachingSizes(states, now, answeredToday, horizon)
+            teachingSizes = teachingSizes(states, endOfToday(now), answeredToday, horizon)
         ))
     }
 
@@ -585,15 +588,18 @@ class LearningRepository(
      */
     private suspend fun teachingSizes(
         states: List<LearningState>,
-        now: Instant,
+        dayEnd: Instant,
         answeredToday: Set<String>,
         horizon: Int
     ): Map<String, Int> {
+        // Le même horizon que la séance, et pour la même raison : un objet dont l'échéance tombe
+        // ce soir est ré-enseignable dès ce matin, et sans sa taille il retomberait en révision
+        // ordinaire selon l'heure d'ouverture (voir [PlannerInput.dayEnd]).
         val candidates = states.asSequence()
             .filter { it.resists && it.skill.teachable }
-            .filter { !it.dueAt.isAfter(now) }
+            .filter { !it.dueAt.isAfter(dayEnd) }
             .filterNot { it.itemId in answeredToday }
-            .sortedByDescending { it.fragility(now) }
+            .sortedByDescending { it.fragility(dayEnd) }
             .take(TEACHING_LOOKUP)
             .toList()
         if (candidates.isEmpty()) return emptyMap()
@@ -929,6 +935,17 @@ class LearningRepository(
 
     private fun startOfToday(now: Instant): Long =
         now.atZone(ZoneId.systemDefault()).toLocalDate().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    /**
+     * Le dernier instant de la journée en cours, dans le fuseau de l'appareil.
+     *
+     * C'est l'horizon de la séance du jour (voir [PlannerInput.dayEnd]) : tout ce qui est dû
+     * aujourd'hui en fait partie dès la première ouverture, y compris ce qui n'échoit qu'à
+     * 21 heures.
+     */
+    private fun endOfToday(now: Instant): Instant =
+        now.atZone(ZoneId.systemDefault()).toLocalDate().plusDays(1)
+            .atStartOfDay(ZoneId.systemDefault()).toInstant().minusMillis(1)
 
     /** Le jour courant en jours depuis l'époque, dans le fuseau de l'appareil. */
     private fun today(now: Instant): Long =

@@ -63,6 +63,29 @@ class MasteryTest {
         assertEquals(Mastery.STRUGGLING, rows.toMastery(demand)["char-6765"])
     }
 
+    /**
+     * Le rouge n'est pas une condamnation : il s'efface quand le caractère revient.
+     *
+     * Le compteur d'oublis de FSRS ne redescend jamais. La case ne regardant que lui, un
+     * caractère oublié deux fois en début d'apprentissage restait « en difficulté » pour
+     * toujours — y compris une fois revenu à trois semaines de stabilité, donc maîtrisé au sens
+     * de tout le reste de l'application. Rien de ce que l'utilisateur pouvait faire ne le
+     * ramenait à sa couleur.
+     */
+    @Test
+    fun `un caractere retrouve depuis longtemps quitte le rouge`() {
+        val demand = mapOf("char-6765" to Skill.RECOGNITION)
+        // Deux oublis anciens, mais la reconnaissance tient depuis un mois.
+        val recovered = listOf(row(Skill.RECOGNITION, 30.0, lapses = 2), row(Skill.TONE, 12.0, lapses = 2))
+        assertEquals(Mastery.MASTERED, recovered.toMastery(demand)["char-6765"])
+        // Une semaine de stabilité suffit à sortir du rouge, sans être encore la maîtrise.
+        val holding = listOf(row(Skill.RECOGNITION, 8.0, lapses = 3))
+        assertEquals(Mastery.SOLID, holding.toMastery(demand)["char-6765"])
+        // Tant qu'il ne tient pas, il reste rouge.
+        val shaky = listOf(row(Skill.RECOGNITION, 6.9, lapses = 2))
+        assertEquals(Mastery.STRUGGLING, shaky.toMastery(demand)["char-6765"])
+    }
+
     /** Sans état du tout, la case est vierge — et non « en cours ». */
     @Test
     fun `aucun etat laisse la case non vue`() {

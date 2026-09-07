@@ -144,6 +144,28 @@ class GradeEstimatorTest {
         assertEquals(Rating.HARD, GradeEstimator.estimate(long))
     }
 
+    /**
+     * Un ton manqué n'est pas une lecture manquée : la carte le facture moitié prix.
+     *
+     * Retrouver `ke qi` devant 客气 et se tromper de ton, c'est savoir la moitié de ce que la carte
+     * demande. Trois essais de ce genre envoyaient pourtant la carte au rattrapage, exactement
+     * comme trois lectures fausses.
+     */
+    @Test
+    fun `a tone slip costs half of a missed reading`() {
+        fun pinyin(failed: Int = 0, slips: Int = 0) = Attempt(
+            strokeCount = 3, wrongStrokes = 0, hintsUsed = 0, elapsedMillis = 9_000,
+            failedChecks = failed, toneSlips = slips
+        )
+        // Une erreur reste une erreur : la carte ne peut plus être « juste du premier coup ».
+        assertEquals(Rating.HARD, GradeEstimator.estimate(pinyin(slips = 1)))
+        // Là où trois lectures fausses valent un oubli, il faut six tons manqués.
+        assertEquals(Rating.HARD, GradeEstimator.estimate(pinyin(slips = 5)))
+        assertEquals(Rating.AGAIN, GradeEstimator.estimate(pinyin(slips = 6)))
+        // Les deux comptes s'ajoutent : deux lectures fausses et deux tons manqués font trois.
+        assertEquals(Rating.AGAIN, GradeEstimator.estimate(pinyin(failed = 2, slips = 2)))
+    }
+
     @Test
     fun `three failed checks mean the character was not recalled`() {
         val attempt = Attempt(strokeCount = 12, wrongStrokes = 3, hintsUsed = 1, elapsedMillis = 60_000, failedChecks = 3)

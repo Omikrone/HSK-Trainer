@@ -10,6 +10,9 @@ import java.time.temporal.ChronoUnit
 class DailySessionPlannerTest {
 
     private val now: Instant = Instant.parse("2027-03-01T08:00:00Z")
+
+    /** La fin de la journée dont [now] est le matin : l'horizon sur lequel la séance se compose. */
+    private val endOfDay: Instant = Instant.parse("2027-03-01T23:59:59Z")
     private val budget = 15 * 60
     private val planner = DailySessionPlanner()
 
@@ -47,9 +50,10 @@ class DailySessionPlannerTest {
         budgetSeconds: Int = budget,
         playedToday: List<PlayedCard> = emptyList(),
         practicedToday: Map<Pair<String, Skill>, Int> = emptyMap(),
-        teachingSizes: Map<String, Int> = emptyMap()
+        teachingSizes: Map<String, Int> = emptyMap(),
+        dayEnd: Instant = endOfDay
     ) = PlannerInput(
-        now = now, budgetSeconds = budgetSeconds, newCharsPerDay = newCharsPerDay,
+        now = now, dayEnd = dayEnd, budgetSeconds = budgetSeconds, newCharsPerDay = newCharsPerDay,
         newWordsPerDay = newWordsPerDay, newSentencesPerDay = newSentencesPerDay,
         targetLevel = targetLevel, goalLevel = goalLevel,
         states = states, unverifiedClaims = claims, neverSeen = neverSeen,
@@ -288,6 +292,44 @@ class DailySessionPlannerTest {
                 sessionAfter(full.cards.take(stop)).cards
             )
         }
+    }
+
+    /**
+     * L'heure d'ouverture ne change ni le contenu ni l'ordre de la séance du jour.
+     *
+     * Le symptôme, constaté à l'usage : quitter la séance et y revenir un peu plus tard décalait
+     * la carte qu'on s'attendait à retrouver. La cause n'était pas dans la reprise mais dans
+     * l'échéance. FSRS reporte une carte de `n` jours à l'heure près : une carte révisée hier à
+     * 21 h redevient due aujourd'hui à 21 h, et la séance, composée sur l'instant, ne la voyait
+     * pas le matin. Elle apparaissait en cours de journée et venait se ranger **au milieu** de ce
+     * qu'il restait — les révisions sont ordonnées par stabilité, pas par ordre d'arrivée.
+     *
+     * La journée entière sert donc d'horizon : ce qui est dû aujourd'hui est dans la séance dès
+     * la première ouverture, à quelque heure qu'on l'ouvre.
+     */
+    @Test
+    fun `a card falling due tonight is already in this morning's session`() {
+        val tonight = dueState(1, stability = 1.0).copy(dueAt = now.plus(13, ChronoUnit.HOURS))
+        val states = listOf(tonight) + (2..20).map { dueState(it, stability = it * .5) }
+
+        fun sessionAfter(done: List<Card>, at: Instant) = planner.plan(
+            input(
+                states = states,
+                playedToday = done.map { played(it.itemId, skill = it.skill, phase = it.phase) },
+                dayEnd = endOfDay
+            ).copy(now = at)
+        )
+
+        val morning = sessionAfter(emptyList(), now)
+        assertTrue(
+            "la carte due ce soir doit déjà être dans la séance du matin",
+            morning.cards.any { it.itemId == tonight.itemId }
+        )
+        assertEquals(
+            "reprise le soir : le reste de la séance, dans le même ordre",
+            morning.cards.drop(4),
+            sessionAfter(morning.cards.take(4), now.plus(14, ChronoUnit.HOURS)).cards
+        )
     }
 
     /**
@@ -1064,7 +1106,8 @@ class TriageLoadTest {
                 .map { ClaimedCharacter(it, Claim.RECOGNISED, dueByChar.getValue(it.id)) }
             val plan = planner.plan(
                 PlannerInput(
-                    now = now, budgetSeconds = budget, newCharsPerDay = 5, newWordsPerDay = 0,
+                    now = now, dayEnd = now.plus(1, ChronoUnit.DAYS),
+                    budgetSeconds = budget, newCharsPerDay = 5, newWordsPerDay = 0,
                     newSentencesPerDay = 0, targetLevel = 2,
                     states = emptyList(), unverifiedClaims = claims,
                     neverSeen = (2000..2050).map { ref(it, level = 1) }
@@ -1097,7 +1140,8 @@ class TriageLoadTest {
             val claims = refs.map { ClaimedCharacter(it, Claim.RECOGNISED, start) }
             val plan = planner.plan(
                 PlannerInput(
-                    now = start, budgetSeconds = budget, newCharsPerDay = 0, newWordsPerDay = 0,
+                    now = start, dayEnd = start.plus(1, ChronoUnit.DAYS),
+                    budgetSeconds = budget, newCharsPerDay = 0, newWordsPerDay = 0,
                     newSentencesPerDay = 0, targetLevel = 1,
                     states = emptyList(), unverifiedClaims = claims, neverSeen = emptyList()
                 )

@@ -514,7 +514,7 @@ class SessionViewModel(
      * sur « Continuer » — ne change plus ni la note ni la mesure, et attendre ce geste pour écrire
      * revenait à perdre la carte de qui quitte la séance une fois sa réponse corrigée.
      */
-    fun judge(rating: Rating, failedChecks: Int, hintsUsed: Int) {
+    fun judge(rating: Rating, failedChecks: Int, hintsUsed: Int, toneSlips: Int = 0) {
         val current = _state.value
         val loaded = current.loaded ?: return
         if (judgedIndex == current.index) return
@@ -543,7 +543,8 @@ class SessionViewModel(
                 wrongStrokes = failedChecks,
                 hintsUsed = hintsUsed,
                 elapsedMillis = elapsed,
-                failedChecks = failedChecks
+                failedChecks = failedChecks,
+                toneSlips = toneSlips
             )
             if (mode.isPractice) {
                 learning.recordPractice(loaded.card, rating, attempt, Instant.now())
@@ -582,7 +583,7 @@ class SessionViewModel(
      * séance a compté les essais ratés et les indices, ce qui répond à la question mieux qu'un
      * jugement porté après coup sur son propre souvenir. Le temps, lui, n'y entre plus.
      */
-    fun deducedRating(failedChecks: Int, hintsUsed: Int, revealed: Boolean): Rating {
+    fun deducedRating(failedChecks: Int, hintsUsed: Int, revealed: Boolean, toneSlips: Int = 0): Rating {
         val loaded = _state.value.loaded ?: return Rating.GOOD
         // La carte est jugée maintenant : l'heure est retenue ici, où la conclusion s'affiche,
         // pour que le journal enregistre le temps de la résolution et non celui passé ensuite à
@@ -595,7 +596,8 @@ class SessionViewModel(
                 hintsUsed = hintsUsed,
                 elapsedMillis = (judgedAt ?: 0L) - cardStartedAt,
                 revealed = revealed,
-                failedChecks = failedChecks
+                failedChecks = failedChecks,
+                toneSlips = toneSlips
             )
         )
     }

@@ -8,6 +8,9 @@ class PinyinCheckTest {
     private fun check(typed: String, vararg accepted: String) =
         PinyinCheck.check(accepted.toList(), typed)
 
+    private fun checkOf(hanzi: String, typed: String, vararg accepted: String) =
+        PinyinCheck.check(accepted.toList(), typed, hanzi)
+
     @Test
     fun `the numbered form and the accented form are the same answer`() {
         assertEquals(PinyinVerdict.Correct, check("wai4", "wài"))
@@ -56,6 +59,27 @@ class PinyinCheckTest {
         assertEquals(PinyinVerdict.WrongTone, check("ni2hao3", "nǐhǎo"))
         // Ton neutre donné là où un ton est attendu : c'est encore le ton qui manque.
         assertEquals(PinyinVerdict.WrongTone, check("wai", "wài"))
+    }
+
+    /**
+     * 不 et 一 changent de ton selon ce qui suit, et le catalogue écrit le résultat : 不客气 y est
+     * `bú kèqi`. L'application, elle, enseigne `bù` et `yī` — elle refusait donc la lecture
+     * qu'elle avait apprise, en annonçant une faute de ton dont rien n'expliquait la règle.
+     */
+    @Test
+    fun `the tone of a sandhi character is accepted either way`() {
+        assertEquals(PinyinVerdict.Correct, checkOf("不客气", "bù kè qi", "bú kèqi"))
+        assertEquals(PinyinVerdict.Correct, checkOf("不客气", "bú kèqi", "bú kèqi"))
+        assertEquals(PinyinVerdict.Correct, checkOf("一点儿", "yī diǎnr", "yìdiǎnr"))
+        assertEquals(PinyinVerdict.Correct, checkOf("一下", "yí xià", "yíxià"))
+        // La liberté s'arrête à la première syllabe : le reste du mot se dit comme il se dit.
+        assertEquals(PinyinVerdict.WrongTone, checkOf("不客气", "bù kě qi", "bú kèqi"))
+        // Et au ton neutre, qui reste une réponse à part entière.
+        assertEquals(PinyinVerdict.WrongTone, checkOf("不客气", "bù kè qì", "bú kèqi"))
+        // 不 ne se lit ni au premier ni au troisième ton.
+        assertEquals(PinyinVerdict.WrongTone, checkOf("不客气", "bǔ kèqi", "bú kèqi"))
+        // Un mot ordinaire qui commence par les mêmes lettres n'y gagne aucune liberté.
+        assertEquals(PinyinVerdict.WrongTone, checkOf("已经", "yìjīng", "yǐjīng"))
     }
 
     @Test

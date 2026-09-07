@@ -683,6 +683,9 @@ private fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode,
     // le curseur désigne, ce qu'un simple `String` ne permet pas de savoir.
     var typed by remember(key) { mutableStateOf(TextFieldValue()) }
     var attempts by remember(key) { mutableIntStateOf(0) }
+    // Les essais où seul le ton manquait sont comptés à part : ce n'est pas la même erreur, et la
+    // note ne doit pas la facturer au même prix (voir [Attempt.toneSlips]).
+    var toneSlips by remember(key) { mutableIntStateOf(0) }
     var verdict by remember(key) { mutableStateOf<PinyinVerdict?>(null) }
     var revealed by remember(key) { mutableStateOf(false) }
     val solved = verdict == PinyinVerdict.Correct
@@ -715,7 +718,8 @@ private fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode,
                 practice = mode.isPractice,
                 failedChecks = attempts,
                 hintsUsed = 0,
-                revealed = revealed
+                revealed = revealed,
+                toneSlips = toneSlips
             )
         } else {
             OutlinedTextField(
@@ -727,7 +731,9 @@ private fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode,
                 supportingText = {
                     Text(
                         when (verdict) {
-                            PinyinVerdict.WrongTone -> "Les syllabes sont bonnes — c'est le ton qui ne va pas."
+                            PinyinVerdict.WrongTone ->
+                                "Les syllabes sont bonnes — c'est le ton qui ne va pas. " +
+                                    "La moitié du point est gardée."
                             PinyinVerdict.Wrong -> "Ce n'est pas la lecture attendue."
                             else -> "Tapez la syllabe, puis touchez son ton. Le chiffre reste accepté : wai4 vaut wài."
                         }
@@ -742,9 +748,13 @@ private fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode,
             }
             Button(
                 onClick = {
-                    val result = PinyinCheck.check(loaded.readings, typed.text)
+                    val result = PinyinCheck.check(loaded.readings, typed.text, loaded.hanzi)
                     verdict = result
-                    if (result != PinyinVerdict.Correct) attempts++
+                    when (result) {
+                        PinyinVerdict.Correct -> Unit
+                        PinyinVerdict.WrongTone -> toneSlips++
+                        PinyinVerdict.Wrong -> attempts++
+                    }
                 },
                 enabled = typed.text.isNotBlank(),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
@@ -989,12 +999,14 @@ private fun Conclusion(
     /** Vérifications ratées sur le caractère entier : ce que la carte a coûté d'essais. */
     failedChecks: Int,
     hintsUsed: Int,
-    revealed: Boolean
+    revealed: Boolean,
+    /** Essais où seul le ton manquait : ils comptent pour moitié (voir [Attempt.toneSlips]). */
+    toneSlips: Int = 0
 ) {
-    val rating = remember(loaded, failedChecks, hintsUsed, revealed) {
-        viewModel.deducedRating(failedChecks, hintsUsed, revealed)
+    val rating = remember(loaded, failedChecks, hintsUsed, revealed, toneSlips) {
+        viewModel.deducedRating(failedChecks, hintsUsed, revealed, toneSlips)
     }
-    LaunchedEffect(index, loaded, rating) { viewModel.judge(rating, failedChecks, hintsUsed) }
+    LaunchedEffect(index, loaded, rating) { viewModel.judge(rating, failedChecks, hintsUsed, toneSlips) }
     val subject = when (loaded.card.itemType) {
         ItemType.WORD -> "le mot"
         ItemType.SENTENCE -> "la phrase"
@@ -1003,8 +1015,12 @@ private fun Conclusion(
     val (message, color) = when (rating) {
         Rating.AGAIN -> "À revoir — ${subject} revient avant la fin de la séance." to MaterialTheme.colorScheme.error
         // La note « difficile » ne se mérite plus que par de l'aide prise ou un essai manqué :
-        // la lenteur ne compte plus, faute de mesurer la mémoire plutôt que la situation.
-        Rating.HARD -> "Retrouvé, mais avec de l'aide." to MaterialTheme.colorScheme.tertiary
+        // la lenteur ne compte plus, faute de mesurer la mémoire plutôt que la situation. Le ton
+        // manqué a son propre mot : parler d'aide devant une lecture trouvée seul serait faux, et
+        // c'est la seule façon de voir que la moitié du point a bien été comptée.
+        Rating.HARD -> if (toneSlips > 0 && failedChecks == 0 && hintsUsed == 0)
+            "Lecture juste, ton manqué — la moitié du point est gardée." to MaterialTheme.colorScheme.tertiary
+        else "Retrouvé, mais avec de l'aide." to MaterialTheme.colorScheme.tertiary
         Rating.GOOD -> "${subject.replaceFirstChar { it.uppercase() }} est juste, du premier coup." to MaterialTheme.colorScheme.secondary
         // Plus jamais déduit : cette note ne se gagnait que par la vitesse. Le cas reste écrit
         // parce qu'une carte peut être relue depuis une sauvegarde qui en porte encore.

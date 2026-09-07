@@ -133,8 +133,34 @@ data class LearningState(
      */
     val resists: Boolean get() = lapses >= LAPSES_BEFORE_RETEACHING && stabilityDays < VALIDATED_STABILITY_DAYS
 
+    /**
+     * Cet objet est **en difficulté maintenant** : il a déjà été oublié, et il ne tient toujours
+     * pas.
+     *
+     * Les deux moitiés sont indispensables, et c'est la seconde qui manquait. Le nombre d'oublis
+     * ne redescend jamais — FSRS l'incrémente, rien ne le décrémente —, si bien qu'un caractère
+     * peint en rouge pour deux oublis restait rouge à vie, y compris une fois revenu à trois
+     * semaines de stabilité et maîtrisé au sens de tout le reste de l'application. La grille
+     * annonçait une difficulté qu'aucun travail ne pouvait plus effacer, ce qui est exactement
+     * l'inverse de ce qu'elle est censée montrer.
+     *
+     * Le seuil de sortie est celui de « solide » : une semaine de stabilité. Il faut plus que le
+     * seul fait d'avoir retrouvé l'objet une fois — sans quoi la couleur clignoterait d'une séance
+     * à l'autre — et moins que la maîtrise complète, qui laisserait en rouge un caractère qui
+     * tient depuis deux semaines.
+     */
+    val struggling: Boolean get() = lapses >= LAPSES_BEFORE_STRUGGLING && stabilityDays < SOLID_STABILITY_DAYS
+
     companion object {
         const val MASTERED_STABILITY_DAYS = 21.0
+
+        /** Une semaine de stabilité : l'objet tient, sans être encore acquis. */
+        const val SOLID_STABILITY_DAYS = 7.0
+
+        /**
+         * En dessous de deux oublis, ce n'est pas encore une difficulté : c'est l'apprentissage.
+         */
+        const val LAPSES_BEFORE_STRUGGLING = 2
 
         /** Une rechute vaut, dans le tri par fragilité, plus qu'un rappel incertain. */
         const val LAPSE_WEIGHT = 2.0

@@ -118,6 +118,11 @@ class CharacterGridViewModel(
  * [HskDemand.satisfiedBy]). C'est ce qui rend leur couleur aux caractères tracés sous l'ancien
  * modèle.
  *
+ * Le rouge, lui, ne se décide plus sur le seul compte d'oublis. Ce compte ne redescend jamais :
+ * un caractère oublié deux fois en début d'apprentissage restait « en difficulté » pour toujours,
+ * même une fois maîtrisé, et rien de ce que l'utilisateur pouvait faire ne le ramenait à sa
+ * couleur. Il faut désormais que la difficulté soit **actuelle** — voir [LearningState.struggling].
+ *
  * @param demand ce que le programme attend de chaque objet ; à défaut, l'écriture, qui est
  *   l'exigence la plus forte.
  */
@@ -126,25 +131,28 @@ internal fun List<MasteryRow>.toMastery(
     now: Instant = Instant.now()
 ): Map<String, Mastery> =
     groupBy { it.itemId }.mapValues { (itemId, rows) ->
+        val accepted = HskDemand.satisfiedBy(demand[itemId] ?: Skill.WRITING).map { it.name }
+        // La compétence exigée tranche ; à défaut d'en avoir un état, c'est la plus fragile de
+        // celles qui existent qui parle.
+        val reference = rows.filter { it.skill in accepted }.maxByOrNull { it.stabilityDays }
+            ?: rows.minByOrNull { it.stabilityDays }
+        val stability = reference?.stabilityDays ?: 0.0
         when {
-            rows.any { it.lapses >= 2 } -> Mastery.STRUGGLING
-            else -> {
-                val accepted = HskDemand.satisfiedBy(demand[itemId] ?: Skill.WRITING)
-                    .map { it.name }
-                // La compétence exigée tranche ; à défaut d'en avoir un état, c'est la plus
-                // fragile de celles qui existent qui parle.
-                val reference = rows.filter { it.skill in accepted }.maxByOrNull { it.stabilityDays }
-                    ?: rows.minByOrNull { it.stabilityDays }
-                val stability = reference?.stabilityDays ?: 0.0
-                when {
-                    reference == null -> Mastery.UNSEEN
-                    stability >= LearningState.MASTERED_STABILITY_DAYS -> Mastery.MASTERED
-                    stability >= SOLID_STABILITY_DAYS -> Mastery.SOLID
-                    else -> Mastery.LEARNING
-                }
-            }
+            reference == null -> Mastery.UNSEEN
+            // « En difficulté » se juge sur maintenant et non sur le passé : un oubli ancien ne
+            // condamne plus la case au rouge une fois le caractère revenu (voir
+            // [LearningState.struggling]).
+            rows.any { it.struggles } -> Mastery.STRUGGLING
+            stability >= LearningState.MASTERED_STABILITY_DAYS -> Mastery.MASTERED
+            stability >= LearningState.SOLID_STABILITY_DAYS -> Mastery.SOLID
+            else -> Mastery.LEARNING
         }
     }
 
-/** Une semaine de stabilité : le caractère tient, sans être encore acquis. */
-private const val SOLID_STABILITY_DAYS = 7.0
+/**
+ * Cette ligne est encore en difficulté : la même règle que [LearningState.struggling], sur la vue
+ * allégée que lit la grille.
+ */
+private val MasteryRow.struggles: Boolean
+    get() = lapses >= LearningState.LAPSES_BEFORE_STRUGGLING &&
+        stabilityDays < LearningState.SOLID_STABILITY_DAYS

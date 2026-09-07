@@ -66,6 +66,25 @@ data class PlayedCard(
 /** Ce que le planificateur doit connaître de l'état actuel. */
 data class PlannerInput(
     val now: Instant,
+    /**
+     * Fin de la journée en cours, dans le fuseau de l'appareil.
+     *
+     * C'est elle, et non l'heure qu'il est, qui décide ce que la séance du jour contient. La
+     * différence n'est pas une subtilité : le moteur FSRS reporte une carte de `n` jours **à
+     * l'heure près**, si bien qu'une carte révisée hier à 21 h redevient due aujourd'hui à 21 h.
+     * Composée sur l'instant, la séance du matin ne la voyait pas et celle du soir la découvrait
+     * en cours de route — elle venait alors se glisser au milieu de ce qu'il restait à faire,
+     * puisque les révisions sont rangées par stabilité et non par ordre d'arrivée. Ce qui devait
+     * être une file stable se réordonnait donc à chaque reprise, et la carte qu'on s'attendait à
+     * retrouver était repoussée dix cartes plus loin.
+     *
+     * Prendre la journée entière pour horizon supprime la cause : ce qui est dû aujourd'hui l'est
+     * dès la première ouverture, quelle que soit l'heure. C'est aussi la seule lecture qui
+     * s'accorde au reste de l'application, où tout se compte par journée — le budget, les quotas
+     * de nouveautés, ce qui a déjà été joué. Rien ne peut boucler : une carte jouée repart à un
+     * jour au moins, donc au-delà de cette borne.
+     */
+    val dayEnd: Instant,
     val budgetSeconds: Int,
     /**
      * Quotas quotidiens, un par nature (voir [ItemType]).
@@ -206,7 +225,7 @@ class DailySessionPlanner(
         cards += verified
         var spent = verified.sumOf { it.estimatedSeconds }
         for (claimed in input.unverifiedClaims.sortedBy { it.dueAt }) {
-            if (claimed.dueAt.isAfter(input.now)) continue
+            if (claimed.dueAt.isAfter(input.dayEnd)) continue
             if (claimed.ref.id in input.answeredToday) continue
             val card = Card(claimed.ref.id, ItemType.CHARACTER, Skill.RECOGNITION, Phase.VERIFICATION, CardCost.RECOGNITION)
             if (spent + card.estimatedSeconds > verificationBudget) break
@@ -222,7 +241,7 @@ class DailySessionPlanner(
         // séance, et on travaillerait son écriture avant même d'avoir confirmé sa reconnaissance.
         val pendingVerification = input.unverifiedClaims.map { it.ref.id }.toSet()
         val due = input.states
-            .filter { !it.dueAt.isAfter(input.now) }
+            .filter { !it.dueAt.isAfter(input.dayEnd) }
             .filter { it.level <= input.targetLevel }
             .filterNot { it.itemId in pendingVerification }
             .filterNot { it.itemId in input.answeredToday }
@@ -301,7 +320,7 @@ class DailySessionPlanner(
         val room = (RELEARNING_PER_SESSION - retaughtToday.size).coerceAtLeast(0)
         if (room > 0) {
             for (state in due.filter { it.resists && it.skill.teachable }
-                .sortedByDescending { it.fragility(input.now) }) {
+                .sortedByDescending { it.fragility(input.dayEnd) }) {
                 if (retaught.size == room) break
                 val size = input.teachingSizes[state.itemId] ?: continue
                 val cost = CardCost.teaching(state.itemType, state.skill, size)
@@ -437,7 +456,7 @@ class DailySessionPlanner(
         // que le catalogue ne sait pas afficher, et qui n'est donc jamais enregistré, ne fige pas
         // la révision libre sur un tour qui ne s'achèverait jamais.
         val order = compareBy<LearningState> { input.practicedToday[it.itemId to it.skill] ?: 0 }
-            .thenByDescending { it.fragility(input.now) }
+            .thenByDescending { it.fragility(input.dayEnd) }
         for (state in input.states.sortedWith(order)) {
             val cost = CardCost.review(state.skill)
             if (remaining < cost) continue
