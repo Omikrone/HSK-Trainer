@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import fr.hanzicoach.HanziCoachApp
 import fr.hanzicoach.data.ExamRecord
+import fr.hanzicoach.data.ExamRepository
 import fr.hanzicoach.data.LearningRepository
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.data.catalog.CatalogDao
@@ -62,7 +63,7 @@ data class ProgressUiState(
 class ProgressViewModel(
     private val progress: ProgressDao,
     private val catalog: CatalogDao,
-    private val learning: LearningRepository,
+    private val exams: ExamRepository,
     private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
@@ -92,7 +93,7 @@ class ProgressViewModel(
                 forecast = report.forecast,
                 byLevel = report.byLevel,
                 resisting = labelled(report.resisting),
-                exams = learning.examHistory()
+                exams = exams.examHistory()
             )
         }
     }
@@ -135,7 +136,7 @@ class ProgressViewModel(
             initializer {
                 val container = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as HanziCoachApp).container
                 ProgressViewModel(
-                    container.progress, container.catalog, container.learning, container.settings
+                    container.progress, container.catalog, container.exams, container.settings
                 )
             }
         }

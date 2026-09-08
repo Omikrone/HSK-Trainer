@@ -6,7 +6,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import fr.hanzicoach.HanziCoachApp
-import fr.hanzicoach.data.LearningRepository
+import fr.hanzicoach.data.ExamRepository
+import fr.hanzicoach.data.ProgressionRepository
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.domain.ExamOutcome
 import fr.hanzicoach.domain.ExamPaper
@@ -54,7 +55,8 @@ data class ExamUiState(
  * précis où il a le plus besoin d'avancer. Seul le résultat est conservé, dans sa propre table.
  */
 class ExamViewModel(
-    private val learning: LearningRepository,
+    private val exams: ExamRepository,
+    private val progression: ProgressionRepository,
     private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
@@ -79,7 +81,7 @@ class ExamViewModel(
         ticker?.cancel()
         _state.value = ExamUiState()
         viewModelScope.launch {
-            val paper = learning.composeExam(level)
+            val paper = exams.composeExam(level)
             _state.value = ExamUiState(
                 loading = false,
                 level = level,
@@ -135,7 +137,7 @@ class ExamViewModel(
 
         viewModelScope.launch {
             val now = Instant.now()
-            learning.recordExam(outcome, now)
+            exams.recordExam(outcome, now)
             if (!outcome.passed) return@launch
 
             // La date proposée pour le niveau suivant n'est pas un chiffre rond : c'est la
@@ -145,7 +147,7 @@ class ExamViewModel(
             val nextLevel = current.level + 1
             if (nextLevel > LevelProgression.LAST_LEVEL) return@launch
             val settings = settingsRepository.settings.first()
-            val workload = learning.goalWorkload(nextLevel)
+            val workload = progression.goalWorkload(nextLevel)
             _state.value = _state.value.copy(
                 nextLevel = nextLevel,
                 nextLevelEpochDay = GoalPlanner.earliestEpochDay(
@@ -184,7 +186,7 @@ class ExamViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as HanziCoachApp).container
-                ExamViewModel(container.learning, container.settings)
+                ExamViewModel(container.exams, container.progression, container.settings)
             }
         }
     }

@@ -4,10 +4,8 @@ import fr.hanzicoach.data.catalog.CatalogDao
 import fr.hanzicoach.data.catalog.CharacterRefRow
 import fr.hanzicoach.data.catalog.SentenceRefRow
 import fr.hanzicoach.data.catalog.WordRefRow
-import fr.hanzicoach.data.progress.KnowledgeClaimEntity
 import fr.hanzicoach.data.progress.LearningStateEntity
 import fr.hanzicoach.data.progress.ProgressDao
-import fr.hanzicoach.data.progress.ExamResultEntity
 import fr.hanzicoach.data.progress.ReviewEventEntity
 import fr.hanzicoach.domain.*
 import kotlinx.coroutines.Dispatchers
@@ -15,8 +13,6 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
-import kotlin.math.roundToInt
-import kotlin.random.Random
 
 /**
  * Les rythmes du jour et ce qui les explique.
@@ -45,13 +41,6 @@ data class DayResolution(val settings: UserSettings, val explanation: PaceExplan
 }
 
 /**
- * Ce que produit l'ouverture d'une journée : de quoi composer la séance, et les rythmes du jour.
- *
- * Les deux sortent ensemble parce qu'ils se calculent ensemble — le rythme se déduit des états de
- * progression, que la séance lit de toute façon. Les demander séparément relisait toute la table
- * des états une seconde fois pour n'en tirer qu'une phrase d'explication.
- */
-/**
  * La journée arrêtée : de quoi composer la séance, les rythmes qui l'ont décidée, et l'objectif.
  *
  * L'objectif voyage avec le reste plutôt que d'être demandé à part, pour qu'il soit lu sur les
@@ -66,152 +55,25 @@ data class DayPlan(
 )
 
 /**
- * Assemble les données des deux bases pour le planificateur, et enregistre les réponses.
+ * Ce que la journée propose, et pourquoi.
  *
- * Les deux bases ne peuvent pas être jointes par SQLite : ce recoupement se fait donc ici, mais
- * sur des volumes délibérément petits — les états de progression, pas le catalogue entier.
- */
-/**
- * Un HSK blanc passé, tel que les écrans le relisent.
+ * Deux choses s'y décident ensemble parce qu'elles se calculent ensemble : le **rythme** du jour,
+ * qui se déduit du retard et de la réussite, et le **plan** que la séance jouera, qui se compose à
+ * partir de ce rythme. Les demander séparément relisait toute la table des états une seconde fois
+ * pour n'en tirer qu'une phrase d'explication.
  *
- * Le détail par partie voyage en JSON dans une seule colonne : il ne se filtre ni ne s'agrège, il
- * se réaffiche. Une clé inconnue — une sauvegarde faite par une version qui découpait le blanc
- * autrement — est ignorée plutôt que de faire échouer la lecture de tout l'historique.
+ * C'est aussi la seule pièce qui **écrive les réglages** à la lecture — le niveau franchi, le
+ * rythme arrêté —, et elle ne le fait qu'une fois par journée : voir [resolveDay].
+ *
+ * Ce qu'elle ne fait pas : mesurer l'avancement (voir [ProgressionRepository]), enregistrer une
+ * réponse (voir [ReviewRecorder]), composer un HSK blanc (voir [ExamRepository]).
  */
-data class ExamRecord(
-    val level: Int,
-    val score: Int,
-    val correct: Int,
-    val total: Int,
-    val byPart: Map<ExamPart, Int>,
-    val passed: Boolean,
-    val takenAt: Instant
-)
-
-internal fun encodeParts(byPart: Map<ExamPart, Int>): String =
-    org.json.JSONObject().apply { byPart.forEach { (part, score) -> put(part.name, score) } }.toString()
-
-internal fun decodeParts(json: String): Map<ExamPart, Int> = runCatching {
-    val row = org.json.JSONObject(json)
-    ExamPart.entries.mapNotNull { part ->
-        if (row.has(part.name)) part to row.getInt(part.name) else null
-    }.toMap()
-}.getOrDefault(emptyMap())
-
 class LearningRepository(
     private val catalog: CatalogDao,
     private val progress: ProgressDao,
     private val settingsRepository: SettingsRepository,
-    private val scheduler: FsrsScheduler = FsrsScheduler()
+    private val progression: ProgressionRepository
 ) {
-
-    /**
-     * Avancement du niveau demandé, dans ses deux moitiés : caractères validés sur caractères du
-     * niveau, mots validés sur mots à carte du niveau. Les totaux viennent du catalogue, les
-     * comptes des états de progression.
-     */
-    suspend fun levelStatus(level: Int, goalLevel: Int): LevelStatus {
-        val horizon = HskDemand.horizon(goalLevel)
-        val (toWrite, toRead) = charactersOf(level)
-            .partition { HskDemand.of(it.writeLevel, horizon) == Skill.WRITING }
-        val (traced, recognised) = wordCardsOf(level, horizon).partition { it.written }
-        return LevelStatus(
-            level = level,
-            written = countValidated(toWrite.map { it.id }, setOf(Skill.WRITING)),
-            toWrite = toWrite.size,
-            read = countValidated(toRead.map { it.id }, HskDemand.satisfiedBy(Skill.RECOGNITION)),
-            toRead = toRead.size,
-            validatedWords = countValidated(traced.map { it.id }, setOf(Skill.WORD_PRODUCTION)) +
-                countValidated(recognised.map { it.id }, HskDemand.satisfiedBy(Skill.RECOGNITION)),
-            totalWords = traced.size + recognised.size
-        )
-    }
-
-    private suspend fun countValidated(ids: List<String>, skills: Set<Skill>): Int =
-        if (ids.isEmpty()) 0
-        else progress.countValidatedIn(
-            ids, skills.map { it.name }, LearningState.VALIDATED_STABILITY_DAYS
-        )
-
-    private suspend fun countStarted(ids: List<String>, skills: Set<Skill>): Int =
-        if (ids.isEmpty()) 0 else progress.countStartedIn(ids, skills.map { it.name })
-
-    /**
-     * Combien de mots neufs par jour pour que le vocabulaire d'un niveau s'achève en même temps
-     * que ses caractères.
-     *
-     * Le rythme n'est pas réglable, il se déduit : c'est celui des caractères, multiplié par ce
-     * que le niveau compte de mots par caractère. Ce rapport n'a rien d'une constante — 0,6 mot
-     * par caractère au HSK 1, 3,7 au HSK 6 —, si bien qu'un nombre fixe choisi une fois pour
-     * toutes est forcément faux presque partout : cinq mots par jour au HSK 6, c'est huit mois
-     * de vocabulaire après le dernier caractère du niveau. Et depuis qu'un niveau ne se franchit
-     * qu'une fois ses mots sus, ce retard n'est plus seulement un déséquilibre : c'est le niveau
-     * suivant qui n'arrive jamais.
-     *
-     * Le quota reste un plafond, comme celui des caractères : la part de découverte du budget de
-     * séance borne ce qui entre réellement, et un mot ne se propose de toute façon qu'une fois
-     * tous ses caractères validés.
-     */
-    suspend fun wordsPerDay(level: Int, newCharsPerDay: Int, goalLevel: Int): Int {
-        if (newCharsPerDay <= 0) return 0
-        val characters = charactersOf(level).size
-        val words = wordCardsOf(level, HskDemand.horizon(goalLevel)).size
-        if (characters <= 0 || words <= 0) return 0
-        return ((newCharsPerDay * words + characters - 1) / characters).coerceAtLeast(1)
-    }
-
-    /**
-     * Ce qu'il reste à faire pour atteindre le niveau visé, tous niveaux inférieurs compris.
-     *
-     * On somme les niveaux 1 à [goalLevel] plutôt que le seul niveau visé : « viser le HSK 3 »
-     * veut dire savoir aussi ce que les HSK 1 et 2 enseignent, et un débutant qui se donne le
-     * HSK 3 pour objectif a bien les trois programmes devant lui. Ne compter que le dernier lui
-     * annonçait une charge deux fois trop faible, et une durée de séance qui allait avec.
-     *
-     * Les déclarations de triage en attente entrent dans le compte parce qu'elles coûtent une
-     * carte chacune : ce sont elles qui, sur un triage généreux, décident de la durée de séance
-     * bien avant la découverte.
-     */
-    suspend fun goalWorkload(goalLevel: Int): GoalWorkload {
-        val horizon = HskDemand.horizon(goalLevel)
-        var remainingChars = 0
-        var remainingWords = 0
-        var toWrite = 0
-        var toRead = 0
-        var toDiscoverWords = 0
-        for (level in LevelProgression.FIRST_LEVEL..goalLevel) {
-            val status = levelStatus(level, goalLevel)
-            remainingChars += (status.total - status.validated).coerceAtLeast(0)
-            remainingWords += (status.totalWords - status.validatedWords).coerceAtLeast(0)
-            // Ce qui est déjà commencé ne repassera pas par la découverte, validé ou non. Le reste
-            // se compte séparément selon ce que le standard exige : une découverte d'écriture coûte
-            // deux à trois fois une découverte de reconnaissance, et les mélanger faisait réclamer
-            // une durée de séance calculée comme si tout se traçait.
-            val (written, read) = charactersOf(level)
-                .partition { HskDemand.of(it.writeLevel, horizon) == Skill.WRITING }
-            toWrite += (written.size - countStarted(written.map { it.id }, setOf(Skill.WRITING)))
-                .coerceAtLeast(0)
-            toRead += (read.size - countStarted(read.map { it.id }, HskDemand.satisfiedBy(Skill.RECOGNITION)))
-                .coerceAtLeast(0)
-            val (traced, recognised) = wordCardsOf(level, horizon).partition { it.written }
-            toDiscoverWords += (traced.size - countStarted(traced.map { it.id }, setOf(Skill.WORD_PRODUCTION)))
-                .coerceAtLeast(0)
-            toDiscoverWords += (recognised.size - countStarted(recognised.map { it.id }, HskDemand.satisfiedBy(Skill.RECOGNITION)))
-                .coerceAtLeast(0)
-        }
-        return GoalWorkload(
-            remainingChars = remainingChars,
-            remainingWords = remainingWords,
-            toDiscoverWritten = toWrite,
-            toDiscoverRead = toRead,
-            toDiscoverWords = toDiscoverWords,
-            pendingClaims = pendingVerification().size,
-            // Un catalogue amputé rendrait `null` : on retombe alors sur des valeurs qui ne
-            // produisent ni séance vide ni séance interminable, plutôt que de refuser de calculer.
-            averageStrokes = catalog.averageStrokeCount(goalLevel)?.roundToInt() ?: DEFAULT_STROKES,
-            averageWordChars = catalog.averageWordLength(goalLevel)?.roundToInt() ?: DEFAULT_WORD_CHARS
-        )
-    }
 
     /**
      * L'écart entre ce que l'objectif demande et ce que le rythme mesuré tient, ou `null` si
@@ -227,7 +89,7 @@ class LearningRepository(
     private suspend fun outlookOf(settings: UserSettings, pace: Int, now: Instant): GoalOutlook? {
         if (settings.goalLevel <= 0 || settings.goalEpochDay <= 0) return null
         return GoalPlanner.outlook(
-            workload = goalWorkload(settings.goalLevel),
+            workload = progression.goalWorkload(settings.goalLevel),
             goalLevel = settings.goalLevel,
             goalEpochDay = settings.goalEpochDay,
             today = today(now),
@@ -236,83 +98,6 @@ class LearningRepository(
             pace = pace
         )
     }
-
-    /**
-     * Compose un HSK blanc pour ce niveau.
-     *
-     * Le vivier est tiré large — bien plus que les trente questions posées — parce que le
-     * composeur écarte beaucoup : une phrase dont aucune autre n'est disjointe ne peut pas
-     * fournir de leurre, et une phrase à trou dont le niveau ne compte pas assez de mots de même
-     * longueur non plus. Tirer trente phrases pour trente questions rendait des copies de dix.
-     */
-    suspend fun composeExam(level: Int, random: Random = Random.Default): ExamPaper =
-        withContext(Dispatchers.Default) {
-            val rows = catalog.examSentences(level, EXAM_SENTENCE_POOL)
-            val items = catalog.itemsOf(rows.map { it.id })
-                .groupBy({ it.sentenceId }, { it.itemId })
-            val sentences = rows.map { row ->
-                ExamSentence(
-                    id = row.id,
-                    hanzi = row.hanzi,
-                    french = row.french,
-                    blankStart = row.blankStart,
-                    blankLength = row.blankLength,
-                    blankWord = row.blankWord,
-                    items = items[row.id].orEmpty().toSet()
-                )
-            }
-            val words = catalog.examWords(level, EXAM_WORD_POOL).map { ExamWord(it.id, it.hanzi) }
-            ExamComposer.compose(level, sentences, words, random)
-        }
-
-    /** Enregistre une copie corrigée. Rien d'autre n'est écrit : un examen ne révise pas. */
-    suspend fun recordExam(outcome: ExamOutcome, now: Instant) {
-        progress.recordExam(
-            ExamResultEntity(
-                level = outcome.level,
-                score = outcome.score,
-                correct = outcome.correct,
-                total = outcome.total,
-                byPart = encodeParts(outcome.byPart),
-                passed = outcome.passed,
-                takenAt = now.toEpochMilli()
-            )
-        )
-    }
-
-    /** Les HSK blancs déjà passés, du plus récent au plus ancien. */
-    suspend fun examHistory(): List<ExamRecord> = progress.examResults().map { row ->
-        ExamRecord(
-            level = row.level,
-            score = row.score,
-            correct = row.correct,
-            total = row.total,
-            byPart = decodeParts(row.byPart),
-            passed = row.passed,
-            takenAt = Instant.ofEpochMilli(row.takenAt)
-        )
-    }
-
-    /**
-     * Le contenu d'un niveau, retenu une fois pour toutes : le catalogue est en lecture seule, ce
-     * qu'un niveau demande ne change donc jamais d'une séance à l'autre, et il est relu à chaque
-     * ouverture de l'accueil comme de la séance.
-     *
-     * Les caractères sont mémoïsés sur le seul niveau : ce que le standard exige de chacun se
-     * déduit ensuite en Kotlin, ce qui garde le cache juste le jour où l'objectif change. Les mots
-     * ne le peuvent pas — la nature de leur carte dépend de tous leurs caractères, donc de
-     * l'objectif —, d'où la clé double.
-     */
-    private val levelCharacters = java.util.concurrent.ConcurrentHashMap<Int, List<CharacterRefRow>>()
-    private val levelWordCards =
-        java.util.concurrent.ConcurrentHashMap<Pair<Int, Int>, List<WordRefRow>>()
-
-    private suspend fun charactersOf(level: Int): List<CharacterRefRow> =
-        levelCharacters[level] ?: catalog.refsOfLevel(level).also { levelCharacters[level] = it }
-
-    private suspend fun wordCardsOf(level: Int, horizon: Int): List<WordRefRow> =
-        levelWordCards[level to horizon]
-            ?: catalog.wordCardsOfLevel(level, horizon).also { levelWordCards[level to horizon] = it }
 
     /**
      * Niveau HSK travaillé aujourd'hui, avancé si le précédent est terminé.
@@ -333,7 +118,7 @@ class LearningRepository(
         // reparti. Sans objectif, le parcours va jusqu'au HSK 6 comme avant.
         val ceiling = settings.goalLevel.takeIf { it > 0 } ?: LevelProgression.LAST_LEVEL
         while (true) {
-            val next = LevelProgression.next(levelStatus(level, settings.goalLevel), ceiling)
+            val next = LevelProgression.next(progression.levelStatus(level, settings.goalLevel), ceiling)
             if (next == level) break
             level = next
         }
@@ -367,7 +152,7 @@ class LearningRepository(
      * constat ; l'arrêt du jour, lui, se fait à l'ouverture de la séance ou de l'accueil.
      */
     suspend fun paceSnapshot(settings: UserSettings, now: Instant): PaceExplanation =
-        computeDay(settings, now, progress.listStates(), pendingVerification()).explanation
+        computeDay(settings, now, progress.listStates(), progression.pendingVerification()).explanation
 
     private suspend fun computeDay(
         settings: UserSettings,
@@ -425,7 +210,7 @@ class LearningRepository(
             settings = resolved,
             explanation = PaceExplanation(
                 charPace = resolved.charPace,
-                wordsPerDay = wordsPerDay(level, resolved.charPace, resolved.goalLevel),
+                wordsPerDay = progression.wordsPerDay(level, resolved.charPace, resolved.goalLevel),
                 sentencePace = resolved.effectiveSentencePace,
                 characters = charDecision,
                 sentences = sentenceDecision
@@ -448,21 +233,6 @@ class LearningRepository(
     ): PaceDecision =
         if (apply) PaceController.next(current, signals, settings.intensity, settings.retention)
         else PaceController.hold(current, signals, settings.intensity, settings.retention)
-
-    /**
-     * Les caractères déclarés au triage et pas encore confirmés.
-     *
-     * Leurs états sont amorcés échus, si bien qu'ils compteraient dans le retard alors que la
-     * séance ne les propose pas encore en révision : le rythme se serait effondré au lendemain
-     * d'un triage un peu généreux, pour un retard qui n'existe pas.
-     */
-    private suspend fun pendingVerification(): Set<String> {
-        val verified = progress.verifiedCharIds().toSet()
-        return progress.activeClaimsOnce().asSequence()
-            .map { it.charId }
-            .filterNot { it in verified }
-            .toSet()
-    }
 
     suspend fun openDay(settings: UserSettings, now: Instant): DayPlan = withContext(Dispatchers.Default) {
         val stateRows = progress.listStates()
@@ -810,136 +580,6 @@ class LearningRepository(
         return found
     }
 
-    /**
-     * Applique une note FSRS et journalise la réponse.
-     *
-     * @return l'état obtenu, dont la séance tire l'échéance qu'elle annonce. Elle la recalculait
-     *   jusque-là de son côté, à partir d'un état **vierge** : l'aperçu de fin de carte promettait
-     *   donc toujours la première échéance venue — un ou deux jours —, quand la carte repartait en
-     *   réalité à trois semaines. Rendre l'état calculé ici est le seul moyen d'annoncer la date
-     *   qui sera réellement tenue, sans rejouer le moteur une seconde fois.
-     *
-     *   `null` quand il n'y a plus d'état à annoncer : une déclaration infirmée efface celui qui
-     *   venait d'être écrit, et le caractère repart en découverte au lieu de revenir à la date
-     *   qu'on aurait promise. Mieux vaut alors ne rien dire que donner un rendez-vous que
-     *   personne ne tiendra.
-     */
-    suspend fun record(
-        card: Card, rating: Rating, attempt: Attempt, level: Int, retention: Double, now: Instant
-    ): LearningState? {
-        val states = progress.statesFor(card.itemId)
-        val existing = states.firstOrNull { it.skill == card.skill.name }
-        val current = existing?.toDomain() ?: LearningState(card.itemId, card.skill, card.itemType, level)
-        val next = scheduler.review(current, rating, now, retention)
-        progress.save(next.toEntity())
-        openPinyin(card, next, level, states)
-        progress.record(
-            ReviewEventEntity(
-                itemId = card.itemId,
-                itemType = card.itemType.name,
-                skill = card.skill.name,
-                phase = card.phase.name,
-                rating = rating.name,
-                success = rating != Rating.AGAIN,
-                durationMillis = attempt.elapsedMillis,
-                hintsUsed = attempt.hintsUsed,
-                wrongStrokes = attempt.wrongStrokes,
-                reviewedAt = now.toEpochMilli()
-            )
-        )
-        // Une déclaration infirmée est révoquée : le caractère repart en découverte complète
-        // plutôt que de rester une révision ratée de plus.
-        if (card.phase == Phase.VERIFICATION && rating == Rating.AGAIN) {
-            progress.revokeClaim(card.itemId, now.toEpochMilli())
-            progress.deleteState(card.itemId, Skill.RECOGNITION.name)
-            progress.deleteState(card.itemId, Skill.TONE.name)
-            return null
-        }
-        return next
-    }
-
-    /**
-     * Ouvre la prononciation d'un objet dès qu'on le tient dans ce que le programme en demande.
-     *
-     * L'ordre est délibéré : demander le pinyin d'un caractère qu'on ne sait pas encore retrouver
-     * ferait deux apprentissages de front. Une fois cette première compétence acquise, en
-     * revanche, la lecture n'a plus de raison d'attendre.
-     *
-     * La compétence qui ouvre la porte n'est plus l'écriture seule. Depuis que le standard ne fait
-     * pas tracer tout ce qu'il fait lire, un caractère en lecture seule n'aura jamais d'état
-     * d'écriture : conditionner la prononciation au tracé aurait privé de carte de prononciation
-     * les 151 caractères du seul HSK 1 que le HSK ne demande qu'en lecture. C'est donc la carte
-     * qui vient d'être validée qui ouvre, quelle qu'elle soit — sauf la prononciation elle-même et
-     * les phrases à trou, qui portent sur autre chose.
-     *
-     * La première échéance est celle de la révision qui vient : la carte de prononciation arrive
-     * ainsi le jour où l'objet devait de toute façon revenir, et n'ajoute aucune journée chargée
-     * là où il n'y en avait pas. Rien n'est amorcé tant que la compétence n'est pas validée, ni si
-     * la prononciation a déjà son état — le triage en crée pour tout ce qui est déclaré connu.
-     */
-    private suspend fun openPinyin(
-        card: Card,
-        acquired: LearningState,
-        level: Int,
-        states: List<LearningStateEntity>
-    ) {
-        if (card.skill == Skill.TONE || card.skill == Skill.CLOZE) return
-        if (acquired.stabilityDays < LearningState.VALIDATED_STABILITY_DAYS) return
-        if (states.any { it.skill == Skill.TONE.name }) return
-        progress.save(
-            LearningState(
-                itemId = card.itemId,
-                skill = Skill.TONE,
-                itemType = card.itemType,
-                level = level,
-                dueAt = acquired.dueAt
-            ).toEntity()
-        )
-    }
-
-    /**
-     * Journalise une carte de révision libre, sans rien changer à la mémorisation.
-     *
-     * Aucun état FSRS n'est écrit : ni échéance repoussée, ni stabilité augmentée, ni rechute
-     * comptée. L'utilisateur peut donc rejouer un caractère autant de fois qu'il veut sans
-     * fausser son propre calendrier de révision — c'est précisément ce que la révision libre
-     * promet. Seul l'événement est conservé, pour que le journal d'activité reste fidèle.
-     */
-    suspend fun recordPractice(card: Card, rating: Rating, attempt: Attempt, now: Instant) {
-        progress.record(
-            ReviewEventEntity(
-                itemId = card.itemId,
-                itemType = card.itemType.name,
-                skill = card.skill.name,
-                phase = Phase.PRACTICE.name,
-                rating = rating.name,
-                success = rating != Rating.AGAIN,
-                durationMillis = attempt.elapsedMillis,
-                hintsUsed = attempt.hintsUsed,
-                wrongStrokes = attempt.wrongStrokes,
-                reviewedAt = now.toEpochMilli()
-            )
-        )
-    }
-
-    /** Cartes de la séance du jour déjà répondues : c'est ce qui distingue « terminée » de « rien à faire ». */
-    suspend fun answeredToday(now: Instant): Int = progress.answeredSince(startOfToday(now))
-
-    /** Nombre d'objets déjà rencontrés, donc rejouables en révision libre. */
-    suspend fun knownItemCount(): Int = progress.knownItemCount()
-
-    /** Enregistre les déclarations du triage sous forme d'états FSRS étalés. */
-    suspend fun applyTriage(declarations: List<Declaration>, now: Instant, verificationsPerDay: Int = 30) {
-        if (declarations.isEmpty()) return
-        progress.claimAll(declarations.map {
-            KnowledgeClaimEntity(
-                charId = it.ref.id, claim = it.claim.name, level = it.ref.level,
-                claimedAt = now.toEpochMilli()
-            )
-        })
-        progress.saveAll(KnowledgeSeeder.seed(declarations, now, verificationsPerDay).map { it.toEntity() })
-    }
-
     private fun startOfToday(now: Instant): Long =
         now.atZone(ZoneId.systemDefault()).toLocalDate().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
@@ -960,26 +600,6 @@ class LearningRepository(
 
     private companion object {
         const val PAGE = 100
-
-        /**
-         * Ce qu'on prend pour un caractère et un mot « moyens » si le catalogue ne répond pas.
-         *
-         * Le cas ne se produit qu'avec un catalogue amputé, mais il ne doit pas empêcher de
-         * calculer une durée de séance : sans repli, un objectif fixé sur un catalogue vide
-         * renvoyait une charge nulle, donc cinq minutes par jour pour apprendre le HSK 6.
-         */
-        const val DEFAULT_STROKES = 8
-        const val DEFAULT_WORD_CHARS = 2
-
-        /**
-         * Taille des viviers d'un HSK blanc.
-         *
-         * Très au-dessus des trente questions posées : le composeur écarte toute phrase à
-         * laquelle il ne trouve pas de leurre acceptable, et un vivier serré rendait des copies
-         * incomplètes — dix questions au lieu de trente, sans que rien ne l'explique.
-         */
-        const val EXAM_SENTENCE_POOL = 400
-        const val EXAM_WORD_POOL = 200
 
         /**
          * Fenêtre sur laquelle la réussite est mesurée.

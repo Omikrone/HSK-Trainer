@@ -9,7 +9,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import fr.hanzicoach.HanziCoachApp
-import fr.hanzicoach.data.LearningRepository
+import fr.hanzicoach.data.ProgressionRepository
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.domain.LevelProgression
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,7 +29,7 @@ data class GoalUiState(
 )
 
 class GoalViewModel(
-    private val learning: LearningRepository,
+    private val progression: ProgressionRepository,
     private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
@@ -64,7 +64,7 @@ class GoalViewModel(
      * alors 246 caractères à qui en a déjà validé 200 lui ferait choisir une date absurde.
      */
     private suspend fun measure(level: Int) {
-        val workload = learning.goalWorkload(level)
+        val workload = progression.goalWorkload(level)
         _state.value = _state.value.copy(
             remainingChars = workload.remainingChars,
             remainingWords = workload.remainingWords,
@@ -97,7 +97,7 @@ class GoalViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as HanziCoachApp).container
-                GoalViewModel(container.learning, container.settings)
+                GoalViewModel(container.progression, container.settings)
             }
         }
     }

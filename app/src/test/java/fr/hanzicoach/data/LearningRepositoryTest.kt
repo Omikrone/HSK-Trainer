@@ -6,18 +6,13 @@ import fr.hanzicoach.data.progress.KnowledgeClaimEntity
 import fr.hanzicoach.data.progress.LearningStateEntity
 import fr.hanzicoach.data.progress.ReviewEventEntity
 import fr.hanzicoach.data.catalog.VocabularyEntity
-import fr.hanzicoach.domain.Attempt
-import fr.hanzicoach.domain.Card
 import fr.hanzicoach.domain.ItemType
-import fr.hanzicoach.domain.LearningState
 import fr.hanzicoach.domain.Phase
-import fr.hanzicoach.domain.Rating
 import fr.hanzicoach.domain.Skill
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -26,12 +21,11 @@ import java.time.LocalTime
 import java.time.ZoneId
 
 /**
- * Le dépôt d'apprentissage : ce que la journée propose, et ce qu'une réponse écrit.
+ * Ce que la journée propose, et le rythme qui l'a décidée.
  *
- * C'est la pièce la plus dense de l'application et elle n'avait aucun test, faute de pouvoir lui
- * donner une base. Ses commentaires racontent pourtant une demi-douzaine de bugs déjà corrigés
- * une fois — les deux portes de la découverte, le vocabulaire du HSK 5 qui s'arrêtait net, la
- * déclaration infirmée qui restait une révision ratée. Rien ne les empêchait de revenir.
+ * Ses commentaires racontent une demi-douzaine de bugs déjà corrigés une fois — les deux portes
+ * de la découverte, le vocabulaire du HSK 5 qui s'arrêtait net, le rythme qui s'effondrait au
+ * lendemain d'un triage généreux. Rien ne les empêchait de revenir.
  */
 class LearningRepositoryTest {
 
@@ -99,7 +93,7 @@ class LearningRepositoryTest {
         catalog: FakeCatalogDao = FakeCatalogDao(),
         progress: FakeProgressDao = FakeProgressDao(),
         settings: FakeSettingsRepository = FakeSettingsRepository()
-    ) = LearningRepository(catalog, progress, settings)
+    ) = LearningRepository(catalog, progress, settings, ProgressionRepository(catalog, progress))
 
     private fun settings(
         charPace: Int = 5,
@@ -368,119 +362,6 @@ class LearningRepositoryTest {
         assertTrue(plan.input.neverSeenWords.single().written)
     }
 
-    // --- Ce qu'une réponse écrit ----------------------------------------------------------------
-
-    private val attempt = Attempt(strokeCount = 6, wrongStrokes = 0, hintsUsed = 0, elapsedMillis = 3000)
-
-    private fun card(
-        id: String = "char-1",
-        skill: Skill = Skill.WRITING,
-        phase: Phase = Phase.REVIEW,
-        itemType: ItemType = ItemType.CHARACTER
-    ) = Card(id, itemType, skill, phase, estimatedSeconds = 30)
-
-    @Test
-    fun `a review writes its state and its journal entry`() = runTest {
-        val progress = FakeProgressDao()
-        val next = repository(progress = progress)
-            .record(card(), Rating.GOOD, attempt, level = 1, retention = .9, now = now)
-
-        assertNotNull(next)
-        assertEquals(next!!.stabilityDays, progress.listStates()
-            .single { it.skill == Skill.WRITING.name }.stabilityDays, 1e-9)
-        assertEquals(1, progress.listEvents().size)
-        assertEquals("REVIEW", progress.listEvents().single().phase)
-    }
-
-    @Test
-    fun `a disproved claim is revoked and its states are cleared`() = runTest {
-        // Le caractère repart en découverte complète plutôt que de rester une révision ratée de
-        // plus — et rien n'est promis, faute d'échéance que quiconque tiendrait.
-        val progress = FakeProgressDao(
-            states = listOf(
-                state("char-1", Skill.RECOGNITION),
-                state("char-1", Skill.TONE)
-            ),
-            claims = listOf(KnowledgeClaimEntity("char-1", "RECOGNISED", 1, now.toEpochMilli()))
-        )
-
-        val next = repository(progress = progress).record(
-            card(skill = Skill.RECOGNITION, phase = Phase.VERIFICATION),
-            Rating.AGAIN, attempt, level = 1, retention = .9, now = now
-        )
-
-        assertNull(next)
-        assertTrue(progress.activeClaimsOnce().isEmpty())
-        assertTrue(progress.listStates().isEmpty())
-    }
-
-    @Test
-    fun `a confirmed claim keeps its state and its next due date`() = runTest {
-        val progress = FakeProgressDao(
-            states = listOf(state("char-1", Skill.RECOGNITION)),
-            claims = listOf(KnowledgeClaimEntity("char-1", "RECOGNISED", 1, now.toEpochMilli()))
-        )
-
-        val next = repository(progress = progress).record(
-            card(skill = Skill.RECOGNITION, phase = Phase.VERIFICATION),
-            Rating.GOOD, attempt, level = 1, retention = .9, now = now
-        )
-
-        assertNotNull(next)
-        assertTrue(next!!.dueAt.isAfter(now))
-        assertEquals(1, progress.activeClaimsOnce().size)
-    }
-
-    @Test
-    fun `pronunciation opens once the skill is validated, on the same day it would return`() = runTest {
-        val progress = FakeProgressDao()
-        val next = repository(progress = progress)
-            .record(card(), Rating.GOOD, attempt, level = 1, retention = .9, now = now)
-
-        val tone = progress.listStates().single { it.skill == Skill.TONE.name }
-        assertEquals(next!!.dueAt.toEpochMilli(), tone.dueEpochMillis)
-    }
-
-    @Test
-    fun `pronunciation stays shut while the skill is not validated`() = runTest {
-        val progress = FakeProgressDao()
-        repository(progress = progress)
-            .record(card(), Rating.AGAIN, attempt, level = 1, retention = .9, now = now)
-
-        assertTrue(progress.listStates().none { it.skill == Skill.TONE.name })
-    }
-
-    @Test
-    fun `pronunciation is never opened twice`() = runTest {
-        val progress = FakeProgressDao(
-            states = listOf(state("char-1", Skill.TONE, stability = 30.0, dueAt = now.plusSeconds(999_999)))
-        )
-        val existing = progress.listStates().single()
-
-        repository(progress = progress)
-            .record(card(), Rating.GOOD, attempt, level = 1, retention = .9, now = now)
-
-        assertEquals(existing, progress.listStates().single { it.skill == Skill.TONE.name })
-    }
-
-    @Test
-    fun `a pronunciation card does not open a pronunciation of its own`() = runTest {
-        val progress = FakeProgressDao()
-        repository(progress = progress)
-            .record(card(skill = Skill.TONE), Rating.GOOD, attempt, level = 1, retention = .9, now = now)
-
-        assertEquals(listOf(Skill.TONE.name), progress.listStates().map { it.skill })
-    }
-
-    @Test
-    fun `free review journals the card and changes nothing else`() = runTest {
-        val progress = FakeProgressDao()
-        repository(progress = progress).recordPractice(card(), Rating.AGAIN, attempt, now)
-
-        assertTrue(progress.listStates().isEmpty())
-        assertEquals("PRACTICE", progress.listEvents().single().phase)
-    }
-
     // --- Le rythme du jour ------------------------------------------------------------------------
 
     @Test
@@ -551,135 +432,6 @@ class LearningRepositoryTest {
 
         assertNotNull(snapshot.characters.reason)
         assertEquals(0, settings.writes)
-    }
-
-    // --- Rythme du vocabulaire et avancement -------------------------------------------------
-
-    @Test
-    fun `the word pace follows the shape of the level, not a fixed number`() = runTest {
-        // Deux caractères, quatre mots à carte : deux mots par caractère introduit.
-        val catalog = FakeCatalogDao(
-            characters = listOf(char(1), char(2)),
-            vocabulary = (1..4).map { word(it, listOf(1, 2)) },
-            links = (1..4).flatMap { links(it, listOf(1, 2)) }
-        )
-        assertEquals(6, repository(catalog).wordsPerDay(level = 1, newCharsPerDay = 3, goalLevel = 1))
-    }
-
-    @Test
-    fun `no new characters means no new words`() = runTest {
-        val catalog = FakeCatalogDao(
-            characters = listOf(char(1)),
-            vocabulary = listOf(word(1, listOf(1)))
-        )
-        assertEquals(0, repository(catalog).wordsPerDay(level = 1, newCharsPerDay = 0, goalLevel = 1))
-    }
-
-    @Test
-    fun `the level status counts each half against what the standard demands`() = runTest {
-        val catalog = FakeCatalogDao(
-            characters = listOf(char(1, writeLevel = 1), char(2, writeLevel = null)),
-            vocabulary = listOf(word(1, listOf(1, 2))),
-            links = links(1, listOf(1, 2))
-        )
-        val progress = FakeProgressDao(
-            states = listOf(
-                state("char-1", Skill.WRITING, stability = 3.0),
-                state("char-2", Skill.RECOGNITION, stability = 3.0)
-            ),
-            events = listOf(
-                event("char-1", Skill.WRITING),
-                event("char-2", Skill.RECOGNITION)
-            )
-        )
-
-        val status = repository(catalog, progress).levelStatus(level = 1, goalLevel = 1)
-
-        assertEquals(1, status.toWrite)
-        assertEquals(1, status.written)
-        assertEquals(1, status.toRead)
-        assertEquals(1, status.read)
-        assertEquals(1, status.totalWords)
-        assertEquals(0, status.validatedWords)
-    }
-
-    @Test
-    fun `a state seeded by triage is started but not validated`() = runTest {
-        // La distinction porte tout le calcul de charge : ce qui est commencé ne repassera pas par
-        // la découverte, mais n'a rien prouvé pour autant.
-        val catalog = FakeCatalogDao(characters = listOf(char(1, writeLevel = 1)))
-        val progress = FakeProgressDao(states = listOf(state("char-1", Skill.WRITING, stability = 3.0)))
-        val repository = repository(catalog, progress)
-
-        assertEquals(0, repository.levelStatus(level = 1, goalLevel = 1).written)
-        assertEquals(0, repository.goalWorkload(goalLevel = 1).toDiscoverWritten)
-    }
-
-    // --- Triage --------------------------------------------------------------------------------
-
-    @Test
-    fun `applying a triage records both the claims and their seeded states`() = runTest {
-        val progress = FakeProgressDao()
-        val refs = (1..3).map {
-            fr.hanzicoach.domain.CharacterRef("char-$it", level = 1, writeLevel = 1, introOrder = it, strokeCount = 5)
-        }
-        val declarations = refs.map {
-            fr.hanzicoach.domain.Declaration(it, fr.hanzicoach.domain.Claim.RECOGNISED)
-        }
-
-        repository(progress = progress).applyTriage(declarations, now, verificationsPerDay = 2)
-
-        assertEquals(3, progress.activeClaimsOnce().size)
-        assertTrue(progress.listStates().isNotEmpty())
-        // Les vérifications sont étalées : elles ne peuvent pas toutes échoir le même jour, sans
-        // quoi la file de vérification ne se résorberait jamais.
-        assertTrue(progress.listStates().map { it.dueEpochMillis }.distinct().size > 1)
-    }
-
-    @Test
-    fun `an empty triage writes nothing at all`() = runTest {
-        val progress = FakeProgressDao()
-        repository(progress = progress).applyTriage(emptyList(), now)
-        assertTrue(progress.writes.isEmpty())
-    }
-
-    // --- Compteurs du jour ---------------------------------------------------------------------
-
-    @Test
-    fun `the answers of the day ignore free review`() = runTest {
-        val progress = FakeProgressDao(
-            events = listOf(
-                event("char-1", Skill.WRITING, at = now),
-                event("char-2", Skill.WRITING, phase = Phase.PRACTICE, at = now),
-                event("char-3", Skill.WRITING, at = now.minusSeconds(86_400 * 2))
-            )
-        )
-        assertEquals(1, repository(progress = progress).answeredToday(now))
-    }
-
-    @Test
-    fun `the day starts at midnight in the device's own zone`() = runTest {
-        val justAfterMidnight = today.atTime(LocalTime.of(0, 5)).atZone(zone).toInstant()
-        val progress = FakeProgressDao(
-            events = listOf(
-                event("char-1", Skill.WRITING, at = justAfterMidnight),
-                event("char-2", Skill.WRITING, at = Instant.ofEpochMilli(startOfDay() - 1))
-            )
-        )
-        assertEquals(1, repository(progress = progress).answeredToday(now))
-    }
-
-    @Test
-    fun `everything already met can be replayed, whatever its nature`() = runTest {
-        val progress = FakeProgressDao(
-            states = listOf(
-                state("char-1", Skill.WRITING),
-                state("char-1", Skill.TONE),
-                state("vocab-1", Skill.WORD_PRODUCTION, itemType = ItemType.WORD)
-            )
-        )
-        // Deux objets, trois états : c'est bien ce qui se rejoue qu'on compte.
-        assertEquals(2, repository(progress = progress).knownItemCount())
     }
 
     // --- L'horizon du jour ------------------------------------------------------------------------

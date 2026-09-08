@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import fr.hanzicoach.HanziCoachApp
 import fr.hanzicoach.data.LearningRepository
+import fr.hanzicoach.data.ReviewRecorder
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.data.catalog.CatalogDao
 import fr.hanzicoach.data.catalog.CharacterDetail
@@ -215,6 +216,7 @@ data class SessionUiState(
 class SessionViewModel(
     private val catalog: CatalogDao,
     private val learning: LearningRepository,
+    private val recorder: ReviewRecorder,
     private val settingsRepository: SettingsRepository,
     private val mode: SessionMode = SessionMode.DAILY,
     private val planner: DailySessionPlanner = DailySessionPlanner()
@@ -527,9 +529,9 @@ class SessionViewModel(
                 toneSlips = toneSlips
             )
             if (mode.isPractice) {
-                learning.recordPractice(loaded.card, rating, attempt, Instant.now())
+                recorder.recordPractice(loaded.card, rating, attempt, Instant.now())
             } else {
-                val next = learning.record(
+                val next = recorder.record(
                     card = loaded.card,
                     rating = rating,
                     attempt = attempt,
@@ -600,7 +602,7 @@ class SessionViewModel(
         fun factory(mode: SessionMode): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as HanziCoachApp).container
-                SessionViewModel(container.catalog, container.learning, container.settings, mode)
+                SessionViewModel(container.catalog, container.learning, container.recorder, container.settings, mode)
             }
         }
     }

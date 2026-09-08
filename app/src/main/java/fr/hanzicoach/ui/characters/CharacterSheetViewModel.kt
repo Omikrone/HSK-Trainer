@@ -9,7 +9,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import fr.hanzicoach.HanziCoachApp
-import fr.hanzicoach.data.LearningRepository
+import fr.hanzicoach.data.ReviewRecorder
 import fr.hanzicoach.data.catalog.CatalogDao
 import fr.hanzicoach.data.catalog.CharacterDetail
 import fr.hanzicoach.data.progress.ProgressDao
@@ -35,7 +35,7 @@ data class SheetUiState(
 class CharacterSheetViewModel(
     private val catalog: CatalogDao,
     private val progress: ProgressDao,
-    private val learning: LearningRepository
+    private val recorder: ReviewRecorder
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(SheetUiState())
@@ -65,7 +65,7 @@ class CharacterSheetViewModel(
         val detail = _state.value.detail ?: return
         viewModelScope.launch {
             val ref = CharacterRef(detail.id, detail.level, detail.writeLevel, 0, detail.strokeCount)
-            learning.applyTriage(listOf(Declaration(ref, claim)), Instant.now())
+            recorder.applyTriage(listOf(Declaration(ref, claim)), Instant.now())
             load(detail.id)
         }
     }
@@ -74,7 +74,7 @@ class CharacterSheetViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as HanziCoachApp).container
-                CharacterSheetViewModel(container.catalog, container.progress, container.learning)
+                CharacterSheetViewModel(container.catalog, container.progress, container.recorder)
             }
         }
     }

@@ -3,13 +3,32 @@ package fr.hanzicoach.ui.today
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import fr.hanzicoach.HanziCoachApp
+import fr.hanzicoach.data.LearningRepository
 import fr.hanzicoach.data.PaceExplanation
+import fr.hanzicoach.data.ProgressionRepository
+import fr.hanzicoach.data.ReviewRecorder
+import fr.hanzicoach.data.SettingsRepository
+import fr.hanzicoach.domain.DailySessionPlanner
 import fr.hanzicoach.domain.GoalOutlook
+import fr.hanzicoach.domain.Intensity
 import fr.hanzicoach.domain.LevelProgression
 import fr.hanzicoach.domain.LevelStatus
 import fr.hanzicoach.domain.PaceReason
+import fr.hanzicoach.domain.Phase
 import fr.hanzicoach.domain.SessionBlock
+import java.time.Instant
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 data class TodayUiState(
     val loading: Boolean = true,
@@ -135,4 +154,104 @@ data class TodayUiState(
                 else -> null
             }
         }
+}
+
+class TodayViewModel(
+    private val learning: LearningRepository,
+    private val progression: ProgressionRepository,
+    private val recorder: ReviewRecorder,
+    private val settingsRepository: SettingsRepository,
+    private val planner: DailySessionPlanner = DailySessionPlanner()
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(TodayUiState())
+    val state: StateFlow<TodayUiState> = _state.asStateFlow()
+
+    init { refresh() }
+
+    /** Recalculé à chaque retour sur l'onglet : une séance vient peut-être de s'achever. */
+    fun refresh() {
+        viewModelScope.launch {
+            val settings = settingsRepository.settings.first()
+            // Le niveau courant sort du planificateur : c'est lui qui constate qu'un niveau est
+            // terminé et ouvre le suivant, avant même de composer la séance.
+            val day = learning.openDay(settings, Instant.now())
+            val input = day.input
+            // La même composition que celle que la séance servira, et non une seconde faite ici :
+            // le bloc annoncé sur le bouton est alors forcément celui qui s'ouvrira (voir
+            // [DailySessionPlanner.composeDay]).
+            val composed = planner.composeDay(input, settings.sessionBlocks)
+            val plan = composed.plan
+            _state.value = TodayUiState(
+                loading = false,
+                newCount = plan.countIn(Phase.DISCOVERY),
+                reviewCount = plan.countIn(Phase.REVIEW),
+                verificationCount = plan.countIn(Phase.VERIFICATION),
+                estimatedMinutes = (plan.estimatedSeconds + 59) / 60,
+                budgetMinutes = settings.sessionMinutes,
+                dailyBlocks = settings.sessionBlocks,
+                answeredToday = recorder.answeredToday(input.now),
+                spentSeconds = composed.spentSeconds,
+                remainingSeconds = plan.estimatedSeconds,
+                knownCount = recorder.knownItemCount(),
+                block = composed.block,
+                level = progression.levelStatus(input.targetLevel, settings.goalLevel),
+                pace = day.pace,
+                // Lu dans le plan du jour, et non redemandé : c'est le même rythme et les
+                // mêmes réglages que ceux qui viennent de composer la séance affichée juste en
+                // dessous.
+                goal = day.goal
+            )
+        }
+    }
+
+    /**
+     * Les trois seuls leviers qui changent quelque chose quand la date ne tient plus.
+     *
+     * Aucun ne touche à `charPace` : ce rythme-là appartient à `PaceController`, qui le mesure.
+     * Ce sont les données du problème qu'on déplace — l'échéance, le temps qu'on y consacre, la
+     * tolérance au retard — jamais sa conclusion. Une date qui commanderait directement le nombre
+     * de nouveautés du jour rouvrirait le mur que la régulation existe pour éviter.
+     */
+    fun postponeGoal(epochDay: Long) = writeSettings { it.copy(goalEpochDay = epochDay) }
+
+    /**
+     * Allonge la séance, et pose du même coup le découpage annoncé sur le bouton.
+     *
+     * Les deux vont ensemble et ne se séparent pas : la durée recommandée par l'objectif dépasse
+     * volontiers la demi-heure, et l'accorder sans rien dire de plus revenait à demander une
+     * demi-heure d'affilée à quelqu'un qui n'a peut-être que des quarts d'heure. Le bouton dit ce
+     * qu'il fait — « en 2 fois » — et ce réglage-ci l'accompagne.
+     */
+    fun lengthenSession(minutes: Int, blocks: Int) =
+        writeSettings { it.copy(sessionMinutes = minutes, dailyBlocks = blocks) }
+
+    /**
+     * Lève le plafond d'intensité, sans rejuger la journée en cours.
+     *
+     * Le bouton relève le plafond, il n'achète pas un cran : le rythme continue de monter d'un
+     * par jour, à la première ouverture du lendemain. Ce que l'écran montre tout de suite, c'est
+     * l'objectif recalculé — c'est bien ce que ce bouton-ci sert à débloquer, et c'est ce que la
+     * carte affiche juste au-dessus.
+     */
+    fun raiseIntensity(intensity: Intensity) = writeSettings { it.copy(intensity = intensity) }
+
+    private fun writeSettings(change: (fr.hanzicoach.data.UserSettings) -> fr.hanzicoach.data.UserSettings) {
+        viewModelScope.launch {
+            // Relecture avant écriture : `update` prend un objet complet, et deux réglages
+            // changés coup sur coup partiraient sinon de la même copie.
+            val settings = settingsRepository.settings.first()
+            settingsRepository.update(change(settings))
+            refresh()
+        }
+    }
+
+    companion object {
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val container = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as HanziCoachApp).container
+                TodayViewModel(container.learning, container.progression, container.recorder, container.settings)
+            }
+        }
+    }
 }
