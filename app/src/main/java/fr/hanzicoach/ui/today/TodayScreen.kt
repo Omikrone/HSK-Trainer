@@ -194,8 +194,11 @@ class TodayViewModel(
             // terminé et ouvre le suivant, avant même de composer la séance.
             val day = learning.openDay(settings, Instant.now())
             val input = day.input
-            val plan = planner.plan(input)
-            val spent = planner.secondsSpentToday(input.playedToday)
+            // La même composition que celle que la séance servira, et non une seconde faite ici :
+            // le bloc annoncé sur le bouton est alors forcément celui qui s'ouvrira (voir
+            // [DailySessionPlanner.composeDay]).
+            val composed = planner.composeDay(input, settings.sessionBlocks)
+            val plan = composed.plan
             _state.value = TodayUiState(
                 loading = false,
                 newCount = plan.countIn(Phase.DISCOVERY),
@@ -205,10 +208,10 @@ class TodayViewModel(
                 budgetMinutes = settings.sessionMinutes,
                 dailyBlocks = settings.sessionBlocks,
                 answeredToday = learning.answeredToday(input.now),
-                spentSeconds = spent,
+                spentSeconds = composed.spentSeconds,
                 remainingSeconds = plan.estimatedSeconds,
                 knownCount = learning.knownItemCount(),
-                block = SessionSplit(settings.sessionBlocks, input.budgetSeconds).blockOf(plan, spent),
+                block = composed.block,
                 level = learning.levelStatus(input.targetLevel, settings.goalLevel),
                 pace = day.pace,
                 // Lu dans le plan du jour, et non redemandé : c'est le même rythme et les

@@ -300,9 +300,10 @@ class SessionViewModel(
                     mode = mode, loading = false, plan = plan, finished = plan.cards.isEmpty()
                 )
             } else {
-                val day = planner.plan(input)
-                val block = SessionSplit(settings.sessionBlocks, input.budgetSeconds)
-                    .blockOf(day, planner.secondsSpentToday(input.playedToday))
+                // La même composition que celle qu'annonce l'accueil : c'est ce qui garantit que
+                // le bloc ouvert ici est bien celui que le bouton promettait (voir
+                // [DailySessionPlanner.composeDay]).
+                val block = planner.composeDay(input, settings.sessionBlocks).block
                 _state.value = SessionUiState(
                     mode = mode,
                     loading = false,

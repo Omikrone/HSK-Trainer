@@ -176,6 +176,22 @@ data class PlannerInput(
 data class ClaimedCharacter(val ref: CharacterRef, val claim: Claim, val dueAt: Instant)
 
 /**
+ * La séance du jour, telle que les écrans la lisent.
+ *
+ * @property plan la journée **entière** qu'il reste à faire, dans l'ordre où elle sera servie.
+ * @property spentSeconds ce que la journée a déjà coûté, en secondes estimées. Avec
+ *   `plan.estimatedSeconds`, il donne l'avancement du jour.
+ * @property block le morceau de [plan] que le prochain lancement ouvrira. Il vaut la journée
+ *   entière quand elle ne se coupe pas.
+ */
+data class ComposedDay(
+    val input: PlannerInput,
+    val plan: SessionPlan,
+    val spentSeconds: Int,
+    val block: SessionBlock
+)
+
+/**
  * Compose la séance quotidienne.
  *
  * Le principe directeur est un **budget de temps**, pas un nombre de questions. La V1 calculait
@@ -368,6 +384,33 @@ class DailySessionPlanner(
      * revient — la carte de rattrapage s'ajoute aux deux côtés de la fraction.
      */
     fun secondsSpentToday(played: List<PlayedCard>): Int = played.sumOf(::costOf)
+
+    /**
+     * La journée composée d'un seul geste : le plan entier, ce qu'il a déjà coûté, et le bloc à
+     * servir maintenant.
+     *
+     * Ces trois grandeurs se calculaient séparément dans `TodayViewModel` et dans
+     * `SessionViewModel`, à partir des quatre mêmes lignes recopiées. Rien ne les tenait
+     * d'accord, et leur désaccord aurait été de la pire espèce : l'accueil annonce un bloc que
+     * la séance ne sert pas, sans qu'aucun des deux écrans n'ait l'air en tort.
+     *
+     * Les deux appelants n'en lisent pas la même chose, et c'est pourquoi les deux plans sont
+     * rendus. L'accueil décrit la **journée** — ses comptes par phase, sa durée, son avancement —
+     * et ne prend du bloc que ce que le bouton promet ; la séance, elle, ne sert que
+     * [ComposedDay.block].
+     *
+     * @param blocks le découpage réellement applicable, déjà borné par `UserSettings.sessionBlocks`.
+     */
+    fun composeDay(input: PlannerInput, blocks: Int): ComposedDay {
+        val plan = plan(input)
+        val spent = secondsSpentToday(input.playedToday)
+        return ComposedDay(
+            input = input,
+            plan = plan,
+            spentSeconds = spent,
+            block = SessionSplit(blocks, input.budgetSeconds).blockOf(plan, spent)
+        )
+    }
 
     /**
      * Entrelace les deux files de découverte dans un budget commun.
