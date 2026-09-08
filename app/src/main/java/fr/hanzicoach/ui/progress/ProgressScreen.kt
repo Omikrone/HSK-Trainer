@@ -30,6 +30,7 @@ import fr.hanzicoach.data.toDomain
 import fr.hanzicoach.domain.HskDemand
 import fr.hanzicoach.domain.ItemType
 import fr.hanzicoach.domain.LearningState
+import fr.hanzicoach.domain.Phase
 import fr.hanzicoach.domain.Skill
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -115,15 +116,24 @@ class ProgressViewModel(
             // « Difficiles » compte ce qui l'est encore, pas ce qui l'a été : un oubli ne se
             // rattrape jamais dans le compteur de FSRS (voir [LearningState.struggling]). Le
             // compteur et la liste qui le détaille lisent donc la même règle, sur les mêmes états.
+            //
+            // La dernière réponse donnée à chaque couple (objet, compétence) se relève une fois,
+            // sur le journal déjà chargé : c'est elle qui décide de la difficulté, et la grille des
+            // caractères la lit de son côté par [ProgressDao.masteryForLevel]. La révision libre en
+            // est exclue là-bas comme ici — s'entraîner n'est pas être interrogé.
+            val missed = events
+                .filterNot { it.phase == Phase.PRACTICE.name }
+                .associateBy({ it.itemId to it.skill }, { !it.success })
             val progression = states.map { it.toDomain() }
-            val struggling = progression.filter { it.struggling }.map { it.itemId }.distinct().size
+            val inTrouble = progression.filter { it.struggling(missed[it.itemId to it.skill.name] == true) }
+            val struggling = inTrouble.map { it.itemId }.distinct().size
 
             // Le compteur « Difficiles » existait, mais ne menait nulle part : il annonçait un
             // nombre sans jamais dire lesquels, alors que c'est la seule chose qu'on veuille en
             // faire. L'ordre suit la même fragilité que celle dont la révision libre tire le sien,
             // sans quoi la carte annoncée ici comme la plus fragile ne serait pas celle que la
             // révision libre pose en premier.
-            val resisting = resisting(progression, now)
+            val resisting = resisting(inTrouble, now)
 
             // Série : on remonte les jours consécutifs d'activité depuis aujourd'hui.
             val activeDays = events.map { Instant.ofEpochMilli(it.reviewedAt).atZone(zone).toLocalDate() }.toSet()
@@ -178,12 +188,14 @@ class ProgressViewModel(
     /**
      * Les objets qui résistent, les plus fragiles d'abord, avec de quoi les écrire à l'écran.
      *
+     * Le tri de ce qui est en difficulté est fait par l'appelant, qui l'a déjà relevé pour son
+     * compteur : les laisser diverger annoncerait un nombre que la liste ne détaillerait pas.
+     *
      * Les états de progression ne portent aucun texte — les deux bases sont séparées —, donc le
      * catalogue est relu, mais seulement pour la dizaine de lignes montrées.
      */
-    private suspend fun resisting(states: List<LearningState>, now: Instant): List<Difficulty> {
-        val worst = states
-            .filter { it.struggling }
+    private suspend fun resisting(inTrouble: List<LearningState>, now: Instant): List<Difficulty> {
+        val worst = inTrouble
             .sortedByDescending { it.fragility(now) }
             .take(SHOWN)
         if (worst.isEmpty()) return emptyList()

@@ -19,7 +19,6 @@ import fr.hanzicoach.domain.Skill
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import java.time.Instant
 
 data class GridUiState(
     val loading: Boolean = true,
@@ -118,18 +117,16 @@ class CharacterGridViewModel(
  * [HskDemand.satisfiedBy]). C'est ce qui rend leur couleur aux caractères tracés sous l'ancien
  * modèle.
  *
- * Le rouge, lui, ne se décide plus sur le seul compte d'oublis. Ce compte ne redescend jamais :
- * un caractère oublié deux fois en début d'apprentissage restait « en difficulté » pour toujours,
- * même une fois maîtrisé, et rien de ce que l'utilisateur pouvait faire ne le ramenait à sa
- * couleur. Il faut désormais que la difficulté soit **actuelle** — voir [LearningState.struggling].
+ * Le rouge, lui, se décide sur la dernière réponse et non sur le compte d'oublis, qui ne redescend
+ * jamais. Le corriger par un seuil de stabilité ne suffisait pas : il fallait encore une semaine de
+ * stabilité pour quitter le rouge, soit trois ou quatre révisions justes sur une dizaine de jours,
+ * pendant lesquelles réussir la carte ne changeait rien de visible. La case dit maintenant « je
+ * viens de le rater », et s'éclaircit à la première reprise réussie — voir [LearningState.struggling].
  *
  * @param demand ce que le programme attend de chaque objet ; à défaut, l'écriture, qui est
  *   l'exigence la plus forte.
  */
-internal fun List<MasteryRow>.toMastery(
-    demand: Map<String, Skill> = emptyMap(),
-    now: Instant = Instant.now()
-): Map<String, Mastery> =
+internal fun List<MasteryRow>.toMastery(demand: Map<String, Skill> = emptyMap()): Map<String, Mastery> =
     groupBy { it.itemId }.mapValues { (itemId, rows) ->
         val accepted = HskDemand.satisfiedBy(demand[itemId] ?: Skill.WRITING).map { it.name }
         // La compétence exigée tranche ; à défaut d'en avoir un état, c'est la plus fragile de
@@ -139,8 +136,8 @@ internal fun List<MasteryRow>.toMastery(
         val stability = reference?.stabilityDays ?: 0.0
         when {
             reference == null -> Mastery.UNSEEN
-            // « En difficulté » se juge sur maintenant et non sur le passé : un oubli ancien ne
-            // condamne plus la case au rouge une fois le caractère revenu (voir
+            // « En difficulté » se juge sur la dernière réponse et non sur le passé : un oubli
+            // ancien ne condamne plus la case au rouge une fois le caractère repris (voir
             // [LearningState.struggling]).
             rows.any { it.struggles } -> Mastery.STRUGGLING
             stability >= LearningState.MASTERED_STABILITY_DAYS -> Mastery.MASTERED
@@ -154,5 +151,4 @@ internal fun List<MasteryRow>.toMastery(
  * allégée que lit la grille.
  */
 private val MasteryRow.struggles: Boolean
-    get() = lapses >= LearningState.LAPSES_BEFORE_STRUGGLING &&
-        stabilityDays < LearningState.SOLID_STABILITY_DAYS
+    get() = lapses >= LearningState.LAPSES_BEFORE_STRUGGLING && lastMissed

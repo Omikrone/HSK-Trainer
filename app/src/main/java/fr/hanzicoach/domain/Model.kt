@@ -134,22 +134,31 @@ data class LearningState(
     val resists: Boolean get() = lapses >= LAPSES_BEFORE_RETEACHING && stabilityDays < VALIDATED_STABILITY_DAYS
 
     /**
-     * Cet objet est **en difficulté maintenant** : il a déjà été oublié, et il ne tient toujours
-     * pas.
+     * Cet objet est **en difficulté maintenant** : il a déjà été oublié plusieurs fois, et il a été
+     * manqué la dernière fois qu'on l'a demandé.
      *
-     * Les deux moitiés sont indispensables, et c'est la seconde qui manquait. Le nombre d'oublis
-     * ne redescend jamais — FSRS l'incrémente, rien ne le décrémente —, si bien qu'un caractère
-     * peint en rouge pour deux oublis restait rouge à vie, y compris une fois revenu à trois
-     * semaines de stabilité et maîtrisé au sens de tout le reste de l'application. La grille
-     * annonçait une difficulté qu'aucun travail ne pouvait plus effacer, ce qui est exactement
-     * l'inverse de ce qu'elle est censée montrer.
+     * Les deux moitiés sont indispensables, et la seconde a déjà été prise deux fois de travers.
+     * Le nombre d'oublis ne redescend jamais — FSRS l'incrémente, rien ne le décrémente —, si bien
+     * que le seul compte d'oublis peignait un caractère en rouge à vie. Le compléter d'un seuil de
+     * stabilité — une semaine — n'a pas suffi : le rouge et l'orange couvrent alors la même plage,
+     * et il faut trois ou quatre révisions justes étalées sur une dizaine de jours pour en sortir.
+     * Réussir la carte ne changeait donc rien de visible, ce qui est exactement ce qu'on reproche
+     * au rouge à vie.
      *
-     * Le seuil de sortie est celui de « solide » : une semaine de stabilité. Il faut plus que le
-     * seul fait d'avoir retrouvé l'objet une fois — sans quoi la couleur clignoterait d'une séance
-     * à l'autre — et moins que la maîtrise complète, qui laisserait en rouge un caractère qui
-     * tient depuis deux semaines.
+     * Aucun seuil de stabilité ne pouvait dire cela, d'ailleurs : un oubli fait retomber la
+     * stabilité d'un facteur au moins 2,8, mais un caractère oublié après trois semaines retombe à
+     * deux jours quand une nouveauté ratée retombe à quelques heures. La même barre ne peut pas
+     * attraper les deux. La dernière réponse, elle, le dit sans ambiguïté et pour tout le monde.
+     *
+     * Le rouge redevient donc ce qu'il devrait être : « celui-là, je viens de le rater ». Il
+     * s'efface à la première reprise réussie — l'objet repasse alors en apprentissage, ce qu'il
+     * est réellement — et revient si l'on retombe dessus.
+     *
+     * @param lastAnswerMissed la dernière réponse donnée à ce couple (objet, compétence) était
+     *   fausse. Faux quand il n'y en a jamais eu : un état amorcé par le triage n'a rien raté.
      */
-    val struggling: Boolean get() = lapses >= LAPSES_BEFORE_STRUGGLING && stabilityDays < SOLID_STABILITY_DAYS
+    fun struggling(lastAnswerMissed: Boolean): Boolean =
+        lapses >= LAPSES_BEFORE_STRUGGLING && lastAnswerMissed
 
     companion object {
         const val MASTERED_STABILITY_DAYS = 21.0

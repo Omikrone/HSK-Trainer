@@ -60,7 +60,12 @@ data class PlayedCard(
     val itemType: ItemType,
     val skill: Skill,
     val phase: Phase,
-    val size: Int = 0
+    val size: Int = 0,
+    /**
+     * La réponse était fausse. C'est ce qui fait revenir la carte en fin de séance, et c'est la
+     * seule chose que le plan ne savait pas relire : le rattrapage n'existait qu'en mémoire.
+     */
+    val failed: Boolean = false
 )
 
 /** Ce que le planificateur doit connaître de l'état actuel. */
@@ -343,6 +348,12 @@ class DailySessionPlanner(
             if (remaining <= 0) break
         }
 
+        // 6. Rattrapage — ce que la journée a manqué et n'a pas encore repris.
+        //
+        // Il vient après le partage du budget, et non dedans : une carte ratée revient en plus de
+        // ce qui était prévu, jamais à la place de quelque chose (voir [requeueFailed]).
+        cards += owedRecovery(input.playedToday)
+
         // La journée est ordonnée en entier, puis débarrassée de ce qui est fait : ce qui reste
         // garde donc exactement les places que la séance lui avait données ce matin.
         val done = IdentityHashMap<Card, Boolean>().apply { played.forEach { put(it, true) } }
@@ -475,6 +486,35 @@ class DailySessionPlanner(
         SessionPlan(plan.cards + failed.copy(phase = Phase.RECOVERY))
 
     /**
+     * Les rattrapages que la journée doit encore : un par couple (objet, compétence) dont la
+     * dernière réponse du jour était fausse.
+     *
+     * [requeueFailed] remet la carte ratée en fin de séance, mais **en mémoire seulement**. Quitter
+     * la séance avant de l'avoir reprise l'effaçait donc purement et simplement : l'objet manqué
+     * était déjà répondu pour la journée — il est dans `playedToday`, donc masqué de la file de
+     * révision — et son échéance FSRS le renvoyait au lendemain. On revenait sur une séance à qui
+     * il manquait une carte, et la carte qu'on avait sous les yeux en la quittant n'était plus là.
+     *
+     * La **dernière** réponse, et elle seule, décide : reprendre avec succès ce qu'on avait manqué
+     * ne laisse rien derrière, et le manquer deux fois n'en doit pas devoir deux — la séance en
+     * mémoire n'en remet jamais qu'un à la fois. L'ordre est celui des échecs, comme en mémoire.
+     *
+     * Le prix est celui de la carte d'origine et non celui d'une révision : un rattrapage est la
+     * copie de la carte qu'il rejoue, découverte comprise. C'est ce que fait [requeueFailed], qui
+     * copie la carte sans toucher à son coût.
+     */
+    private fun owedRecovery(playedToday: List<PlayedCard>): List<Card> =
+        playedToday.withIndex()
+            .groupBy { it.value.itemId to it.value.skill }
+            .values
+            .filter { it.last().value.failed }
+            .sortedBy { it.last().index }
+            .map { answers ->
+                val first = answers.first().value
+                Card(first.itemId, first.itemType, first.skill, Phase.RECOVERY, costOf(first))
+            }
+
+    /**
      * Ordonne les cartes pour l'apprentissage : découverte d'abord, tant que l'attention est
      * intacte, puis vérification et révision entremêlées, rattrapage à la fin.
      */
@@ -488,11 +528,16 @@ class DailySessionPlanner(
         // stabilité — qui vient justement de changer parce qu'on les a révisées — décalerait
         // tout ce qui les suit.
         val rank = IdentityHashMap<Card, Int>().apply { played.forEachIndexed { index, card -> put(card, index) } }
+        // Le rattrapage se met de côté avant tout le monde, la nature de sa carte comprise : une
+        // phrase à trou ratée est d'abord un rattrapage, et sa place est celle des rattrapages —
+        // la toute fin. Rangée avec les autres phrases, elle passait devant eux, si bien que les
+        // cartes ratées ne revenaient plus dans l'ordre où on les avait ratées.
+        val (recovery, pending) = cards.partition { it.phase == Phase.RECOVERY }
         // Les phrases à trou sortent du tri général : elles se répondent au clavier chinois quand
         // tout le reste se trace au doigt, et Android ne permet pas de changer d'IME par
         // programme. Les grouper en fin de séance impose un seul changement de clavier, à un
         // moment prévisible, au lieu d'un toutes les trois cartes.
-        val (cloze, handwritten) = cards.partition { it.skill == Skill.CLOZE }
+        val (cloze, handwritten) = pending.partition { it.skill == Skill.CLOZE }
         val discovery = handwritten.filter { it.phase == Phase.DISCOVERY }
         // Le ré-enseignement suit immédiatement la découverte : c'est la même carte, et c'est la
         // plus coûteuse en attention. La placer parmi les révisions l'aurait renvoyée en fin de
@@ -507,7 +552,6 @@ class DailySessionPlanner(
             )
         // Le rattrapage reste en toute fin : une carte ratée revient après le bloc au clavier,
         // quitte à redemander un changement d'IME, plutôt que d'être perdue pour la journée.
-        val recovery = handwritten.filter { it.phase == Phase.RECOVERY }
         return discovery + relearning + interleave(verification, review) + cloze + recovery
     }
 

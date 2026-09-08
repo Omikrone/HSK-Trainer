@@ -82,6 +82,58 @@ class PinyinCheckTest {
         assertEquals(PinyinVerdict.WrongTone, checkOf("已经", "yìjīng", "yǐjīng"))
     }
 
+    /**
+     * Le sandhi vient de ce qui suit le caractère. Isolé, il n'a rien à sa suite : la carte 一 du
+     * HSK 1 enseigne `yī`, et l'accepter au deuxième ou au quatrième ton reviendrait à ne plus
+     * interroger la seule chose qu'elle demande.
+     */
+    @Test
+    fun `an isolated sandhi character keeps its own tone`() {
+        assertEquals(PinyinVerdict.Correct, checkOf("一", "yī", "yī"))
+        assertEquals(PinyinVerdict.WrongTone, checkOf("一", "yì", "yī"))
+        assertEquals(PinyinVerdict.WrongTone, checkOf("一", "yí", "yī"))
+        assertEquals(PinyinVerdict.Correct, checkOf("不", "bù", "bù"))
+        assertEquals(PinyinVerdict.WrongTone, checkOf("不", "bú", "bù"))
+    }
+
+    /**
+     * La finale rétroflexe s'écrit `-r` collé ou `-er` en toutes lettres : deux notations du même
+     * son. Le catalogue retient la première, y compris pour le caractère 儿 seul, dont la lecture y
+     * est `r` — alors qu'isolé, il se prononce et s'écrit `ér`.
+     */
+    @Test
+    fun `a retroflex ending is accepted written out in full`() {
+        assertEquals(PinyinVerdict.Correct, check("nǎr", "nǎr"))
+        assertEquals(PinyinVerdict.Correct, check("nǎér", "nǎr"))
+        assertEquals(PinyinVerdict.Correct, check("nǎer", "nǎr"))
+        assertEquals(PinyinVerdict.Correct, check("na3er2", "nǎr"))
+        assertEquals(PinyinVerdict.Correct, check("yìdiǎnér", "yìdiǎnr"))
+        // Le caractère 儿 lui-même, dont le catalogue ne connait que le suffixe.
+        assertEquals(PinyinVerdict.Correct, check("r", "r"))
+        assertEquals(PinyinVerdict.Correct, check("ér", "r"))
+        assertEquals(PinyinVerdict.Correct, check("er", "r"))
+        assertEquals(PinyinVerdict.Correct, check("er2", "r"))
+    }
+
+    /**
+     * Ce qui vaut pour la finale ne vaut pas pour la syllabe : `er` est un mot à elle seule, et
+     * l'ouvrir à `r` reviendrait à ne plus rien demander de 二, 而 ou 女儿.
+     */
+    @Test
+    fun `the syllable er is not the retroflex ending`() {
+        assertEquals(PinyinVerdict.WrongTone, check("ér", "èr"))
+        assertEquals(PinyinVerdict.Wrong, check("r", "èr"))
+        assertEquals(PinyinVerdict.Wrong, check("nǚr", "nǚ'ér"))
+        assertEquals(PinyinVerdict.Correct, check("nǚér", "nǚ'ér"))
+    }
+
+    /** Un ton manqué sur une réponse développée reste un ton manqué, pas une lecture fausse. */
+    @Test
+    fun `a wrong tone on a written-out retroflex is still a wrong tone`() {
+        assertEquals(PinyinVerdict.WrongTone, check("nàer", "nǎr"))
+        assertEquals(PinyinVerdict.WrongTone, check("nǎèr", "nǎr"))
+    }
+
     @Test
     fun `another reading altogether is simply wrong`() {
         assertEquals(PinyinVerdict.Wrong, check("wei4", "wài"))

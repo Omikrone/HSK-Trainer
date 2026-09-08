@@ -534,6 +534,7 @@ class SessionViewModel(
             correct = current.correct + if (rating != Rating.AGAIN) 1 else 0,
             secondsSpent = current.secondsSpent + (elapsed / 1000).toInt()
         )
+        val recordedIndex = current.index
         recording = viewModelScope.launch {
             val settings = settingsRepository.settings.first()
             val attempt = Attempt(
@@ -560,8 +561,12 @@ class SessionViewModel(
                 // La conclusion est déjà à l'écran : l'échéance vient s'y poser dès qu'elle est
                 // écrite, et seulement si la carte affichée est toujours celle qu'on vient de
                 // juger — passer à la suivante pendant l'écriture ne doit pas lui coller la date
-                // de la précédente.
-                _state.update { if (it.judged && it.index == judgedIndex) it.copy(nextDueAt = next.dueAt) else it }
+                // de la précédente. Le rang comparé est celui retenu au départ, pas `judgedIndex`
+                // qui a pu avancer entre-temps : deux écritures peuvent se chevaucher, et celle
+                // qui finit en dernier ne doit pas parler pour la carte de l'autre.
+                _state.update {
+                    if (it.judged && it.index == recordedIndex) it.copy(nextDueAt = next?.dueAt) else it
+                }
             }
         }
     }

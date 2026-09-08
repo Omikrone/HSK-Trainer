@@ -105,10 +105,30 @@ data class ExamResultEntity(
     val takenAt: Long
 )
 
-data class MasteryRow(val itemId: String, val skill: String, val stabilityDays: Double, val lapses: Int, val dueEpochMillis: Long)
+data class MasteryRow(
+    val itemId: String,
+    val skill: String,
+    val stabilityDays: Double,
+    val lapses: Int,
+    val dueEpochMillis: Long,
+    /**
+     * La dernière réponse donnée à ce couple (objet, compétence) était fausse.
+     *
+     * Faux quand il n'y en a jamais eu : un état amorcé par le triage n'a rien raté (voir
+     * [ProgressDao.masteryForLevel]).
+     */
+    val lastMissed: Boolean = false
+)
 
 /** Une réponse du jour, réduite à ce que le planificateur en fait (voir [ProgressDao.playedSince]). */
-data class PlayedCardRow(val itemId: String, val itemType: String, val skill: String, val phase: String)
+data class PlayedCardRow(
+    val itemId: String,
+    val itemType: String,
+    val skill: String,
+    val phase: String,
+    /** La réponse était juste. C'est elle qui dit s'il reste un rattrapage à poser. */
+    val success: Boolean
+)
 
 /** Combien de fois un couple (objet, compétence) a été rejoué en révision libre aujourd'hui. */
 data class PracticeCountRow(val itemId: String, val skill: String, val plays: Int)
@@ -126,10 +146,21 @@ interface ProgressDao {
      * La nature est un paramètre parce que les grilles sont deux — caractères et mots — et
      * qu'elles ne doivent surtout pas mélanger leurs états : les identifiants sont distincts,
      * mais un mot d'un seul caractère et son caractère porteraient sinon la même case.
+     *
+     * `lastMissed` va chercher dans le journal la dernière réponse donnée à chaque couple (objet,
+     * compétence) : c'est elle qui décide du rouge, et un état FSRS ne la porte pas — sa stabilité
+     * dit à quelle échéance l'objet revient, jamais si le dernier essai est tombé juste (voir
+     * [fr.hanzicoach.domain.LearningState.struggling]). La révision libre en est exclue, comme
+     * partout : s'entraîner n'est pas être interrogé. Sans réponse du tout — un état semé par le
+     * triage —, on tient la dernière pour juste : rien n'a été manqué.
      */
     @Query(
-        """SELECT itemId, skill, stabilityDays, lapses, dueEpochMillis FROM learning_states
-           WHERE level = :level AND itemType = :itemType"""
+        """SELECT s.itemId, s.skill, s.stabilityDays, s.lapses, s.dueEpochMillis,
+                  COALESCE((SELECT e.success FROM review_events e
+                            WHERE e.itemId = s.itemId AND e.skill = s.skill AND e.phase <> 'PRACTICE'
+                            ORDER BY e.id DESC LIMIT 1), 1) = 0 AS lastMissed
+           FROM learning_states s
+           WHERE s.level = :level AND s.itemType = :itemType"""
     )
     fun masteryForLevel(level: Int, itemType: String): Flow<List<MasteryRow>>
 
@@ -168,15 +199,16 @@ interface ProgressDao {
      * Les cartes de la séance du jour déjà jouées aujourd'hui, dans l'ordre où elles l'ont été.
      *
      * Une seule lecture répond à tout ce que le planificateur doit savoir de la journée écoulée :
-     * ce qui ne doit pas revenir, combien de nouveautés ont été introduites par nature, et ce que
-     * tout cela a coûté au budget du jour. Les répétitions comptent — une carte ratée puis
-     * rejouée en rattrapage a bien été travaillée deux fois.
+     * ce qui ne doit pas revenir, combien de nouveautés ont été introduites par nature, ce que tout
+     * cela a coûté au budget du jour, et ce qui reste à rattraper. Les répétitions comptent — une
+     * carte ratée puis rejouée en rattrapage a bien été travaillée deux fois, et c'est bien la
+     * dernière des deux qui dit s'il reste quelque chose à reprendre.
      *
      * La révision libre en est exclue, comme partout ailleurs : elle ne doit rien retirer de la
      * séance du jour, sans quoi s'entraîner le matin ferait disparaître le programme du soir.
      */
     @Query(
-        """SELECT itemId, itemType, skill, phase FROM review_events
+        """SELECT itemId, itemType, skill, phase, success FROM review_events
            WHERE reviewedAt >= :dayStart AND phase <> 'PRACTICE' ORDER BY id"""
     )
     suspend fun playedSince(dayStart: Long): List<PlayedCardRow>

@@ -20,8 +20,8 @@ import org.junit.Test
  */
 class MasteryTest {
 
-    private fun row(skill: Skill, stability: Double, lapses: Int = 0) =
-        MasteryRow("char-6765", skill.name, stability, lapses, 0L)
+    private fun row(skill: Skill, stability: Double, lapses: Int = 0, lastMissed: Boolean = false) =
+        MasteryRow("char-6765", skill.name, stability, lapses, 0L, lastMissed)
 
     /** 来 : su de vue depuis trois semaines, tracé depuis une seule. */
     private val row来 = listOf(
@@ -55,35 +55,54 @@ class MasteryTest {
         assertEquals(Mastery.MASTERED, rows.toMastery(demand)["char-6765"])
     }
 
-    /** Deux rechutes suffisent à passer devant tout le reste, si solide soit-il. */
+    /**
+     * Une difficulté en cours passe devant tout le reste, si solide soit-il : savoir lire 来 sans
+     * pouvoir en dire le ton, c'est une case qui a quelque chose à signaler.
+     */
     @Test
     fun `les rechutes passent avant la stabilite`() {
-        val rows = listOf(row(Skill.RECOGNITION, 40.0), row(Skill.TONE, 1.0, lapses = 2))
+        val rows = listOf(row(Skill.RECOGNITION, 40.0), row(Skill.TONE, 1.0, lapses = 2, lastMissed = true))
         val demand = mapOf("char-6765" to Skill.RECOGNITION)
         assertEquals(Mastery.STRUGGLING, rows.toMastery(demand)["char-6765"])
     }
 
     /**
-     * Le rouge n'est pas une condamnation : il s'efface quand le caractère revient.
+     * Le rouge n'est pas une condamnation : il s'efface dès que le caractère est repris.
      *
-     * Le compteur d'oublis de FSRS ne redescend jamais. La case ne regardant que lui, un
-     * caractère oublié deux fois en début d'apprentissage restait « en difficulté » pour
-     * toujours — y compris une fois revenu à trois semaines de stabilité, donc maîtrisé au sens
-     * de tout le reste de l'application. Rien de ce que l'utilisateur pouvait faire ne le
-     * ramenait à sa couleur.
+     * Le compteur d'oublis de FSRS ne redescend jamais. La case ne regardant que lui, un caractère
+     * oublié deux fois en début d'apprentissage restait « en difficulté » pour toujours — y compris
+     * une fois revenu à trois semaines de stabilité, donc maîtrisé au sens de tout le reste de
+     * l'application.
+     *
+     * Le corriger par un seuil de stabilité — une semaine — ne suffisait pas : la plage du rouge
+     * recouvrait alors exactement celle de l'orange, et il fallait trois ou quatre révisions justes
+     * étalées sur une dizaine de jours pour en sortir. Réussir la carte ne changeait donc toujours
+     * rien de visible, ce qui est le reproche qu'on faisait au rouge à vie.
      */
     @Test
-    fun `un caractere retrouve depuis longtemps quitte le rouge`() {
+    fun `un caractere repris quitte le rouge`() {
         val demand = mapOf("char-6765" to Skill.RECOGNITION)
         // Deux oublis anciens, mais la reconnaissance tient depuis un mois.
         val recovered = listOf(row(Skill.RECOGNITION, 30.0, lapses = 2), row(Skill.TONE, 12.0, lapses = 2))
         assertEquals(Mastery.MASTERED, recovered.toMastery(demand)["char-6765"])
-        // Une semaine de stabilité suffit à sortir du rouge, sans être encore la maîtrise.
-        val holding = listOf(row(Skill.RECOGNITION, 8.0, lapses = 3))
-        assertEquals(Mastery.SOLID, holding.toMastery(demand)["char-6765"])
-        // Tant qu'il ne tient pas, il reste rouge.
-        val shaky = listOf(row(Skill.RECOGNITION, 6.9, lapses = 2))
-        assertEquals(Mastery.STRUGGLING, shaky.toMastery(demand)["char-6765"])
+        // Manqué au dernier passage, après deux oublis : c'est une difficulté, et elle est actuelle.
+        val missed = listOf(row(Skill.RECOGNITION, .4, lapses = 2, lastMissed = true))
+        assertEquals(Mastery.STRUGGLING, missed.toMastery(demand)["char-6765"])
+        // La reprise suivante est juste : la case redevient ce qu'elle est — un apprentissage en
+        // cours —, sans attendre la semaine de stabilité qui la ferait passer au vert.
+        val retaken = listOf(row(Skill.RECOGNITION, 1.5, lapses = 2))
+        assertEquals(Mastery.LEARNING, retaken.toMastery(demand)["char-6765"])
+    }
+
+    /**
+     * Un seul oubli n'est pas une difficulté, c'est l'apprentissage : sans quoi toute nouveauté
+     * ratée une fois passerait au rouge le soir même de sa découverte.
+     */
+    @Test
+    fun `un seul oubli ne peint pas la case en rouge`() {
+        val demand = mapOf("char-6765" to Skill.RECOGNITION)
+        val once = listOf(row(Skill.RECOGNITION, .3, lapses = 1, lastMissed = true))
+        assertEquals(Mastery.LEARNING, once.toMastery(demand)["char-6765"])
     }
 
     /** Sans état du tout, la case est vierge — et non « en cours ». */

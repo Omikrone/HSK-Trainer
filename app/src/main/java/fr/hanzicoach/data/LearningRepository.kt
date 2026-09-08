@@ -649,7 +649,8 @@ class LearningRepository(
                 itemType = ItemType.valueOf(it.itemType),
                 skill = Skill.valueOf(it.skill),
                 phase = Phase.valueOf(it.phase),
-                size = sizes[it.itemId] ?: 0
+                size = sizes[it.itemId] ?: 0,
+                failed = !it.success
             )
         }
     }
@@ -817,10 +818,15 @@ class LearningRepository(
      *   donc toujours la première échéance venue — un ou deux jours —, quand la carte repartait en
      *   réalité à trois semaines. Rendre l'état calculé ici est le seul moyen d'annoncer la date
      *   qui sera réellement tenue, sans rejouer le moteur une seconde fois.
+     *
+     *   `null` quand il n'y a plus d'état à annoncer : une déclaration infirmée efface celui qui
+     *   venait d'être écrit, et le caractère repart en découverte au lieu de revenir à la date
+     *   qu'on aurait promise. Mieux vaut alors ne rien dire que donner un rendez-vous que
+     *   personne ne tiendra.
      */
     suspend fun record(
         card: Card, rating: Rating, attempt: Attempt, level: Int, retention: Double, now: Instant
-    ): LearningState {
+    ): LearningState? {
         val states = progress.statesFor(card.itemId)
         val existing = states.firstOrNull { it.skill == card.skill.name }
         val current = existing?.toDomain() ?: LearningState(card.itemId, card.skill, card.itemType, level)
@@ -847,6 +853,7 @@ class LearningRepository(
             progress.revokeClaim(card.itemId, now.toEpochMilli())
             progress.deleteState(card.itemId, Skill.RECOGNITION.name)
             progress.deleteState(card.itemId, Skill.TONE.name)
+            return null
         }
         return next
     }

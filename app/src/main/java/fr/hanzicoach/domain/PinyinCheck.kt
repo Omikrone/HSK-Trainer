@@ -31,6 +31,17 @@ sealed interface PinyinVerdict {
  * demander du tout. Une réponse juste au ton près reçoit son propre verdict, parce que
  * l'apprenant a besoin de savoir laquelle des deux moitiés lui a manqué.
  *
+ * **La finale rétroflexe s'écrit des deux façons.** Le catalogue officiel colle le 儿 à la syllabe
+ * qui le précède — 哪儿 y est `nǎr`, 一点儿 `yìdiǎnr` — et donne au caractère 儿 seul la lecture `r`,
+ * qui est celle du suffixe. Beaucoup de méthodes, et beaucoup de claviers, écrivent la syllabe en
+ * toutes lettres : `nǎ'ér`, `yìdiǎnér`, `ér`. Ce sont deux notations du même son, pas deux
+ * réponses, et l'application refusait la seconde — y compris sur la carte du caractère 儿, dont
+ * `ér` est pourtant la seule forme qu'on prononce isolément. Les deux valent.
+ *
+ * Cela ne rend pas `er` interchangeable avec `r` partout : 二 reste `èr` et 女儿 reste `nǚ'ér`. La
+ * finale rétroflexe est le seul endroit où un `r` termine une syllabe, ce qui la distingue sans
+ * ambiguïté de la syllabe `er` elle-même.
+ *
  * **Une exception, et une seule : 不 et 一.** Ces deux caractères changent de ton selon ce qui les
  * suit, et le catalogue officiel écrit le résultat de ce changement — 不客气 y est `bú kèqi`, 一点儿
  * y est `yìdiǎnr`. Or l'application enseigne 不 comme `bù` et 一 comme `yī` : elle refusait donc la
@@ -49,18 +60,40 @@ object PinyinCheck {
     /**
      * @param hanzi l'objet interrogé, s'il est connu. Il ne sert qu'à reconnaître un 不 ou un 一
      *   en tête de mot, seul endroit où le sandhi se produit dans le vocabulaire du programme.
+     *   Isolé, le caractère n'a rien à sa suite qui puisse changer son ton : la carte 一 attend
+     *   `yī` et rien d'autre, sans quoi elle n'interrogerait plus ce qu'elle enseigne.
      */
     fun check(accepted: List<String>, typed: String, hanzi: String = ""): PinyinVerdict {
         val answer = canonical(typed)
         if (answer.letters.isEmpty()) return PinyinVerdict.Wrong
-        val sandhi = SANDHI[hanzi.firstOrNull()]
-        val forms = accepted.map(::canonical)
+        val sandhi = if (hanzi.length > 1) SANDHI[hanzi.first()] else null
+        val forms = accepted.flatMap { spellings(canonical(it)) }
         return when {
             forms.any { it.matches(answer, sandhi) } -> PinyinVerdict.Correct
             forms.any { it.letters == answer.letters } -> PinyinVerdict.WrongTone
             else -> PinyinVerdict.Wrong
         }
     }
+
+    /**
+     * Les écritures qui valent pour une lecture : la sienne, et, quand elle finit sur une finale
+     * rétroflexe, celle qui écrit le 儿 en toutes lettres.
+     *
+     * Un `r` ne termine une syllabe qu'en finale rétroflexe : le reconnaître ne demande donc rien
+     * de plus que de l'exclure de la syllabe `er`, qui est un mot à elle seule — 二, 而, 耳 — et
+     * n'a rien à voir. `nǎr` accepte ainsi `nǎ'ér` et `nǎ'er`, sans que 二 n'accepte `èr` écrit `r`.
+     *
+     * Deux formes développées, parce que les deux circulent : le suffixe se note au ton neutre
+     * comme au deuxième, qui est celui du caractère isolé.
+     */
+    private fun spellings(form: Canonical): List<Canonical> {
+        if (!form.letters.endsWith("r") || form.letters.endsWith("er")) return listOf(form)
+        val spelled = form.letters.dropLast(1) + "er"
+        return listOf(form, Canonical(spelled, form.tones), Canonical(spelled, form.tones + ER_TONE))
+    }
+
+    /** Le ton du 儿 écrit en toutes lettres : celui du caractère isolé, ér. */
+    private const val ER_TONE = 2
 
     /**
      * Une prononciation réduite à ce qui la distingue : ses lettres, et la suite de ses tons.
