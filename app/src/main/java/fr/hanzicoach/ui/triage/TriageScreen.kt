@@ -26,7 +26,6 @@ import fr.hanzicoach.HanziCoachApp
 import fr.hanzicoach.data.LearningRepository
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.data.catalog.CatalogDao
-import fr.hanzicoach.data.catalog.CharacterCell
 import fr.hanzicoach.domain.CharacterRef
 import fr.hanzicoach.domain.Claim
 import fr.hanzicoach.domain.DailySessionPlanner
@@ -42,19 +41,6 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 
 /** Les trois états que fait défiler un appui sur une case. */
-enum class TriageMark { UNKNOWN, RECOGNISED, WRITTEN }
-
-data class TriageUiState(
-    val loading: Boolean = true,
-    val level: Int = 1,
-    val cells: List<CharacterCell> = emptyList(),
-    val strokeCounts: Map<String, Int> = emptyMap(),
-    val marks: Map<String, TriageMark> = emptyMap(),
-    val saving: Boolean = false
-) {
-    val recognisedCount: Int get() = marks.values.count { it != TriageMark.UNKNOWN }
-    val writtenCount: Int get() = marks.values.count { it == TriageMark.WRITTEN }
-}
 
 class TriageViewModel(
     private val catalog: CatalogDao,

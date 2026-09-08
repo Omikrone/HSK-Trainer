@@ -19,15 +19,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import fr.hanzicoach.HanziCoachApp
-import fr.hanzicoach.data.SettingsRepository
-import fr.hanzicoach.data.UserSettings
 import fr.hanzicoach.ui.characters.CharacterGridScreen
 import fr.hanzicoach.ui.characters.CharacterSheet
 import fr.hanzicoach.ui.exam.ExamScreen
@@ -41,11 +34,6 @@ import fr.hanzicoach.ui.today.TodayScreen
 import fr.hanzicoach.ui.today.TodayViewModel
 import fr.hanzicoach.ui.triage.TriageScreen
 import fr.hanzicoach.ui.words.WordGridScreen
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
-import androidx.lifecycle.viewModelScope
 
 /** Les quatre espaces de l'application. L'ordre est celui de la barre du bas. */
 enum class Tab(val label: String, val icon: ImageVector) {
@@ -57,21 +45,6 @@ enum class Tab(val label: String, val icon: ImageVector) {
 
 /** Ce que l'application doit afficher en premier, selon l'avancement de l'installation. */
 private enum class Stage { LOADING, GOAL, TRIAGE, DURATION, MAIN }
-
-class RootViewModel(settingsRepository: SettingsRepository) : ViewModel() {
-    val settings: StateFlow<UserSettings?> = settingsRepository.settings
-        .map { it }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
-    companion object {
-        val Factory: ViewModelProvider.Factory = viewModelFactory {
-            initializer {
-                val container = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as HanziCoachApp).container
-                RootViewModel(container.settings)
-            }
-        }
-    }
-}
 
 @Composable
 fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewModel.Factory)) {
