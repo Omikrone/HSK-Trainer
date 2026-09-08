@@ -5,8 +5,8 @@ import fr.hanzicoach.data.progress.ExamResultEntity
 import fr.hanzicoach.data.progress.KnowledgeClaimEntity
 import fr.hanzicoach.data.progress.LearningStateEntity
 import fr.hanzicoach.data.progress.ProgressDao
-import fr.hanzicoach.data.progress.ItemType
 import fr.hanzicoach.data.progress.ProgressDatabase
+import fr.hanzicoach.domain.ItemType
 import fr.hanzicoach.domain.SessionSplit
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray

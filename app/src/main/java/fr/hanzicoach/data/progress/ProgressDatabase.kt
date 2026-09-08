@@ -3,26 +3,16 @@ package fr.hanzicoach.data.progress
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
-/**
- * Compétences travaillées. Un même exercice ne porte pas sur la même nature d'objet selon la
- * compétence : les trois premières sont des compétences de caractère, les suivantes portent sur
- * un mot ou une phrase (voir [ItemType]).
+/*
+ * Les colonnes `skill`, `itemType`, `phase` et `claim` portent le nom d'une constante de
+ * `fr.hanzicoach.domain` — Skill, ItemType, Phase, Claim — et se relisent par leur `valueOf`.
+ *
+ * Ces énumérations vivaient aussi ici, recopiées à l'identique. Rien ne les tenait d'accord : en
+ * ajouter une valeur d'un seul côté compilait sans un mot, et ne se voyait qu'au premier `valueOf`
+ * venu, des mois plus tard, sur l'appareil. Le domaine en est désormais la seule source, et les
+ * colonnes restent du texte — c'est ce qui permet à une sauvegarde d'être relue par une version
+ * qui ne connaît pas encore toutes les valeurs.
  */
-enum class Skill { RECOGNITION, WRITING, TONE, WORD_PRODUCTION, CLOZE }
-
-/**
- * Nature de l'objet révisé. Les états FSRS et le journal de révision sont communs aux trois :
- * c'est le même moteur d'oubli qui les planifie. En revanche, tout agrégat qui parle de
- * « caractères » — quota de nouveautés, grille, moitié « caractères » d'un niveau — doit filtrer
- * sur `CHARACTER`, sinon les mots et les phrases s'y compteraient en douce.
- */
-enum class ItemType { CHARACTER, WORD, SENTENCE }
-
-/** Phase de la séance d'où provient une réponse (voir DailySessionPlanner). */
-enum class Phase { VERIFICATION, DISCOVERY, REVIEW, RECOVERY, PRACTICE, RELEARNING }
-
-/** Ce que l'utilisateur a déclaré connaître au triage initial. */
-enum class Claim { RECOGNISED, WRITTEN }
 
 /**
  * `level` est volontairement dupliqué depuis le catalogue : les deux bases sont séparées, donc
