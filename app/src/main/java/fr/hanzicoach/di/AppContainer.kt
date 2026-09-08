@@ -2,6 +2,7 @@ package fr.hanzicoach.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.room.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
@@ -58,7 +59,9 @@ class AppContainer(context: Context) {
     val progress: ProgressDao by lazy { progressDatabase.progress() }
     val settings: SettingsRepository by lazy { DataStoreSettingsRepository(appContext) }
     val reminders: ReminderScheduler by lazy { ReminderScheduler(appContext) }
-    val backup: BackupRepository by lazy { BackupRepository(progressDatabase, progress, settings) }
+    val backup: BackupRepository by lazy {
+        BackupRepository({ block -> progressDatabase.withTransaction(block) }, progress, settings)
+    }
     val learning: LearningRepository by lazy { LearningRepository(catalog, progress, settings) }
 
     private companion object {
