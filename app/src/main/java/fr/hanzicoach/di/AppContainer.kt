@@ -72,7 +72,11 @@ class AppContainer(context: Context) {
         LearningRepository(catalog, progress, settings, progression)
     }
 
-    private companion object {
+    /**
+     * Ouvert au test instrumenté : la seule garantie que ce SQL recopié à la main corresponde au
+     * schéma exporté par Room, c'était jusqu'ici un commentaire.
+     */
+    internal companion object {
         /**
          * Ajoute la table des HSK blancs, sans toucher à rien d'autre.
          *

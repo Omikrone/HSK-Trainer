@@ -119,6 +119,7 @@ dependencies {
     // méthode appelée depuis un test unitaire lève « not mocked ». C'est ce qui rendait la
     // sauvegarde JSON — le seul filet de la progression — impossible à éprouver hors appareil.
     testImplementation(libs.json)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.room.testing)
