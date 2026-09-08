@@ -126,8 +126,6 @@ class FakeCatalogDao(
         vocabulary.filter { it.level <= maxLevel }.map { it.hanzi.length }
             .takeIf { it.isNotEmpty() }?.average()
 
-    override suspend fun characterCount(): Int = characters.size
-
     override suspend fun labelsForCharacters(ids: List<String>): List<LabelRow> =
         characters.filter { it.id in ids }.map { LabelRow(it.id, it.glyph) }
 
@@ -181,9 +179,6 @@ class FakeCatalogDao(
         return vocabulary.filter { it.id in ids }.take(limit)
     }
 
-    override suspend fun charactersOf(id: String): List<CharacterDetail> =
-        componentsOfWord(id).map { it.detail() }
-
     override suspend fun readingsOf(hanzi: String): List<String> =
         vocabulary.filter { it.hanzi == hanzi }.map { it.pinyin }.distinct()
 
@@ -219,8 +214,6 @@ class FakeCatalogDao(
 
     override suspend fun itemsOf(ids: List<String>): List<SentenceItemEntity> =
         sentenceItems.filter { it.sentenceId in ids }
-
-    override suspend fun sentenceCount(): Int = sentences.size
 
     override suspend fun examSentences(maxLevel: Int, limit: Int): List<ExamSentenceRow> =
         sentences.filter { it.level <= maxLevel }.take(limit).mapNotNull { sentence ->

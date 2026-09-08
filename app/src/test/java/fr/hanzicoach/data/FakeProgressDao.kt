@@ -1,10 +1,8 @@
 package fr.hanzicoach.data
 
-import fr.hanzicoach.data.progress.DailyCount
 import fr.hanzicoach.data.progress.ExamResultEntity
 import fr.hanzicoach.data.progress.KnowledgeClaimEntity
 import fr.hanzicoach.data.progress.LearningStateEntity
-import fr.hanzicoach.data.progress.LevelProgress
 import fr.hanzicoach.data.progress.MasteryRow
 import fr.hanzicoach.data.progress.OutcomeRow
 import fr.hanzicoach.data.progress.PlayedCardRow
@@ -14,8 +12,6 @@ import fr.hanzicoach.data.progress.ReviewEventEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
-import java.time.Instant
-import java.time.ZoneId
 
 /**
  * `progress.db` en mémoire.
@@ -71,13 +67,6 @@ class FakeProgressDao(
     override suspend fun statesFor(itemId: String): List<LearningStateEntity> =
         states.values.filter { it.itemId == itemId }
 
-    override suspend fun due(now: Long, limit: Int): List<LearningStateEntity> =
-        states.values.filter { it.dueEpochMillis <= now }.sortedBy { it.dueEpochMillis }.take(limit)
-
-    override fun dueCount(now: Long): Flow<Int> = watch {
-        states.values.count { it.dueEpochMillis <= now && it.itemType == "CHARACTER" }
-    }
-
     override suspend fun knownItemCount(): Int = states.values.map { it.itemId }.distinct().size
 
     override fun masteryForLevel(level: Int, itemType: String): Flow<List<MasteryRow>> = watch {
@@ -96,18 +85,6 @@ class FakeProgressDao(
                 lastMissed = last != null && !last.success
             )
         }
-    }
-
-    override fun progressByLevel(skill: String): Flow<List<LevelProgress>> = watch {
-        states.values.filter { it.skill == skill && it.itemType == "CHARACTER" }
-            .groupBy { it.level }
-            .map { (level, rows) ->
-                LevelProgress(
-                    level = level,
-                    mastered = rows.count { it.stabilityDays >= 21 },
-                    learning = rows.count { it.stabilityDays < 21 }
-                )
-            }
     }
 
     override suspend fun countValidatedIn(
@@ -147,16 +124,6 @@ class FakeProgressDao(
             .groupBy { it.itemType }
             .map { (type, rows) -> OutcomeRow(type, rows.size, rows.count { it.success }) }
 
-    override fun dailyCounts(since: Long): Flow<List<DailyCount>> = watch {
-        events.filter { it.reviewedAt >= since }
-            .groupingBy {
-                Instant.ofEpochMilli(it.reviewedAt).atZone(ZoneId.systemDefault()).toLocalDate().toString()
-            }
-            .eachCount()
-            .map { (day, total) -> DailyCount(day, total) }
-            .sortedBy { it.day }
-    }
-
     override suspend fun writtenCharIds(): List<String> =
         events.filter { it.skill == "WRITING" && it.itemType == "CHARACTER" }
             .map { it.itemId }.distinct()
@@ -194,12 +161,10 @@ class FakeProgressDao(
 
     // --- Déclarations du triage ---------------------------------------------------------------
 
-    override suspend fun claim(claim: KnowledgeClaimEntity) {
-        claims[claim.charId] = claim
+    override suspend fun claimAll(claims: List<KnowledgeClaimEntity>) {
+        claims.forEach { this.claims[it.charId] = it }
         changed()
     }
-
-    override suspend fun claimAll(claims: List<KnowledgeClaimEntity>) = claims.forEach { claim(it) }
 
     override fun activeClaims(): Flow<List<KnowledgeClaimEntity>> =
         watch { claims.values.filter { it.revokedAt == null } }
@@ -220,7 +185,5 @@ class FakeProgressDao(
     override suspend fun recordExam(result: ExamResultEntity) { exams += result; changed() }
     override suspend fun recordExams(results: List<ExamResultEntity>) { exams += results; changed() }
     override suspend fun examResults(): List<ExamResultEntity> = exams.sortedByDescending { it.takenAt }
-    override suspend fun bestExamScore(level: Int): Int? =
-        exams.filter { it.level == level }.maxOfOrNull { it.score }
     override suspend fun clearExams() { exams.clear(); changed() }
 }

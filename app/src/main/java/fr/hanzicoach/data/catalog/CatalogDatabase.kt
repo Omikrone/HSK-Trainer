@@ -330,9 +330,6 @@ interface CatalogDao {
     )
     suspend fun wordsContaining(charId: String, limit: Int): List<VocabularyEntity>
 
-    @Query("SELECT COUNT(*) FROM characters")
-    suspend fun characterCount(): Int
-
     /**
      * Candidats à la découverte de vocabulaire, dans l'ordre où on souhaite les introduire.
      *
@@ -415,15 +412,6 @@ interface CatalogDao {
            ORDER BY MAX(c.introOrder), v.id"""
     )
     fun wordCellsForLevel(level: Int, goalLevel: Int): Flow<List<WordCell>>
-
-    /** Les caractères du mot, dans l'ordre d'écriture : une case de tracé par ligne rendue. */
-    @Query(
-        """SELECT c.id, c.glyph, c.level, c.writeLevel, c.pinyin, c.meanings, c.strokeCount,
-                  c.radical, c.decomposition
-           FROM characters c INNER JOIN character_words w ON w.charId = c.id
-           WHERE w.vocabId = :id ORDER BY w.position"""
-    )
-    suspend fun charactersOf(id: String): List<CharacterDetail>
 
     /**
      * Les caractères désignés par leurs glyphes.
@@ -513,9 +501,6 @@ interface CatalogDao {
            ORDER BY RANDOM() LIMIT :limit"""
     )
     suspend fun examWords(maxLevel: Int, limit: Int): List<ExamWordRow>
-
-    @Query("SELECT COUNT(*) FROM sentences")
-    suspend fun sentenceCount(): Int
 }
 
 @Database(

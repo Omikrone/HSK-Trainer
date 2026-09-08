@@ -125,8 +125,6 @@ data class PracticeCountRow(val itemId: String, val skill: String, val plays: In
 
 /** Réussite observée sur une période, pour une nature d'objets (voir [ProgressDao.outcomesSince]). */
 data class OutcomeRow(val itemType: String, val total: Int, val successes: Int)
-data class LevelProgress(val level: Int, val mastered: Int, val learning: Int)
-data class DailyCount(val day: String, val total: Int)
 
 @Dao
 interface ProgressDao {
@@ -154,28 +152,8 @@ interface ProgressDao {
     )
     fun masteryForLevel(level: Int, itemType: String): Flow<List<MasteryRow>>
 
-    @Query("SELECT * FROM learning_states WHERE dueEpochMillis <= :now ORDER BY dueEpochMillis LIMIT :limit")
-    suspend fun due(now: Long, limit: Int): List<LearningStateEntity>
-
-    @Query("SELECT COUNT(*) FROM learning_states WHERE dueEpochMillis <= :now AND itemType = 'CHARACTER'")
-    fun dueCount(now: Long): Flow<Int>
-
     @Query("SELECT * FROM learning_states WHERE itemId = :itemId")
     suspend fun statesFor(itemId: String): List<LearningStateEntity>
-
-    @Query(
-        """SELECT level,
-                  SUM(CASE WHEN stabilityDays >= 21 THEN 1 ELSE 0 END) AS mastered,
-                  SUM(CASE WHEN stabilityDays <  21 THEN 1 ELSE 0 END) AS learning
-           FROM learning_states WHERE skill = :skill AND itemType = 'CHARACTER' GROUP BY level"""
-    )
-    fun progressByLevel(skill: String): Flow<List<LevelProgress>>
-
-    @Query(
-        """SELECT date(reviewedAt / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS total
-           FROM review_events WHERE reviewedAt >= :since GROUP BY day ORDER BY day"""
-    )
-    fun dailyCounts(since: Long): Flow<List<DailyCount>>
 
     /**
      * Cartes de la séance du jour déjà répondues. La révision libre en est exclue : c'est elle
@@ -318,7 +296,6 @@ interface ProgressDao {
     @Query("DELETE FROM learning_states WHERE itemId = :itemId AND skill = :skill")
     suspend fun deleteState(itemId: String, skill: String)
 
-    @Upsert suspend fun claim(claim: KnowledgeClaimEntity)
     @Upsert suspend fun claimAll(claims: List<KnowledgeClaimEntity>)
     @Query("SELECT * FROM knowledge_claims WHERE revokedAt IS NULL")
     fun activeClaims(): Flow<List<KnowledgeClaimEntity>>
@@ -355,10 +332,6 @@ interface ProgressDao {
     /** Les examens passés, du plus récent au plus ancien. */
     @Query("SELECT * FROM exam_results ORDER BY takenAt DESC")
     suspend fun examResults(): List<ExamResultEntity>
-
-    /** Le meilleur score obtenu à ce niveau, ou `null` si aucun examen n'y a été passé. */
-    @Query("SELECT MAX(score) FROM exam_results WHERE level = :level")
-    suspend fun bestExamScore(level: Int): Int?
 
     @Query("DELETE FROM exam_results") suspend fun clearExams()
     @Insert suspend fun recordAll(events: List<ReviewEventEntity>)
