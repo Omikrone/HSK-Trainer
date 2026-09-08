@@ -368,7 +368,7 @@ class SessionViewModel(
         val detail = catalog.detail(card.itemId) ?: return null
         val graphics = catalog.graphics(card.itemId) ?: return null
         val examples = catalog.wordsContaining(card.itemId, limit = 3)
-            .map { "${it.hanzi} — ${it.meanings.substringBefore(';')}" }
+            .map { "${it.hanzi} — ${Meanings.first(it.meanings)}" }
         return CharacterCard(card, detail, graphics.strokesJson, graphics.mediansJson, examples)
     }
 
@@ -383,11 +383,11 @@ class SessionViewModel(
 
     private suspend fun loadCharacterRecognition(card: Card): RecognitionCard? {
         val detail = catalog.detail(card.itemId) ?: return null
-        val answer = gloss(detail.meanings)
+        val answer = Meanings.option(detail.meanings)
         // On en demande plus que nécessaire : les doublons de glose et la bonne réponse elle-même
         // se retirent ensuite, et un second aller-retour en base pour compléter ne vaut pas le coût.
         val rivals = catalog.rivalMeanings(detail.level, detail.id, RECOGNITION_OPTIONS * 4)
-            .map(::gloss)
+            .map(Meanings::option)
             .filter { it.isNotBlank() && it != answer }
             .distinct()
             .take(RECOGNITION_OPTIONS - 1)
@@ -396,7 +396,7 @@ class SessionViewModel(
         // enseigne : une révision les afficherait sans que personne ne les lise, et le catalogue
         // n'a pas à être interrogé pour rien à chaque carte.
         val examples = if (card.phase.teaches) catalog.wordsContaining(card.itemId, limit = 3)
-            .map { "${it.hanzi} — ${it.meanings.substringBefore(';')}" } else emptyList()
+            .map { "${it.hanzi} — ${Meanings.first(it.meanings)}" } else emptyList()
         return RecognitionCard(
             card, detail.glyph, detail.pinyin, (rivals + answer).shuffled(), answer, detail.level,
             meanings = detail.meanings, examples = examples
@@ -413,9 +413,9 @@ class SessionViewModel(
      */
     private suspend fun loadWordRecognition(card: Card): RecognitionCard? {
         val word = catalog.wordDetail(card.itemId) ?: return null
-        val answer = gloss(word.meanings)
+        val answer = Meanings.option(word.meanings)
         val rivals = catalog.rivalWordMeanings(word.level, word.id, RECOGNITION_OPTIONS * 4)
-            .map(::gloss)
+            .map(Meanings::option)
             .filter { it.isNotBlank() && it != answer }
             .distinct()
             .take(RECOGNITION_OPTIONS - 1)
@@ -424,28 +424,6 @@ class SessionViewModel(
             card, word.hanzi, word.pinyin, (rivals + answer).shuffled(), answer, word.level,
             meanings = word.meanings
         )
-    }
-
-    /**
-     * Les premiers sens d'une entrée, mis en une ligne lisible d'un coup d'œil.
-     *
-     * La largeur est bornée, et pas seulement pour la mise en page : dans un choix multiple, la
-     * proposition la plus longue se remarque, et si c'est toujours la bonne — ou toujours une
-     * mauvaise — la carte se répond sans lire. Les gloses grammaticales de 了 ou 的 font à elles
-     * seules quatre lignes là où « oiseau » en fait une.
-     */
-    private fun gloss(meanings: String): String {
-        val parts = meanings.split(';').map { it.trim() }.filter { it.isNotEmpty() }
-        val first = parts.firstOrNull() ?: return ""
-        val kept = mutableListOf(first)
-        var width = first.length
-        for (part in parts.drop(1).take(2)) {
-            if (width + part.length > GLOSS_WIDTH) break
-            kept += part
-            width += part.length
-        }
-        val text = kept.joinToString(" · ")
-        return if (text.length <= GLOSS_WIDTH) text else text.take(GLOSS_WIDTH).trimEnd(' ', ',', ';') + "…"
     }
 
     /**
@@ -618,9 +596,6 @@ class SessionViewModel(
          * note « à revoir » qu'il en déduit décrit alors exactement ce qui s'est passé.
          */
         private const val RECOGNITION_OPTIONS = 4
-
-        /** Largeur d'une glose de carte de reconnaissance, en caractères. */
-        private const val GLOSS_WIDTH = 64
 
         fun factory(mode: SessionMode): ViewModelProvider.Factory = viewModelFactory {
             initializer {

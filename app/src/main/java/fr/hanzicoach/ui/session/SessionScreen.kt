@@ -26,6 +26,7 @@ import fr.hanzicoach.domain.AnswerNormalizer
 import fr.hanzicoach.domain.CharacterValidator
 import fr.hanzicoach.domain.CharacterVerdict
 import fr.hanzicoach.domain.ItemType
+import fr.hanzicoach.domain.Meanings
 import fr.hanzicoach.domain.Phase
 import fr.hanzicoach.domain.PinyinCheck
 import fr.hanzicoach.domain.PinyinFormatter
@@ -146,7 +147,7 @@ private fun RecognitionCardContent(loaded: RecognitionCard, index: Int, mode: Se
         if (teaching) {
             Text(tonedPinyin(loaded.pinyin), style = MaterialTheme.typography.headlineSmall)
             Text(
-                loaded.meanings.split(';').joinToString(" · ") { it.trim() },
+                Meanings.all(loaded.meanings),
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center
             )
@@ -502,7 +503,7 @@ private fun WordCardContent(loaded: WordCard, index: Int, mode: SessionMode, vie
 private fun WordPrompt(loaded: WordCard, showAnswer: Boolean, discovering: Boolean = false) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-            loaded.meanings.split(';').filter { it.isNotBlank() }.take(3).joinToString(" · "),
+            Meanings.summary(loaded.meanings),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center
@@ -707,7 +708,7 @@ private fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode,
                 color = if (solved) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
             )
             Text(
-                loaded.meanings.split(';').filter { it.isNotBlank() }.take(3).joinToString(" · "),
+                Meanings.summary(loaded.meanings),
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center
             )
@@ -856,9 +857,7 @@ private fun CharacterHeader(loaded: CharacterCard, showAnswer: Boolean) {
             Text(tonedPinyin(loaded.detail.pinyin), style = MaterialTheme.typography.headlineSmall)
         }
         Text(
-            // Au-delà de trois sens la carte devient illisible, et les suivants sont des
-            // nuances que le dictionnaire donnera mieux que la révision.
-            loaded.detail.meanings.split(';').filter { it.isNotBlank() }.take(3).joinToString(" · "),
+            Meanings.summary(loaded.detail.meanings),
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center
         )

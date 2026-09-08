@@ -25,6 +25,7 @@ import fr.hanzicoach.data.catalog.CharacterDetail
 import fr.hanzicoach.data.progress.ProgressDao
 import fr.hanzicoach.data.toDomain
 import fr.hanzicoach.domain.*
+import fr.hanzicoach.domain.Meanings
 import fr.hanzicoach.ui.session.GuideMode
 import fr.hanzicoach.ui.session.StrokeCanvas
 import fr.hanzicoach.ui.tonedPinyin
@@ -66,7 +67,7 @@ class CharacterSheetViewModel(
                 detail = detail,
                 strokesJson = graphics?.strokesJson ?: "[]",
                 mediansJson = graphics?.mediansJson ?: "[]",
-                words = words.map { it.hanzi to it.meanings.split(';').first() },
+                words = words.map { it.hanzi to Meanings.first(it.meanings) },
                 states = states,
                 claimed = claims
             )
@@ -122,7 +123,7 @@ fun CharacterSheet(
             Text(detail.glyph, fontSize = 68.sp, fontWeight = FontWeight.Bold)
             Text(tonedPinyin(detail.pinyin), style = MaterialTheme.typography.headlineSmall)
             Text(
-                detail.meanings.split(';').filter { it.isNotBlank() }.joinToString(" · "),
+                Meanings.all(detail.meanings),
                 textAlign = TextAlign.Center
             )
             AssistChip({}, { Text("HSK ${detail.level} · ${detail.strokeCount} traits") })

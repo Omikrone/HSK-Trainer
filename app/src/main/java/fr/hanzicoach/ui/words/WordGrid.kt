@@ -28,6 +28,7 @@ import fr.hanzicoach.data.catalog.WordCell
 import fr.hanzicoach.data.progress.ProgressDao
 import fr.hanzicoach.domain.HskDemand
 import fr.hanzicoach.domain.ItemType
+import fr.hanzicoach.domain.Meanings
 import fr.hanzicoach.domain.Skill
 import fr.hanzicoach.ui.CellShape
 import fr.hanzicoach.ui.characters.Mastery
@@ -185,7 +186,7 @@ private fun WordMasteryCell(cell: WordCell, mastery: Mastery) {
         Text(cell.hanzi, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = text, maxLines = 1)
         Text(cell.pinyin, fontSize = 11.sp, color = text.copy(alpha = .8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
-            cell.meanings.substringBefore(';'),
+            Meanings.first(cell.meanings),
             fontSize = 11.sp,
             color = text.copy(alpha = .8f),
             maxLines = 1,
