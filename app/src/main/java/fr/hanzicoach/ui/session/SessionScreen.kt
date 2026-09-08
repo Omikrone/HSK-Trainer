@@ -235,9 +235,6 @@ private fun CharacterCardContent(loaded: CharacterCard, index: Int, mode: Sessio
     var failedChecks by remember(key) { mutableIntStateOf(0) }
     // Le caractère a été validé à la main, la reconnaissance ayant refusé un tracé juste.
     var overridden by remember(key) { mutableStateOf(false) }
-    val medians = remember(loaded.mediansJson) { parseMedians(loaded.mediansJson) }
-    val validator = remember { CharacterValidator() }
-
     val tracing = stage == DiscoveryStage.TRACE
     val answered = !tracing && (verdict is CharacterVerdict.Accepted || revealed || overridden)
     // Le modèle ne revient qu'une fois l'utilisateur visiblement bloqué, et compte alors comme
@@ -315,38 +312,29 @@ private fun CharacterCardContent(loaded: CharacterCard, index: Int, mode: Sessio
                     revealed = revealed
                 )
             } else {
-                FreeWriteStatus(verdict, writing.strokes.size, modelGiven)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(
-                        onClick = { writing.undo(); verdict = null },
-                        enabled = !writing.isEmpty
-                    ) { Text("Effacer le dernier trait") }
-                    TextButton(
-                        onClick = { writing.clear(); verdict = null },
-                        enabled = !writing.isEmpty
-                    ) { Text("Tout effacer") }
-                }
-                Button(
-                    onClick = {
-                        val result = validator.validate(medians, writing.strokes.toList())
-                        verdict = result
-                        if (result !is CharacterVerdict.Accepted) failedChecks++
-                    },
-                    enabled = !writing.isEmpty,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
-                ) { Text("Vérifier") }
                 // Ici, `verdict` non nul ne peut être qu'un refus : une acceptation aurait fait
                 // passer la carte en correction. Le rattrapage ne s'offre donc qu'à qui vient
                 // d'être refusé, jamais avant d'avoir fait vérifier.
-                if (verdict != null) OverrideButton {
-                    // Toutes les vérifications tombent, et pas seulement celle qu'on conteste :
-                    // ce que le rattrapage constate, c'est que le caractère était su, et un
-                    // caractère su ne se note pas « à revoir » parce que la reconnaissance a
-                    // buté dessus. Le compte remis à zéro retire du même coup l'indice du
-                    // modèle — il n'est offert qu'au bout de deux échecs, il n'en reste aucun.
-                    failedChecks = 0
-                    overridden = true
-                }
+                FreeWriteControls(
+                    writing = writing,
+                    mediansJson = loaded.mediansJson,
+                    verdict = verdict,
+                    modelGiven = modelGiven,
+                    onVerdict = {
+                        verdict = it
+                        if (it != null && it !is CharacterVerdict.Accepted) failedChecks++
+                    },
+                    onOverride = {
+                        // Toutes les vérifications tombent, et pas seulement celle qu'on
+                        // conteste : ce que le rattrapage constate, c'est que le caractère était
+                        // su, et un caractère su ne se note pas « à revoir » parce que la
+                        // reconnaissance a buté dessus. Le compte remis à zéro retire du même
+                        // coup l'indice du modèle — il n'est offert qu'au bout de deux échecs,
+                        // il n'en reste aucun.
+                        failedChecks = 0
+                        overridden = true
+                    }
+                )
                 TextButton({ revealed = true }) { Text("Je ne me souviens plus") }
             }
         }
@@ -542,8 +530,6 @@ private fun WordBoxWriter(
     val writing = rememberFreeWriteState(key)
     var verdict by remember(key) { mutableStateOf<CharacterVerdict?>(null) }
     var failures by remember(key) { mutableIntStateOf(0) }
-    val medians = remember(box.mediansJson) { parseMedians(box.mediansJson) }
-    val validator = remember { CharacterValidator() }
     val modelGiven = failures >= MODEL_AFTER_FAILED_CHECKS
 
     FreeWriteCanvas(
@@ -553,32 +539,69 @@ private fun WordBoxWriter(
         enabled = true,
         modifier = Modifier.widthIn(max = 360.dp)
     )
+    // Une case acceptée passe à la suivante et ce canevas disparaît : `verdict` non nul ne peut
+    // donc être ici qu'un refus, celui-là même que le rattrapage conteste.
+    FreeWriteControls(
+        writing = writing,
+        mediansJson = box.mediansJson,
+        verdict = verdict,
+        modelGiven = modelGiven,
+        onVerdict = {
+            verdict = it
+            when {
+                it == null -> Unit
+                it is CharacterVerdict.Accepted -> onAccepted()
+                else -> { failures++; onFailed() }
+            }
+        },
+        onOverride = { onOverridden(failures) }
+    )
+}
+
+/**
+ * Le nécessaire d'une écriture de mémoire : ce que l'essai a donné, de quoi l'effacer, de quoi le
+ * faire vérifier, et la porte de sortie quand la reconnaissance se trompe.
+ *
+ * Le même pour un caractère isolé et pour une case de mot : c'est le même exercice, le même
+ * validateur et les mêmes gestes. Les deux en portaient chacun leur copie — quarante lignes qui
+ * ne différaient que par ce qu'elles faisaient du verdict.
+ *
+ * Le verdict est tenu par l'appelant et non ici, parce que c'est lui qui en tire des conclusions
+ * différentes : un caractère isolé y lit sa correction et le nombre d'essais de la carte entière,
+ * une case y lit de quoi ouvrir la suivante et un compte qui ne vaut que pour elle.
+ *
+ * `onVerdict(null)` annonce un tracé effacé : il n'y a plus rien à juger, et le rattrapage —
+ * qui ne s'offre qu'après un refus — se retire avec lui.
+ */
+@Composable
+private fun FreeWriteControls(
+    writing: FreeWriteState,
+    mediansJson: String,
+    verdict: CharacterVerdict?,
+    modelGiven: Boolean,
+    onVerdict: (CharacterVerdict?) -> Unit,
+    onOverride: () -> Unit
+) {
+    val medians = remember(mediansJson) { parseMedians(mediansJson) }
+    val validator = remember { CharacterValidator() }
+
     FreeWriteStatus(verdict, writing.strokes.size, modelGiven)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(
-            onClick = { writing.undo(); verdict = null },
+            onClick = { writing.undo(); onVerdict(null) },
             enabled = !writing.isEmpty
         ) { Text("Effacer le dernier trait") }
         TextButton(
-            onClick = { writing.clear(); verdict = null },
+            onClick = { writing.clear(); onVerdict(null) },
             enabled = !writing.isEmpty
         ) { Text("Tout effacer") }
     }
     Button(
-        onClick = {
-            val result = validator.validate(medians, writing.strokes.toList())
-            verdict = result
-            if (result is CharacterVerdict.Accepted) onAccepted() else {
-                failures++
-                onFailed()
-            }
-        },
+        onClick = { onVerdict(validator.validate(medians, writing.strokes.toList())) },
         enabled = !writing.isEmpty,
         modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
     ) { Text("Vérifier") }
-    // Une case acceptée passe à la suivante et ce canevas disparaît : `verdict` non nul ne peut
-    // donc être ici qu'un refus, celui-là même que le rattrapage conteste.
-    if (verdict != null) OverrideButton { onOverridden(failures) }
+    if (verdict != null) OverrideButton(onOverride)
 }
 
 /**
