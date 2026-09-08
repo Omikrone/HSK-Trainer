@@ -1044,6 +1044,21 @@ internal fun LearningState.toEntity() = LearningStateEntity(
     lastReviewEpochMillis = lastReviewAt?.toEpochMilli()
 )
 
+/**
+ * Une ligne du journal, réduite à ce qu'un bilan en lit.
+ *
+ * La note, les indices et les traits ratés restent en base : ils servent à comprendre une carte
+ * après coup, pas à faire une statistique. Voir [ProgressReport].
+ */
+internal fun ReviewEventEntity.toDomain() = ReviewLog(
+    itemId = itemId,
+    skill = Skill.valueOf(skill),
+    phase = Phase.valueOf(phase),
+    success = success,
+    durationMillis = durationMillis,
+    reviewedAt = Instant.ofEpochMilli(reviewedAt)
+)
+
 internal fun CharacterRefRow.toDomain() = CharacterRef(id, level, writeLevel, introOrder, strokeCount)
 
 internal fun WordRefRow.toDomain() = WordRef(id, level, charCount, written)

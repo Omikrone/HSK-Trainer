@@ -16,6 +16,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import fr.hanzicoach.domain.DayLoad
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale

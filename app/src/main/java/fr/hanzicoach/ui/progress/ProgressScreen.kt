@@ -24,27 +24,24 @@ import fr.hanzicoach.data.ExamRecord
 import fr.hanzicoach.data.LearningRepository
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.data.catalog.CatalogDao
-import fr.hanzicoach.data.progress.LearningStateEntity
 import fr.hanzicoach.data.progress.ProgressDao
 import fr.hanzicoach.data.toDomain
+import fr.hanzicoach.domain.DayLoad
 import fr.hanzicoach.domain.HskDemand
 import fr.hanzicoach.domain.ItemType
 import fr.hanzicoach.domain.LearningState
-import fr.hanzicoach.domain.Phase
+import fr.hanzicoach.domain.ProgressReport
 import fr.hanzicoach.domain.Skill
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-
-data class DayLoad(val date: LocalDate, val count: Int)
 
 /**
  * Un objet qui résiste, prêt à être montré.
@@ -91,123 +88,51 @@ class ProgressViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            val now = Instant.now()
-            val zone = ZoneId.systemDefault()
-            val today = now.atZone(zone).toLocalDate()
-
-            val states = progress.listStates()
-            val events = progress.listEvents()
-
-            // Ce que le standard exige de chaque caractère, relevé une fois : les états de
-            // progression ne le portent pas, et juger sur l'écriture seule laissait à jamais « en
-            // cours » les caractères que le HSK ne fait que lire — 151 sur 246 au seul HSK 1.
-            val demandsWriting = catalog
-                .writeDemandedIds(HskDemand.horizon(settingsRepository.settings.first().goalLevel))
-                .toSet()
-            fun acquisitionOf(row: LearningStateEntity): Boolean {
-                val demanded = if (row.itemId in demandsWriting) Skill.WRITING else Skill.RECOGNITION
-                return row.skill in HskDemand.satisfiedBy(demanded).map { it.name }
-            }
-
-            val acquisition = states.filter { it.itemType == ItemType.CHARACTER.name && acquisitionOf(it) }
-            val mastered = acquisition
-                .filter { it.stabilityDays >= LearningState.MASTERED_STABILITY_DAYS }
-                .map { it.itemId }.distinct().size
-            // « Difficiles » compte ce qui l'est encore, pas ce qui l'a été : un oubli ne se
-            // rattrape jamais dans le compteur de FSRS (voir [LearningState.struggling]). Le
-            // compteur et la liste qui le détaille lisent donc la même règle, sur les mêmes états.
-            //
-            // La dernière réponse donnée à chaque couple (objet, compétence) se relève une fois,
-            // sur le journal déjà chargé : c'est elle qui décide de la difficulté, et la grille des
-            // caractères la lit de son côté par [ProgressDao.masteryForLevel]. La révision libre en
-            // est exclue là-bas comme ici — s'entraîner n'est pas être interrogé.
-            val missed = events
-                .filterNot { it.phase == Phase.PRACTICE.name }
-                .associateBy({ it.itemId to it.skill }, { !it.success })
-            val progression = states.map { it.toDomain() }
-            val inTrouble = progression.filter { it.struggling(missed[it.itemId to it.skill.name] == true) }
-            val struggling = inTrouble.map { it.itemId }.distinct().size
-
-            // Le compteur « Difficiles » existait, mais ne menait nulle part : il annonçait un
-            // nombre sans jamais dire lesquels, alors que c'est la seule chose qu'on veuille en
-            // faire. L'ordre suit la même fragilité que celle dont la révision libre tire le sien,
-            // sans quoi la carte annoncée ici comme la plus fragile ne serait pas celle que la
-            // révision libre pose en premier.
-            val resisting = resisting(inTrouble, now)
-
-            // Série : on remonte les jours consécutifs d'activité depuis aujourd'hui.
-            val activeDays = events.map { Instant.ofEpochMilli(it.reviewedAt).atZone(zone).toLocalDate() }.toSet()
-            var streak = 0
-            while (today.minusDays(streak.toLong()) in activeDays) streak++
-
-            val activity = (13 downTo 0).map { offset ->
-                val day = today.minusDays(offset.toLong())
-                DayLoad(day, events.count { Instant.ofEpochMilli(it.reviewedAt).atZone(zone).toLocalDate() == day })
-            }
-
-            // Prévision de charge : combien de cartes arrivent à échéance chaque jour à venir.
-            // C'est l'information qui manque le plus dans les applications de révision — elle
-            // permet d'anticiper un pic plutôt que de le subir.
-            val forecast = (0..29).map { offset ->
-                val day = today.plusDays(offset.toLong())
-                DayLoad(day, states.count {
-                    Instant.ofEpochMilli(it.dueEpochMillis).atZone(zone).toLocalDate() == day
-                })
-            }
-
-            // Ce tableau se lit comme l'avancement d'un niveau HSK, celui-là même que
-            // `countValidatedForLevel` arbitre : il ne compte donc que des caractères. Y laisser
-            // entrer les mots et les phrases afficherait un avancement que le passage de niveau
-            // ne reconnaîtrait pas.
-            val byLevel = states.filter { it.itemType == ItemType.CHARACTER.name }
-                .groupBy { it.level }.mapValues { (_, rows) ->
-                    val ids = rows.map { it.itemId }.distinct().size
-                    val done = rows.filter {
-                        acquisitionOf(it) && it.stabilityDays >= LearningState.MASTERED_STABILITY_DAYS
-                    }.map { it.itemId }.distinct().size
-                    done to ids
-                }
-
+            val horizon = HskDemand.horizon(settingsRepository.settings.first().goalLevel)
+            val report = ProgressReport.of(
+                states = progress.listStates().map { it.toDomain() },
+                journal = progress.listEvents().map { it.toDomain() },
+                demandsWriting = catalog.writeDemandedIds(horizon).toSet(),
+                now = Instant.now()
+            )
             _state.value = ProgressUiState(
                 loading = false,
-                mastered = mastered,
-                learning = acquisition.map { it.itemId }.distinct().size - mastered,
-                struggling = struggling,
-                streakDays = streak,
-                minutesStudied = (events.sumOf { it.durationMillis } / 60_000).toInt(),
-                accuracy = if (events.isEmpty()) 0 else events.count { it.success } * 100 / events.size,
-                activity = activity,
-                forecast = forecast,
-                byLevel = byLevel,
-                resisting = resisting,
+                mastered = report.mastered,
+                learning = report.learning,
+                struggling = report.struggling,
+                streakDays = report.streakDays,
+                minutesStudied = report.minutesStudied,
+                accuracy = report.accuracy,
+                activity = report.activity,
+                forecast = report.forecast,
+                byLevel = report.byLevel,
+                resisting = labelled(report.resisting),
                 exams = learning.examHistory()
             )
         }
     }
 
     /**
-     * Les objets qui résistent, les plus fragiles d'abord, avec de quoi les écrire à l'écran.
+     * Habille d'un glyphe les objets qui résistent, pour qu'ils s'écrivent à l'écran.
      *
-     * Le tri de ce qui est en difficulté est fait par l'appelant, qui l'a déjà relevé pour son
-     * compteur : les laisser diverger annoncerait un nombre que la liste ne détaillerait pas.
+     * Le choix et l'ordre sont faits par [ProgressReport] : ils suivent la même fragilité que
+     * celle dont la révision libre tire le sien, et les laisser diverger annoncerait ici une carte
+     * que la révision libre ne poserait pas en premier.
      *
      * Les états de progression ne portent aucun texte — les deux bases sont séparées —, donc le
      * catalogue est relu, mais seulement pour la dizaine de lignes montrées.
      */
-    private suspend fun resisting(inTrouble: List<LearningState>, now: Instant): List<Difficulty> {
-        val worst = inTrouble
-            .sortedByDescending { it.fragility(now) }
-            .take(SHOWN)
-        if (worst.isEmpty()) return emptyList()
+    private suspend fun labelled(resisting: List<LearningState>): List<Difficulty> {
+        if (resisting.isEmpty()) return emptyList()
         val labels = buildMap {
-            worst.filter { it.itemType == ItemType.CHARACTER }.map { it.itemId }
+            resisting.filter { it.itemType == ItemType.CHARACTER }.map { it.itemId }
                 .takeIf { it.isNotEmpty() }
                 ?.let { catalog.labelsForCharacters(it).forEach { row -> put(row.id, row.label) } }
-            worst.filter { it.itemType == ItemType.WORD }.map { it.itemId }
+            resisting.filter { it.itemType == ItemType.WORD }.map { it.itemId }
                 .takeIf { it.isNotEmpty() }
                 ?.let { catalog.labelsForWords(it).forEach { row -> put(row.id, row.label) } }
         }
-        return worst.map {
+        return resisting.map {
             Difficulty(
                 itemId = it.itemId,
                 // Une phrase n'a pas de vignette qui tienne sur une ligne, et son identifiant ne
@@ -221,12 +146,6 @@ class ProgressViewModel(
     }
 
     companion object {
-        /**
-         * Une liste, pas un inventaire. Au-delà d'une dizaine, on ne lit plus : on constate un
-         * chiffre, ce que la statistique juste au-dessus dit déjà mieux.
-         */
-        private const val SHOWN = 10
-
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as HanziCoachApp).container
