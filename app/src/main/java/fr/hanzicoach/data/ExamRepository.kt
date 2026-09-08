@@ -6,6 +6,7 @@ import fr.hanzicoach.data.progress.ProgressDao
 import fr.hanzicoach.domain.*
 import java.time.Instant
 import kotlin.random.Random
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -45,7 +46,9 @@ internal fun decodeParts(json: String): Map<ExamPart, Int> = runCatching {
  */
 class ExamRepository(
     private val catalog: CatalogDao,
-    private val progress: ProgressDao
+    private val progress: ProgressDao,
+    /** Voir [LearningRepository] : injecté pour que la composition soit observable en test. */
+    private val computation: CoroutineDispatcher = Dispatchers.Default
 ) {
 
     /**
@@ -57,7 +60,7 @@ class ExamRepository(
      * longueur non plus. Tirer trente phrases pour trente questions rendait des copies de dix.
      */
     suspend fun composeExam(level: Int, random: Random = Random.Default): ExamPaper =
-        withContext(Dispatchers.Default) {
+        withContext(computation) {
             val rows = catalog.examSentences(level, EXAM_SENTENCE_POOL)
             val items = catalog.itemsOf(rows.map { it.id })
                 .groupBy({ it.sentenceId }, { it.itemId })

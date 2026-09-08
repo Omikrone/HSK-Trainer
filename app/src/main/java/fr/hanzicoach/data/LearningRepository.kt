@@ -8,6 +8,7 @@ import fr.hanzicoach.data.progress.LearningStateEntity
 import fr.hanzicoach.data.progress.ProgressDao
 import fr.hanzicoach.data.progress.ReviewEventEntity
 import fr.hanzicoach.domain.*
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -72,7 +73,16 @@ class LearningRepository(
     private val catalog: CatalogDao,
     private val progress: ProgressDao,
     private val settingsRepository: SettingsRepository,
-    private val progression: ProgressionRepository
+    private val progression: ProgressionRepository,
+    /**
+     * Où se fait le recoupement des deux bases.
+     *
+     * Injecté plutôt que nommé sur place, pour une raison qui n'est pas de goût : `Dispatchers
+     * .Default` échappe à l'ordonnanceur des tests de coroutines, si bien qu'une composition de
+     * journée n'y était jamais finie au moment où l'on regardait son résultat. Aucun test de la
+     * séance ne pouvait exister tant que ce fil-là n'était pas tenu.
+     */
+    private val computation: CoroutineDispatcher = Dispatchers.Default
 ) {
 
     /**
@@ -234,7 +244,7 @@ class LearningRepository(
         if (apply) PaceController.next(current, signals, settings.intensity, settings.retention)
         else PaceController.hold(current, signals, settings.intensity, settings.retention)
 
-    suspend fun openDay(settings: UserSettings, now: Instant): DayPlan = withContext(Dispatchers.Default) {
+    suspend fun openDay(settings: UserSettings, now: Instant): DayPlan = withContext(computation) {
         val stateRows = progress.listStates()
         val states = stateRows.map { it.toDomain() }
         val claims = progress.activeClaimsOnce()
