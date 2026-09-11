@@ -166,6 +166,31 @@ class GradeEstimatorTest {
         assertEquals(Rating.AGAIN, GradeEstimator.estimate(pinyin(failed = 2, slips = 2)))
     }
 
+    /**
+     * Une lecture retrouvée ne retombe pas à rien parce que le ton n'est jamais venu.
+     *
+     * La carte de prononciation n'a pas de moyen terme : elle se quitte juste ou fausse. Écrire
+     * `xiansheng` sans retrouver le premier ton, puis demander la réponse, c'était pourtant savoir
+     * la moitié de ce que la carte demande — et la moitié qui manque est celle qu'on vient
+     * d'apprendre en lisant la correction.
+     */
+    @Test
+    fun `syllables found keep the card off the bottom grade`() {
+        fun pinyin(slips: Int = 0, failed: Int = 0, revealed: Boolean = false, found: Boolean = true) =
+            Attempt(
+                strokeCount = 3, wrongStrokes = 0, hintsUsed = 0, elapsedMillis = 9_000,
+                revealed = revealed, failedChecks = failed, toneSlips = slips, readingFound = found
+            )
+        // Huit tons manqués, ou quatre lectures fausses avant de trouver : la carte reste « avec
+        // de l'aide » au lieu de tomber à « à revoir ».
+        assertEquals(Rating.HARD, GradeEstimator.estimate(pinyin(slips = 8)))
+        assertEquals(Rating.HARD, GradeEstimator.estimate(pinyin(failed = 4)))
+        // Abandon compris : les syllabes étaient là.
+        assertEquals(Rating.HARD, GradeEstimator.estimate(pinyin(revealed = true, slips = 2)))
+        // Sans elles, renoncer reste un oubli.
+        assertEquals(Rating.AGAIN, GradeEstimator.estimate(pinyin(revealed = true, found = false)))
+    }
+
     @Test
     fun `three failed checks mean the character was not recalled`() {
         val attempt = Attempt(strokeCount = 12, wrongStrokes = 3, hintsUsed = 1, elapsedMillis = 60_000, failedChecks = 3)

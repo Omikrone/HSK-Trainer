@@ -569,7 +569,13 @@ class SessionViewModel(
      * séance a compté les essais ratés et les indices, ce qui répond à la question mieux qu'un
      * jugement porté après coup sur son propre souvenir. Le temps, lui, n'y entre plus.
      */
-    fun deducedRating(failedChecks: Int, hintsUsed: Int, revealed: Boolean, toneSlips: Int = 0): Rating {
+    fun deducedRating(
+        failedChecks: Int,
+        hintsUsed: Int,
+        revealed: Boolean,
+        toneSlips: Int = 0,
+        readingFound: Boolean = false
+    ): Rating {
         val loaded = _state.value.loaded ?: return Rating.GOOD
         // La carte est jugée maintenant : l'heure est retenue ici, où la conclusion s'affiche,
         // pour que le journal enregistre le temps de la résolution et non celui passé ensuite à
@@ -583,7 +589,8 @@ class SessionViewModel(
                 elapsedMillis = (judgedAt ?: 0L) - cardStartedAt,
                 revealed = revealed,
                 failedChecks = failedChecks,
-                toneSlips = toneSlips
+                toneSlips = toneSlips,
+                readingFound = readingFound
             )
         )
     }

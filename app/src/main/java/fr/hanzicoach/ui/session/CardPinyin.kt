@@ -43,7 +43,14 @@ internal fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode
     var toneSlips by remember(key) { mutableIntStateOf(0) }
     var verdict by remember(key) { mutableStateOf<PinyinVerdict?>(null) }
     var revealed by remember(key) { mutableStateOf(false) }
-    val solved = verdict == PinyinVerdict.Correct
+    // La lecture a été trouvée au moins une fois, le ton fût-il resté faux : c'est ce qui empêche
+    // la carte de retomber à « à revoir » quand elle se termine par un abandon ou par un essai de
+    // trop (voir [Attempt.readingFound]).
+    var readingFound by remember(key) { mutableStateOf(false) }
+    // La correction ne connaît que les lectures du catalogue : celle qu'elle refuse à tort se
+    // rattrape à la main, comme un tracé refusé à tort.
+    var overridden by remember(key) { mutableStateOf(false) }
+    val solved = verdict == PinyinVerdict.Correct || overridden
     val answered = solved || revealed
 
     Column(
@@ -66,6 +73,7 @@ internal fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center
             )
+            if (overridden) OverrideNote()
             Conclusion(
                 loaded = loaded,
                 index = index,
@@ -74,7 +82,8 @@ internal fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode
                 failedChecks = attempts,
                 hintsUsed = 0,
                 revealed = revealed,
-                toneSlips = toneSlips
+                toneSlips = toneSlips,
+                readingFound = readingFound
             )
         } else {
             OutlinedTextField(
@@ -106,14 +115,24 @@ internal fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode
                     val result = PinyinCheck.check(loaded.readings, typed.text, loaded.hanzi)
                     verdict = result
                     when (result) {
-                        PinyinVerdict.Correct -> Unit
-                        PinyinVerdict.WrongTone -> toneSlips++
+                        PinyinVerdict.Correct -> readingFound = true
+                        // Les syllabes étaient bonnes : la carte ne pourra plus retomber à rien,
+                        // même si le ton ne vient jamais.
+                        PinyinVerdict.WrongTone -> { toneSlips++; readingFound = true }
                         PinyinVerdict.Wrong -> attempts++
                     }
                 },
                 enabled = typed.text.isNotBlank(),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
             ) { Text("Vérifier") }
+            // `verdict` non nul et non juste : la réponse vient d'être refusée, et c'est ce refus
+            // que le rattrapage conteste. Il efface les essais comme sur une carte d'écriture —
+            // ce qu'il constate, c'est que la lecture était sue.
+            if (verdict != null && verdict != PinyinVerdict.Correct) OverrideButton {
+                attempts = 0
+                toneSlips = 0
+                overridden = true
+            }
             TextButton({ revealed = true }) { Text("Je ne me souviens plus") }
         }
     }

@@ -31,6 +31,9 @@ internal fun ClozeCardContent(loaded: ClozeCard, index: Int, mode: SessionMode, 
     var attempts by remember(key) { mutableIntStateOf(0) }
     var solved by remember(key) { mutableStateOf(false) }
     var revealed by remember(key) { mutableStateOf(false) }
+    // Le trou n'accepte qu'un mot, la langue en accepte parfois deux : le rattrapage manuel est
+    // la seule réponse honnête à une phrase où l'on avait raison autrement.
+    var overridden by remember(key) { mutableStateOf(false) }
     val answered = solved || revealed
 
     Column(
@@ -54,6 +57,7 @@ internal fun ClozeCardContent(loaded: ClozeCard, index: Int, mode: SessionMode, 
         )
 
         if (answered) {
+            if (overridden) OverrideNote()
             if (revealed && !solved) Text(
                 "La réponse était ${loaded.answer}.",
                 color = MaterialTheme.colorScheme.error,
@@ -91,6 +95,10 @@ internal fun ClozeCardContent(loaded: ClozeCard, index: Int, mode: SessionMode, 
                 enabled = typed.isNotBlank(),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
             ) { Text("Vérifier") }
+            if (attempts > 0) OverrideButton {
+                attempts = 0
+                solved = true
+            }
             TextButton({ revealed = true }) { Text("Je ne me souviens plus") }
         }
     }

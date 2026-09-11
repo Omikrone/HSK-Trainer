@@ -145,13 +145,17 @@ internal fun FreeWriteStatus(verdict: CharacterVerdict?, drawnStrokes: Int, mode
 /**
  * Le rattrapage manuel : « je l'avais juste ».
  *
- * La reconnaissance compare le tracé aux médianes du modèle et se trompe parfois — une écriture
- * penchée, un caractère découpé autrement que le tracé officiel. Sans porte de sortie, il ne
- * reste qu'à s'accuser d'un « Je ne me souviens plus » qui replanifie la carte au plus tôt,
- * pour un caractère qu'on savait écrire.
+ * Toute correction automatique se trompe, et pas seulement celle des tracés. La reconnaissance
+ * d'écriture bute sur une main penchée ou sur un caractère découpé autrement que le modèle ; la
+ * correction du pinyin ne connaît que les lectures du catalogue ; les gloses françaises de la
+ * carte de reconnaissance viennent d'un dictionnaire, si bien que deux propositions disent
+ * parfois la même chose ; et une phrase à trou accepte un seul mot là où la langue en accepte
+ * deux. Sans porte de sortie, il ne reste qu'à s'accuser d'un « Je ne me souviens plus » qui
+ * replanifie au plus tôt une carte qu'on savait. Elle est donc offerte par toutes les cartes,
+ * et non par les seules cartes d'écriture.
  *
  * Discret à dessein, et jamais offert avant d'avoir fait vérifier : c'est une correction de
- * l'application, pas un raccourci pour se dispenser d'écrire.
+ * l'application, pas un raccourci pour se dispenser de répondre.
  */
 @Composable
 internal fun OverrideButton(onOverride: () -> Unit) =
@@ -235,10 +239,12 @@ internal fun Conclusion(
     hintsUsed: Int,
     revealed: Boolean,
     /** Essais où seul le ton manquait : ils comptent pour moitié (voir [Attempt.toneSlips]). */
-    toneSlips: Int = 0
+    toneSlips: Int = 0,
+    /** Les syllabes ont été trouvées : la carte ne descend pas plus bas (voir [Attempt.readingFound]). */
+    readingFound: Boolean = false
 ) {
-    val rating = remember(loaded, failedChecks, hintsUsed, revealed, toneSlips) {
-        viewModel.deducedRating(failedChecks, hintsUsed, revealed, toneSlips)
+    val rating = remember(loaded, failedChecks, hintsUsed, revealed, toneSlips, readingFound) {
+        viewModel.deducedRating(failedChecks, hintsUsed, revealed, toneSlips, readingFound)
     }
     LaunchedEffect(index, loaded, rating) { viewModel.judge(rating, failedChecks, hintsUsed, toneSlips) }
     val subject = when (loaded.card.itemType) {
@@ -252,9 +258,15 @@ internal fun Conclusion(
         // la lenteur ne compte plus, faute de mesurer la mémoire plutôt que la situation. Le ton
         // manqué a son propre mot : parler d'aide devant une lecture trouvée seul serait faux, et
         // c'est la seule façon de voir que la moitié du point a bien été comptée.
-        Rating.HARD -> if (toneSlips > 0 && failedChecks == 0 && hintsUsed == 0)
-            "Lecture juste, ton manqué — la moitié du point est gardée." to MaterialTheme.colorScheme.tertiary
-        else "Retrouvé, mais avec de l'aide." to MaterialTheme.colorScheme.tertiary
+        Rating.HARD -> when {
+            // Renoncer sur un ton qu'on n'a pas retrouvé n'est pas tout oublier : les syllabes
+            // étaient là, et elles sont la moitié de ce que la carte demande.
+            readingFound && (revealed || failedChecks > 0) ->
+                "Syllabes trouvées, ton manqué — la moitié du point est gardée."
+            toneSlips > 0 && failedChecks == 0 && hintsUsed == 0 ->
+                "Lecture juste, ton manqué — la moitié du point est gardée."
+            else -> "Retrouvé, mais avec de l'aide."
+        } to MaterialTheme.colorScheme.tertiary
         Rating.GOOD -> "${subject.replaceFirstChar { it.uppercase() }} est juste, du premier coup." to MaterialTheme.colorScheme.secondary
         // Plus jamais déduit : cette note ne se gagnait que par la vitesse. Le cas reste écrit
         // parce qu'une carte peut être relue depuis une sauvegarde qui en porte encore.

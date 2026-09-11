@@ -28,6 +28,11 @@ import fr.hanzicoach.ui.tonedPinyin
  *
  * Une proposition écartée reste affichée, barrée : savoir ce qu'on vient d'éliminer fait partie
  * de ce qu'on apprend, et la masquer donnerait en prime une réponse par soustraction.
+ *
+ * **Les propositions ne paraissent qu'à la demande.** Posées d'emblée, elles remplacent le rappel
+ * par une reconnaissance : on lit quatre gloses et l'on désigne la plus plausible, sans jamais
+ * avoir cherché ce que le caractère veut dire. Le temps de chercher de tête est justement ce que
+ * la carte mesure ; les propositions, elles, ne sont là que pour rendre la réponse vérifiable.
  */
 @Composable
 internal fun RecognitionCardContent(loaded: RecognitionCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
@@ -39,6 +44,8 @@ internal fun RecognitionCardContent(loaded: RecognitionCard, index: Int, mode: S
     // d'abord, on demande ensuite. Sans ce premier temps, découvrir un caractère par la
     // reconnaissance revenait à le faire deviner — la carte n'avait jamais rien montré.
     var teaching by remember(key) { mutableStateOf(loaded.card.phase.teaches) }
+    // Les propositions attendent qu'on les demande : voir l'en-tête.
+    var showOptions by remember(key) { mutableStateOf(false) }
     val answered = solved || revealed
 
     Column(
@@ -97,21 +104,39 @@ internal fun RecognitionCardContent(loaded: RecognitionCard, index: Int, mode: S
             )
         } else {
             Instruction(
-                if (loaded.card.itemType == ItemType.WORD) "Que veut dire ce mot ?"
-                else "Que veut dire ce caractère ?"
+                when {
+                    showOptions && loaded.card.itemType == ItemType.WORD -> "Que veut dire ce mot ?"
+                    showOptions -> "Que veut dire ce caractère ?"
+                    loaded.card.itemType == ItemType.WORD ->
+                        "Que veut dire ce mot ? Cherchez de tête, puis vérifiez."
+                    else -> "Que veut dire ce caractère ? Cherchez de tête, puis vérifiez."
+                }
             )
-            loaded.options.forEach { option ->
-                val wrong = option in rejected
-                OutlinedButton(
-                    onClick = { if (option == loaded.answer) solved = true else rejected = rejected + option },
-                    enabled = !wrong,
+            if (!showOptions) {
+                Button(
+                    onClick = { showOptions = true },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
-                ) {
-                    Text(
-                        option,
-                        textAlign = TextAlign.Center,
-                        textDecoration = if (wrong) TextDecoration.LineThrough else null
-                    )
+                ) { Text("Voir les propositions") }
+            } else {
+                loaded.options.forEach { option ->
+                    val wrong = option in rejected
+                    OutlinedButton(
+                        onClick = { if (option == loaded.answer) solved = true else rejected = rejected + option },
+                        enabled = !wrong,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+                    ) {
+                        Text(
+                            option,
+                            textAlign = TextAlign.Center,
+                            textDecoration = if (wrong) TextDecoration.LineThrough else null
+                        )
+                    }
+                }
+                // Les gloses viennent d'un dictionnaire : deux propositions disent parfois la même
+                // chose, et celle qu'on a écartée était la bonne réponse dite autrement.
+                if (rejected.isNotEmpty()) OverrideButton {
+                    rejected = emptySet()
+                    solved = true
                 }
             }
             TextButton({ revealed = true }) { Text("Je ne me souviens plus") }

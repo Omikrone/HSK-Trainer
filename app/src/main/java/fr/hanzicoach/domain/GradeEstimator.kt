@@ -23,7 +23,18 @@ data class Attempt(
      * d'apprendre en lisant la correction. Les mettre sur le même pied qu'une lecture fausse
      * envoyait au rattrapage quelqu'un qui n'avait jamais cessé de reconnaître le mot.
      */
-    val toneSlips: Int = 0
+    val toneSlips: Int = 0,
+    /**
+     * Les syllabes ont été retrouvées, au ton près au moins.
+     *
+     * La carte de prononciation demande deux choses à la fois, la lecture et son ton, et elle n'a
+     * pas de moyen terme : on la quitte juste ou fausse. Celui qui écrit `xiansheng` sans jamais
+     * retrouver le premier ton, et qui finit par demander la réponse ou par épuiser ses essais, ne
+     * se souvenait pourtant pas de rien — il savait la moitié de ce qui était demandé, et c'est
+     * exactement la moitié que `toneSlips` facture à demi-prix tant que la carte se termine bien.
+     * La noter « à revoir » parce qu'elle s'est mal terminée efface cette moitié-là.
+     */
+    val readingFound: Boolean = false
 )
 
 /**
@@ -61,6 +72,14 @@ object GradeEstimator {
     private const val ERROR_RATE_FOR_AGAIN = .34f
 
     fun estimate(attempt: Attempt): Rating {
+        val rating = judge(attempt)
+        // Une lecture retrouvée ne retombe pas à rien parce que le ton a manqué jusqu'au bout :
+        // voir [Attempt.readingFound]. Le plancher ne remonte que la note la plus basse — il ne
+        // transforme pas une carte hésitante en carte sue.
+        return if (rating == Rating.AGAIN && attempt.readingFound) Rating.HARD else rating
+    }
+
+    private fun judge(attempt: Attempt): Rating {
         if (attempt.revealed) return Rating.AGAIN
 
         // Une vérification ratée porte sur le caractère entier, pas sur un trait : elle ne se
