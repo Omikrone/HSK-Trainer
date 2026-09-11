@@ -134,6 +134,46 @@ class PinyinCheckTest {
         assertEquals(PinyinVerdict.WrongTone, check("nǎèr", "nǎr"))
     }
 
+    /**
+     * Le ton appartient à sa syllabe, pas à un rang dans une liste.
+     *
+     * 先生 se lit `xiānsheng` : premier ton sur la première syllabe, rien sur la seconde. Les tons
+     * étant comparés dans leur seul ordre d'apparition, `xiansheng1` rendait la même liste `[1]`
+     * que le modèle — inverser les deux tonalités passait donc pour une réponse juste.
+     */
+    @Test
+    fun `a tone belongs to its own syllable`() {
+        assertEquals(PinyinVerdict.Correct, check("xiānsheng", "xiānsheng"))
+        assertEquals(PinyinVerdict.Correct, check("xian1sheng", "xiānsheng"))
+        assertEquals(PinyinVerdict.WrongTone, check("xiansheng1", "xiānsheng"))
+        assertEquals(PinyinVerdict.WrongTone, check("xian sheng1", "xiānsheng"))
+        // Un ton donné là où le modèle n'en veut pas reste une faute de ton.
+        assertEquals(PinyinVerdict.WrongTone, check("xiānshēng", "xiānsheng"))
+    }
+
+    /** Un mot de deux syllabes porte deux tons, et chacun sur la sienne. */
+    @Test
+    fun `each syllable of a word carries its own tone`() {
+        assertEquals(PinyinVerdict.Correct, check("kànjiàn", "kànjiàn"))
+        assertEquals(PinyinVerdict.Correct, check("kan4jian4", "kànjiàn"))
+        assertEquals(PinyinVerdict.Correct, check("kàn jiàn", "kànjiàn"))
+        assertEquals(PinyinVerdict.Correct, check("hànyǔ", "Hànyǔ"))
+        assertEquals(PinyinVerdict.Correct, check("fáng jiān", "fángjiān"))
+        // L'accent posé sur la mauvaise syllabe est une faute de ton, pas une lecture fausse.
+        assertEquals(PinyinVerdict.WrongTone, check("kànjian", "kànjiàn"))
+        assertEquals(PinyinVerdict.WrongTone, check("hǎnyu", "Hànyǔ"))
+    }
+
+    /**
+     * Une lecture que l'inventaire des syllabes ne sait pas lire retombe sur la comparaison par
+     * ordre : la tolérance d'avant vaut mieux que refuser une réponse juste.
+     */
+    @Test
+    fun `a reading the syllable table cannot read is still compared`() {
+        assertEquals(PinyinVerdict.Correct, check("zzz1", "zzz1"))
+        assertEquals(PinyinVerdict.WrongTone, check("zzz2", "zzz1"))
+    }
+
     @Test
     fun `another reading altogether is simply wrong`() {
         assertEquals(PinyinVerdict.Wrong, check("wei4", "wài"))

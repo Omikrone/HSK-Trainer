@@ -30,13 +30,16 @@ object PinyinFormatter {
      * Pose un ton sur la syllabe où se trouve le curseur.
      *
      * C'est ce qui permet de répondre `wài` sans clavier accentué : on tape les lettres, on touche
-     * le ton. La syllabe visée est celle que le curseur touche — la suite de lettres qui l'entoure,
-     * bornée par tout ce qui n'est pas une lettre : une espace, ou un chiffre déjà tapé. Le curseur
-     * étant en fin de texte tant qu'on écrit à la suite, un mot se compose syllabe par syllabe sans
-     * rien avoir à viser ; mais **revenir en arrière corrige la syllabe qu'on désigne**, et c'est
-     * tout l'intérêt. La dernière syllabe était seule reprise auparavant, quelle que soit la
-     * position du curseur : replacer celui-ci sur `nǐ` pour rectifier son ton accentuait `hǎo`,
-     * et le seul recours était d'effacer la fin de la réponse pour la retaper.
+     * le ton. La syllabe visée est celle que le curseur touche, et c'est une **syllabe** de pinyin,
+     * pas la suite de lettres qui l'entoure. La différence est tout sauf théorique : `kànjian` est
+     * une seule suite de lettres et deux syllabes, si bien que toucher le 4e ton après avoir tapé
+     * `jian` reprenait le mot entier et déplaçait l'accent de `kàn` au lieu d'en poser un second.
+     * Aucun mot de deux syllabes n'était acceptable au pavé — 看见, 汉语 et 房间 étaient refusés quoi
+     * qu'on tape, faute d'avoir jamais pu porter leurs deux tons à la fois.
+     *
+     * Le curseur étant en fin de texte tant qu'on écrit à la suite, un mot se compose syllabe par
+     * syllabe sans rien avoir à viser ; mais **revenir en arrière corrige la syllabe qu'on
+     * désigne**, et c'est tout l'intérêt.
      *
      * Le ton neutre efface l'accent au lieu d'en poser un, ce qui donne aussi de quoi corriger une
      * frappe. Le curseur, lui, ne bouge pas tant que la syllabe garde sa longueur — poser un accent
@@ -48,12 +51,21 @@ object PinyinFormatter {
         while (start > 0 && value[start - 1].isLetter()) start--
         var end = position
         while (end < value.length && value[end].isLetter()) end++
-        val syllable = stripTones(value.substring(start, end))
-        if (syllable.isEmpty()) return TonedInput(value, position)
-        val toned = display("$syllable$tone")
+        val written = value.substring(start, end)
+        val bare = stripTones(written)
+        if (bare.isEmpty()) return TonedInput(value, position)
+        // Le découpage est indulgent : la réponse est en cours de frappe, et une syllabe encore
+        // incomplète ne doit pas renvoyer l'accent sur celle d'avant (voir [PinyinSyllables]).
+        val syllables = PinyinSyllables.splitLeniently(bare.lowercase().replace('ü', 'v'))
+        // La lettre qui précède le curseur désigne la syllabe : posé au milieu de `wai`, il vise
+        // encore `wai` et non une syllabe `w`.
+        val letter = (position - start - 1).coerceAtLeast(0)
+        val target = syllables.firstOrNull { letter in it } ?: syllables.last()
+        val toned = display(bare.substring(target.start, target.end) + tone)
         return TonedInput(
-            text = value.take(start) + toned + value.substring(end),
-            cursor = if (toned.length == end - start) position else start + toned.length
+            text = value.take(start) + written.take(target.start) + toned +
+                written.substring(target.end) + value.substring(end),
+            cursor = if (toned.length == target.length) position else start + target.start + toned.length
         )
     }
 }
