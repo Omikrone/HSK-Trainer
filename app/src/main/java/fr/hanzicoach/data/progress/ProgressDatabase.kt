@@ -120,6 +120,9 @@ data class PlayedCardRow(
     val success: Boolean
 )
 
+/** Un couple (objet, compétence), la clé par laquelle le planificateur désigne une carte. */
+data class ItemSkillRow(val itemId: String, val skill: String)
+
 /** Combien de fois un couple (objet, compétence) a été rejoué en révision libre aujourd'hui. */
 data class PracticeCountRow(val itemId: String, val skill: String, val plays: Int)
 
@@ -313,6 +316,25 @@ interface ProgressDao {
      */
     @Query("SELECT DISTINCT itemId FROM review_events WHERE skill = 'WRITING' AND itemType = 'CHARACTER'")
     suspend fun writtenCharIds(): List<String>
+
+    /**
+     * Parmi les objets qu'on désigne, ceux dont la **dernière** réponse était fausse.
+     *
+     * C'est ce qui décide d'un ré-enseignement (voir [fr.hanzicoach.domain.LearningState
+     * .needsReteaching]) : un état FSRS dit quand un objet revient, jamais si le dernier essai est
+     * tombé juste. La révision libre en est exclue, comme partout : s'entraîner n'est pas être
+     * interrogé, et une reprise ratée le soir ne doit pas défaire la révision réussie du matin.
+     *
+     * La liste d'identifiants est celle des quelques objets en rechute que la séance pourrait
+     * reprendre — une douzaine —, jamais le catalogue entier.
+     */
+    @Query(
+        """SELECT e.itemId, e.skill FROM review_events e
+           WHERE e.itemId IN (:ids) AND e.phase <> 'PRACTICE' AND e.success = 0
+             AND e.id = (SELECT MAX(x.id) FROM review_events x
+                         WHERE x.itemId = e.itemId AND x.skill = e.skill AND x.phase <> 'PRACTICE')"""
+    )
+    suspend fun lastMissedIn(ids: List<String>): List<ItemSkillRow>
 
     /** Caractères déjà passés par une carte de vérification, quel qu'en soit le résultat. */
     @Query("SELECT DISTINCT itemId FROM review_events WHERE phase = 'VERIFICATION' AND itemType = 'CHARACTER'")

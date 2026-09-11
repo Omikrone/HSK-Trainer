@@ -112,6 +112,14 @@ data class PlannerInput(
     val states: List<LearningState>,
     /** Caractères déclarés connus au triage et pas encore vérifiés. */
     val unverifiedClaims: List<ClaimedCharacter>,
+    /**
+     * Couples (objet, compétence) dont la **dernière** réponse était fausse.
+     *
+     * Seul le ré-enseignement s'en sert, et il ne peut pas s'en passer : un état FSRS dit à quelle
+     * échéance un objet revient, jamais si le dernier essai est tombé juste. Voir
+     * [LearningState.needsReteaching], qui porte le pourquoi.
+     */
+    val lastMissed: Set<Pair<String, Skill>> = emptySet(),
     /** Caractères jamais vus, triés par introOrder croissant. */
     val neverSeen: List<CharacterRef>,
     /**
@@ -337,11 +345,16 @@ class DailySessionPlanner(
         // Le plafond est ce qui rend la chose tenable : ces cartes coûtent le prix d'une
         // découverte, et quarante objets en rechute rempliraient la séance entière de
         // ré-enseignement sans qu'on révise plus rien. Les plus fragiles passent d'abord.
+        //
+        // Ce qui vient d'être repris avec succès n'y revient pas : la reprise a eu lieu, et
+        // l'objet retourne aux révisions ordinaires même si sa stabilité met encore des jours à
+        // repasser la barre (voir [LearningState.needsReteaching]).
         val retaught = mutableListOf<Card>()
         val room = (RELEARNING_PER_SESSION - retaughtToday.size).coerceAtLeast(0)
         if (room > 0) {
-            for (state in due.filter { it.resists && it.skill.teachable }
-                .sortedByDescending { it.fragility(input.dayEnd) }) {
+            for (state in due.filter {
+                it.needsReteaching((it.itemId to it.skill) in input.lastMissed) && it.skill.teachable
+            }.sortedByDescending { it.fragility(input.dayEnd) }) {
                 if (retaught.size == room) break
                 val size = input.teachingSizes[state.itemId] ?: continue
                 val cost = CardCost.teaching(state.itemType, state.skill, size)

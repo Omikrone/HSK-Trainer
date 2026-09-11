@@ -330,6 +330,7 @@ class LearningRepository(
         val acquiredChars = Unlocking.charactersAcquired(states, taughtToday)
 
         val pace = day.explanation
+        val reteachable = reteachable(states, endOfToday(now), answeredToday, horizon)
 
         DayPlan(pace = pace, goal = outlookOf(day.settings, pace.charPace, now), input = PlannerInput(
             now = now,
@@ -354,24 +355,41 @@ class LearningRepository(
             introducedSentencesToday = playedToday.countIntroduced(ItemType.SENTENCE),
             playedToday = playedToday,
             practicedToday = practicedToday(startOfToday(now)),
-            teachingSizes = teachingSizes(states, endOfToday(now), answeredToday, horizon)
+            teachingSizes = reteachable.sizes,
+            lastMissed = reteachable.missed
         ))
     }
 
     /**
-     * La taille des quelques objets que la séance pourrait ré-enseigner.
+     * Ce que la séance doit savoir des quelques objets qu'elle pourrait reprendre depuis le début.
+     *
+     * @property sizes le nombre de traits ou de cases, dont dépend le prix de la carte.
+     * @property missed ceux dont la dernière réponse était fausse, seuls à reprendre réellement.
+     */
+    private data class Reteachable(
+        val sizes: Map<String, Int>,
+        val missed: Set<Pair<String, Skill>>
+    )
+
+    /**
+     * Les quelques objets que la séance pourrait ré-enseigner, chiffrés et datés de leur dernière
+     * réponse.
      *
      * Un ré-enseignement se paie au prix d'une découverte, qui dépend du nombre de traits ou de
-     * cases — une mesure du catalogue, absente des états de progression. On ne la relève donc que
-     * pour les objets qui résistent encore, les plus fragiles d'abord, et un peu au-delà du
-     * plafond de la séance : les suivants ne seront de toute façon pas repris aujourd'hui.
+     * cases — une mesure du catalogue, absente des états de progression. On ne relève donc que les
+     * objets qui résistent encore, les plus fragiles d'abord, et un peu au-delà du plafond de la
+     * séance : les suivants ne seront de toute façon pas repris aujourd'hui.
+     *
+     * La dernière réponse de ces mêmes objets est lue dans la foulée, et sur eux seuls : c'est
+     * elle qui distingue « il rechute encore » de « il vient d'être repris avec succès », que la
+     * stabilité seule ne sait pas dire (voir [LearningState.needsReteaching]).
      */
-    private suspend fun teachingSizes(
+    private suspend fun reteachable(
         states: List<LearningState>,
         dayEnd: Instant,
         answeredToday: Set<String>,
         horizon: Int
-    ): Map<String, Int> {
+    ): Reteachable {
         // Le même horizon que la séance, et pour la même raison : un objet dont l'échéance tombe
         // ce soir est ré-enseignable dès ce matin, et sans sa taille il retomberait en révision
         // ordinaire selon l'heure d'ouverture (voir [PlannerInput.dayEnd]).
@@ -382,13 +400,16 @@ class LearningRepository(
             .sortedByDescending { it.fragility(dayEnd) }
             .take(TEACHING_LOOKUP)
             .toList()
-        if (candidates.isEmpty()) return emptyMap()
+        if (candidates.isEmpty()) return Reteachable(emptyMap(), emptySet())
         val charIds = candidates.filter { it.itemType == ItemType.CHARACTER }.map { it.itemId }
         val wordIds = candidates.filter { it.itemType == ItemType.WORD }.map { it.itemId }
-        return buildMap {
+        val sizes = buildMap {
             if (charIds.isNotEmpty()) catalog.refsFor(charIds).forEach { put(it.id, it.strokeCount) }
             if (wordIds.isNotEmpty()) catalog.wordRefsFor(wordIds, horizon).forEach { put(it.id, it.charCount) }
         }
+        val missed = progress.lastMissedIn(candidates.map { it.itemId })
+            .mapTo(mutableSetOf()) { it.itemId to Skill.valueOf(it.skill) }
+        return Reteachable(sizes, missed)
     }
 
     /**

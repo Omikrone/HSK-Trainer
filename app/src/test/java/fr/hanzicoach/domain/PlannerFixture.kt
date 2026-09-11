@@ -55,6 +55,12 @@ abstract class PlannerFixture {
         playedToday: List<PlayedCard> = emptyList(),
         practicedToday: Map<Pair<String, Skill>, Int> = emptyMap(),
         teachingSizes: Map<String, Int> = emptyMap(),
+        /**
+         * Nul — le cas courant — signifie « tout ce qui rechute vient d'être raté », qui est la
+         * façon ordinaire d'en arriver là : c'est un échec qui fait franchir le seuil de rechutes.
+         * Les tests qui s'intéressent à la reprise réussie le disent explicitement.
+         */
+        lastMissed: Set<Pair<String, Skill>>? = null,
         dayEnd: Instant = endOfDay
     ) = PlannerInput(
         now = now, dayEnd = dayEnd, budgetSeconds = budgetSeconds, newCharsPerDay = newCharsPerDay,
@@ -66,7 +72,9 @@ abstract class PlannerFixture {
         introducedSentencesToday = introducedSentencesToday,
         playedToday = playedToday,
         practicedToday = practicedToday,
-        teachingSizes = teachingSizes
+        teachingSizes = teachingSizes,
+        lastMissed = lastMissed
+            ?: states.filter { it.resists }.mapTo(mutableSetOf()) { it.itemId to it.skill }
     )
 
     /** Une carte déjà jouée aujourd'hui : par défaut la révision d'un caractère. */

@@ -84,6 +84,44 @@ class RelearningTest : PlannerFixture() {
     }
 
     /**
+     * Une reprise réussie rend le caractère aux révisions : c'est le bug qui faisait revenir 新 en
+     * « on reprend depuis le début » à chaque séance.
+     *
+     * La stabilité ne peut pas dire seule que la reprise a eu lieu. Un objet qui a rechuté quatre
+     * fois porte une difficulté proche du maximum, et une reprise parfaitement réussie ne la
+     * ramène qu'aux trois quarts d'une journée — donc toujours sous le seuil de validation. Le
+     * planificateur le retrouvait « en rechute » le lendemain, et le ré-enseignait indéfiniment.
+     */
+    @Test
+    fun `an item re-taught successfully goes back to ordinary reviews`() {
+        val reTaught = resistingState(1)
+        val plan = planner.plan(
+            input(
+                states = listOf(reTaught),
+                teachingSizes = mapOf("char-1" to 6),
+                lastMissed = emptySet()
+            )
+        )
+        // Toujours fragile — ce n'est pas la question : il vient d'être repris, et une reprise
+        // de plus n'apprendrait rien à qui vient de réussir.
+        assertTrue(reTaught.resists)
+        assertEquals(Phase.REVIEW, plan.cards.single { it.itemId == "char-1" }.phase)
+    }
+
+    /** Raté de nouveau, il repasse par l'enseignement : c'est là que la reprise sert. */
+    @Test
+    fun `an item missed again is taught again`() {
+        val plan = planner.plan(
+            input(
+                states = listOf(resistingState(1)),
+                teachingSizes = mapOf("char-1" to 6),
+                lastMissed = setOf("char-1" to Skill.WRITING)
+            )
+        )
+        assertEquals(Phase.RELEARNING, plan.cards.single { it.itemId == "char-1" }.phase)
+    }
+
+    /**
      * Quarante objets en rechute rempliraient la séance entière de reprises, au prix d'une
      * découverte chacune, sans qu'on révise une seule fois ce qui tient encore.
      */

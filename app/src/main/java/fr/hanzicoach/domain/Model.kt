@@ -134,6 +134,30 @@ data class LearningState(
     val resists: Boolean get() = lapses >= LAPSES_BEFORE_RETEACHING && stabilityDays < VALIDATED_STABILITY_DAYS
 
     /**
+     * Cet objet est à reprendre depuis le début : il rechute encore, **et** la dernière réponse
+     * qu'on lui a donnée était fausse.
+     *
+     * La seconde moitié manquait, et son absence faisait boucler le ré-enseignement. La raison
+     * tient au moteur FSRS : un objet qui a rechuté quatre fois porte une difficulté proche du
+     * maximum, et une difficulté maximale fait remonter la stabilité très lentement. Retombée à
+     * un tiers de journée par la rechute, elle ne remonte qu'aux trois quarts d'une journée après
+     * une reprise réussie, et ne repasse la barre qu'à la seconde — si bien qu'après une reprise
+     * parfaitement réussie, [resists] restait vrai et la carte était
+     * ré-enseignée le lendemain, puis le surlendemain. L'utilisateur voyait « on reprend depuis le
+     * début » sur le même caractère à chaque séance, sans que rien de ce qu'il faisait n'y change
+     * quoi que ce soit.
+     *
+     * La dernière réponse, elle, dit exactement ce qu'on cherche : « celui-là, je viens encore de
+     * le rater ». Une reprise réussie rend donc l'objet aux révisions ordinaires, où il finira par
+     * remonter ; le rater de nouveau le renvoie à l'enseignement. C'est le même raisonnement que
+     * [struggling], et il a été tiré du même bug — voir son commentaire.
+     *
+     * @param lastAnswerMissed la dernière réponse donnée à ce couple (objet, compétence) était
+     *   fausse. Faux quand il n'y en a jamais eu.
+     */
+    fun needsReteaching(lastAnswerMissed: Boolean): Boolean = resists && lastAnswerMissed
+
+    /**
      * Cet objet est **en difficulté maintenant** : il a déjà été oublié plusieurs fois, et il a été
      * manqué la dernière fois qu'on l'a demandé.
      *

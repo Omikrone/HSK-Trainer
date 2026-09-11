@@ -1,6 +1,7 @@
 package fr.hanzicoach.data
 
 import fr.hanzicoach.data.progress.ExamResultEntity
+import fr.hanzicoach.data.progress.ItemSkillRow
 import fr.hanzicoach.data.progress.KnowledgeClaimEntity
 import fr.hanzicoach.data.progress.LearningStateEntity
 import fr.hanzicoach.data.progress.MasteryRow
@@ -123,6 +124,12 @@ class FakeProgressDao(
         events.filter { it.reviewedAt >= since && it.phase in setOf("REVIEW", "RELEARNING") }
             .groupBy { it.itemType }
             .map { (type, rows) -> OutcomeRow(type, rows.size, rows.count { it.success }) }
+
+    override suspend fun lastMissedIn(ids: List<String>): List<ItemSkillRow> =
+        events.filter { it.itemId in ids && it.phase != "PRACTICE" }
+            .groupBy { it.itemId to it.skill }
+            .filterValues { !it.last().success }
+            .map { (key, _) -> ItemSkillRow(key.first, key.second) }
 
     override suspend fun writtenCharIds(): List<String> =
         events.filter { it.skill == "WRITING" && it.itemType == "CHARACTER" }

@@ -69,11 +69,12 @@ class LearningRepositoryTest {
         itemType: ItemType = ItemType.CHARACTER,
         stability: Double = 5.0,
         level: Int = 1,
-        dueAt: Instant = now
+        dueAt: Instant = now,
+        lapses: Int = 0
     ) = LearningStateEntity(
         itemId = id, itemType = itemType.name, skill = skill.name, level = level,
         stabilityDays = stability, difficulty = 5.0, dueEpochMillis = dueAt.toEpochMilli(),
-        lapses = 0, lastReviewEpochMillis = now.minusSeconds(86_400).toEpochMilli()
+        lapses = lapses, lastReviewEpochMillis = now.minusSeconds(86_400).toEpochMilli()
     )
 
     private fun event(
@@ -237,6 +238,54 @@ class LearningRepositoryTest {
 
         assertTrue(plan.input.neverSeenWords.isNotEmpty())
         assertTrue(plan.input.neverSeenWords.none { it.id in (1..seen).map { n -> "vocab-$n" } })
+    }
+
+
+
+    // --- Reprendre depuis le début : une fois, pas tous les jours ------------------------------
+
+    /**
+     * Un caractère repris avec succès hier n'est pas à reprendre aujourd'hui.
+     *
+     * C'est le bug qui faisait revenir 新 en « on reprend depuis le début » à chaque séance : après
+     * quatre rechutes, la difficulté FSRS est au plafond, et une reprise parfaitement réussie ne
+     * remonte la stabilité qu'aux trois quarts d'une journée. L'objet « résiste » donc encore le
+     * lendemain, et rien de ce que l'utilisateur faisait ne pouvait y changer quoi que ce soit.
+     */
+    @Test
+    fun `a character re-taught successfully is not owed another re-teaching`() = runTest {
+        val catalog = FakeCatalogDao(characters = listOf(char(1)))
+        val progress = FakeProgressDao(
+            states = listOf(state("char-1", Skill.WRITING, stability = 0.7, lapses = 4)),
+            events = listOf(
+                event("char-1", Skill.WRITING, phase = Phase.RELEARNING, at = now.minusSeconds(86_400))
+            )
+        )
+
+        val plan = repository(catalog, progress).openDay(settings(), now)
+
+        // Il rechute toujours au sens de la stabilité — ce n'est pas la question.
+        assertTrue(plan.input.states.single { it.itemId == "char-1" }.resists)
+        assertEquals(emptySet<Pair<String, Skill>>(), plan.input.lastMissed)
+    }
+
+    /** Raté de nouveau, en revanche, il est bien à reprendre — et son prix est connu. */
+    @Test
+    fun `a character missed again is offered for re-teaching`() = runTest {
+        val catalog = FakeCatalogDao(characters = listOf(char(1, strokes = 13)))
+        val progress = FakeProgressDao(
+            states = listOf(state("char-1", Skill.WRITING, stability = 0.3, lapses = 4)),
+            events = listOf(
+                event(
+                    "char-1", Skill.WRITING, success = false, at = now.minusSeconds(86_400)
+                )
+            )
+        )
+
+        val plan = repository(catalog, progress).openDay(settings(), now)
+
+        assertEquals(setOf("char-1" to Skill.WRITING), plan.input.lastMissed)
+        assertEquals(mapOf("char-1" to 13), plan.input.teachingSizes)
     }
 
     // --- Déblocage du vocabulaire ---------------------------------------------------------------
