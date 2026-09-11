@@ -246,7 +246,7 @@ class LearningRepository(
 
     suspend fun openDay(settings: UserSettings, now: Instant): DayPlan = withContext(computation) {
         val stateRows = progress.listStates()
-        val states = stateRows.map { it.toDomain() }
+        val states = stillInCatalogue(stateRows.map { it.toDomain() })
         val claims = progress.activeClaimsOnce()
 
         // Une déclaration reste à vérifier tant qu'aucune carte de vérification ne l'a testée.
@@ -410,6 +410,30 @@ class LearningRepository(
         val missed = progress.lastMissedIn(candidates.map { it.itemId })
             .mapTo(mutableSetOf()) { it.itemId to Skill.valueOf(it.skill) }
         return Reteachable(sizes, missed)
+    }
+
+    /**
+     * Les états dont l'objet existe encore, les phrases disparues du catalogue en moins.
+     *
+     * Le corpus de phrases est refait depuis Tatoeba et peut en perdre : le jour où l'on a retiré
+     * celles qui y figuraient deux fois à la ponctuation près, quatre-vingts ont quitté la base.
+     * Un état resté derrière ne se contente pas d'être inutile — il est dû, donc la séance le
+     * planifie chaque jour, la carte ne peut pas s'afficher faute de phrase, elle est sautée sans
+     * être enregistrée, et son prix reste pourtant déduit du budget du jour. Une poignée d'états
+     * fantômes suffirait à raccourcir la séance tous les matins sans que rien ne l'explique.
+     *
+     * Seules les phrases sont vérifiées : caractères et mots viennent des listes officielles, qui
+     * ne perdent pas d'entrées. Rien n'est effacé non plus — un corpus qui la retrouve rend la
+     * carte avec son historique.
+     */
+    private suspend fun stillInCatalogue(states: List<LearningState>): List<LearningState> {
+        val ids = states.filter { it.itemType == ItemType.SENTENCE }.map { it.itemId }.distinct()
+        if (ids.isEmpty()) return states
+        // Par paquets : SQLite borne le nombre de variables liées d'une requête, et le corpus
+        // travaillé peut compter des milliers de phrases.
+        val known = ids.chunked(BOUND_VARIABLES).flatMapTo(mutableSetOf()) { catalog.sentenceIdsIn(it) }
+        if (known.size == ids.size) return states
+        return states.filterNot { it.itemType == ItemType.SENTENCE && it.itemId !in known }
     }
 
     /**
@@ -631,6 +655,9 @@ class LearningRepository(
 
     private companion object {
         const val PAGE = 100
+
+        /** Ce qu'une requête `IN (…)` accepte de variables sans risque, minSdk 26 compris. */
+        const val BOUND_VARIABLES = 500
 
         /**
          * Fenêtre sur laquelle la réussite est mesurée.

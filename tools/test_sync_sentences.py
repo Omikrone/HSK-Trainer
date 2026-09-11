@@ -96,13 +96,16 @@ class BuildTest(unittest.TestCase):
         # Les phrases du montage sont déjà en simplifié : neutraliser la conversion garde le test
         # exécutable là où opencc n'est pas installé, c'est-à-dire en intégration continue.
         sync_sentences.simplify = staticmethod(lambda sentences: dict(sentences))
-        links = tsv([("1", "101"), ("2", "102"), ("3", "103"), ("4", "104"), ("5", "105")])
+        links = tsv([
+            ("1", "101"), ("2", "102"), ("3", "103"), ("4", "104"), ("5", "105"), ("6", "106")
+        ])
         chinese = tsv([
             ("1", "cmn", "我爱你。"),
             ("2", "cmn", "我爱机会。"),
             ("3", "cmn", "我姆你。"),        # caractère hors programme
             ("4", "cmn", "我是Tom。"),        # lettres latines
             ("5", "cmn", "我"),               # une seule unité
+            ("6", "cmn", "我爱你！"),          # la même que la 1, à la ponctuation près
         ])
         french = tsv([
             ("101", "fra", "Je t'aime."),
@@ -110,6 +113,7 @@ class BuildTest(unittest.TestCase):
             ("103", "fra", "Rejetée."),
             ("104", "fra", "Je suis Tom."),
             ("105", "fra", "Moi."),
+            ("106", "fra", "Je t'aime !"),
         ])
         cls.sentences, cls.counts, cls.rejected = sync_sentences.build(links, chinese, french, catalog())
 
@@ -124,6 +128,12 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(1, self.rejected["hors catalogue"])
         self.assertEqual(1, self.rejected["caractères étrangers"])
         self.assertEqual(1, self.rejected["trop courte"])
+        self.assertEqual(1, self.rejected["déjà vue"])
+
+    def test_a_sentence_already_kept_is_not_kept_again_under_other_punctuation(self):
+        # 我爱你。 et 我爱你！ feraient deux cartes identiques dans la même séance : elles sont
+        # débloquées par les mêmes mots, donc introduites le même jour.
+        self.assertEqual(["我爱你。", "我爱机会。"], [row["hanzi"] for row in self.sentences])
 
     def test_the_level_is_the_highest_of_the_sentence_units(self):
         self.assertEqual([1, 4], [row["level"] for row in self.sentences])
@@ -152,6 +162,17 @@ class CorpusTest(unittest.TestCase):
 
     def test_identifiers_are_unique(self):
         self.assertEqual(len(self.sentences), len({row["id"] for row in self.sentences}))
+
+    def test_no_sentence_is_said_twice(self):
+        """Deux fois la même phrase, ce sont deux cartes identiques dans la même séance."""
+        seen = set()
+        twice = []
+        for row in self.sentences:
+            text = sync_sentences.bare(row["hanzi"])
+            if text in seen:
+                twice.append(row["hanzi"])
+            seen.add(text)
+        self.assertEqual([], twice[:5], f"{len(twice)} phrases en double")
 
     def test_the_blank_is_inside_the_sentence_and_never_covers_it_whole(self):
         for row in self.sentences:

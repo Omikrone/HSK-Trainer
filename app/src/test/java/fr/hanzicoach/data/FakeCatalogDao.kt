@@ -212,6 +212,9 @@ class FakeCatalogDao(
 
     override suspend fun sentenceDetail(id: String): SentenceEntity? = sentences.firstOrNull { it.id == id }
 
+    override suspend fun sentenceIdsIn(ids: List<String>): List<String> =
+        sentences.filter { it.id in ids }.map { it.id }
+
     override suspend fun itemsOf(ids: List<String>): List<SentenceItemEntity> =
         sentenceItems.filter { it.sentenceId in ids }
 

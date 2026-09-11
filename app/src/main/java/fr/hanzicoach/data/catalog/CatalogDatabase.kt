@@ -470,6 +470,17 @@ interface CatalogDao {
     @Query("SELECT * FROM sentences WHERE id = :id")
     suspend fun sentenceDetail(id: String): SentenceEntity?
 
+    /**
+     * Celles de ces phrases que le catalogue connaît encore.
+     *
+     * Le corpus est vivant : il est refait depuis Tatoeba, et une phrase peut en disparaître — le
+     * jour où l'on a retiré celles qui figuraient deux fois à la ponctuation près, quatre-vingts
+     * ont quitté la base d'un coup. La progression, elle, reste : voir
+     * `LearningRepository.stillInCatalogue`, qui dit ce que coûte un état devenu orphelin.
+     */
+    @Query("SELECT id FROM sentences WHERE id IN (:ids)")
+    suspend fun sentenceIdsIn(ids: List<String>): List<String>
+
     /** Ce qu'un lot de phrases demande de connaitre, pour trancher leur sélection en une requête. */
     @Query("SELECT * FROM sentence_items WHERE sentenceId IN (:ids)")
     suspend fun itemsOf(ids: List<String>): List<SentenceItemEntity>
@@ -508,7 +519,7 @@ interface CatalogDao {
         CharacterEntity::class, CharacterGraphicsEntity::class, VocabularyEntity::class,
         CharacterWordEntity::class, SentenceEntity::class, SentenceItemEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class CatalogDatabase : RoomDatabase() {

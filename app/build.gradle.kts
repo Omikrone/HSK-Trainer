@@ -80,7 +80,7 @@ abstract class BuildCatalogDb : DefaultTask() {
 val buildCatalogDb = tasks.register<BuildCatalogDb>("buildCatalogDb") {
     script.set(rootProject.layout.projectDirectory.file("tools/build_db.py"))
     catalog.set(rootProject.layout.projectDirectory.file("data/catalog-v1.json"))
-    schema.set(layout.projectDirectory.file("schemas/fr.hanzicoach.data.catalog.CatalogDatabase/4.json"))
+    schema.set(layout.projectDirectory.file("schemas/fr.hanzicoach.data.catalog.CatalogDatabase/5.json"))
     decompositions.set(rootProject.layout.projectDirectory.file("data/decompositions.json"))
     sentences.set(rootProject.layout.projectDirectory.file("data/sentences-v1.json"))
     outputDirectory.set(layout.buildDirectory.dir("generated/catalog"))

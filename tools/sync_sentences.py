@@ -51,6 +51,17 @@ def simplify(sentences):
     return {key: converter.convert(text) for key, text in sentences.items()}
 
 
+def bare(text):
+    """La phrase réduite à ses caractères chinois, ce par quoi deux phrases sont la même.
+
+    Tatoeba contient la même phrase plusieurs fois, à la ponctuation près : 我很想你。 et 我很想你！
+    y sont deux entrées, avec deux identifiants et parfois deux traductions. Pour l'application ce
+    sont deux cartes identiques, débloquées par les mêmes mots — donc introduites le même jour, et
+    revenant ensuite aux mêmes échéances. On en garde une seule.
+    """
+    return "".join(HAN.findall(text))
+
+
 def segment(text, words, characters, longest):
     """Découpe la phrase en unités du catalogue, par plus longue correspondance.
 
@@ -133,13 +144,21 @@ def build(links_blob, cmn_blob, fra_blob, catalog):
 
     sentences = []
     counts = {"liées": len(linked), "converties": sum(1 for k in linked if converted[k] != linked[k])}
-    rejected = {"caractères étrangers": 0, "hors catalogue": 0, "trop courte": 0, "sans mot": 0}
+    rejected = {"caractères étrangers": 0, "déjà vue": 0, "hors catalogue": 0, "trop courte": 0,
+                "sans mot": 0}
+    seen = set()
 
     for key in sorted(translation, key=int):
         text = converted[key].strip()
         if FOREIGN.search(text):
             rejected["caractères étrangers"] += 1
             continue
+        # Le parcours suit l'identifiant Tatoeba croissant : c'est donc la plus ancienne entrée
+        # qu'on garde, et deux exécutions retiennent la même.
+        if bare(text) in seen:
+            rejected["déjà vue"] += 1
+            continue
+        seen.add(bare(text))
         found = segment(text, words, characters, longest)
         if found is None:
             rejected["hors catalogue"] += 1

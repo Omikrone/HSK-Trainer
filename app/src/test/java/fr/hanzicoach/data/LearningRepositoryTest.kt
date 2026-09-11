@@ -2,6 +2,7 @@ package fr.hanzicoach.data
 
 import fr.hanzicoach.data.catalog.CharacterEntity
 import fr.hanzicoach.data.catalog.CharacterWordEntity
+import fr.hanzicoach.data.catalog.SentenceEntity
 import fr.hanzicoach.data.progress.KnowledgeClaimEntity
 import fr.hanzicoach.data.progress.LearningStateEntity
 import fr.hanzicoach.data.progress.ReviewEventEntity
@@ -241,6 +242,33 @@ class LearningRepositoryTest {
     }
 
 
+
+    /**
+     * Une phrase disparue du catalogue ne reste pas dans la séance.
+     *
+     * Son état est dû, donc la séance la planifie ; la carte ne peut pas s'afficher faute de
+     * phrase, elle est sautée sans être enregistrée, et son prix est pourtant déduit du budget du
+     * jour — tous les jours.
+     */
+    @Test
+    fun `a state whose sentence left the catalogue is left out of the day`() = runTest {
+        val catalog = FakeCatalogDao(
+            characters = listOf(char(1)),
+            sentences = listOf(
+                SentenceEntity("sent-1", "字1。", "Une phrase.", 1, "vocab-1", 0, 1)
+            )
+        )
+        val progress = FakeProgressDao(
+            states = listOf(
+                state("sent-1", Skill.CLOZE, itemType = ItemType.SENTENCE),
+                state("sent-disparue", Skill.CLOZE, itemType = ItemType.SENTENCE)
+            )
+        )
+
+        val plan = repository(catalog, progress).openDay(settings(), now)
+
+        assertEquals(listOf("sent-1"), plan.input.states.map { it.itemId })
+    }
 
     // --- Reprendre depuis le début : une fois, pas tous les jours ------------------------------
 
