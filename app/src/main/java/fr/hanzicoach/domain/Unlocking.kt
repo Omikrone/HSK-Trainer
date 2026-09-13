@@ -25,12 +25,13 @@ package fr.hanzicoach.domain
  * la première fois il y a trois minutes n'est pas un caractère qu'on sait écrire, et le mot qui
  * l'emploie ne mesurerait alors que la mémoire immédiate.
  *
- * **Ce que la règle ne couvre pas.** Un objet acquis *avant* aujourd'hui peut retomber sous le
- * seuil en étant raté ce matin, et refermer ce qu'il avait ouvert ; la file rétrécit alors au lieu
- * de s'allonger, avec le même décalage à la clé. Le corriger demanderait de garder trace de l'état
- * de la veille, ce qu'aucune table ne fait — et le cas exige la conjonction d'un oubli et d'un mot
- * resté juste sur le seuil, là où le déblocage d'un caractère neuf arrivait tous les jours. On en
- * écarte donc l'un sans l'autre, en le sachant.
+ * **Ce que la règle ne couvre pas.** Ce qui a été *révisé* aujourd'hui bouge aussi, et dans les
+ * deux sens : un oubli referme ce qu'un caractère avait ouvert, et une révision réussie fait
+ * repasser le seuil à un caractère raté la veille — ce second cas, loin d'être rare, faisait surgir
+ * un mot neuf en tête de la séance qu'on reprenait. Aucune table ne garde l'acquisition de la veille
+ * pour les démêler ; c'est donc la liste des nouveautés elle-même qui est arrêtée à la première
+ * ouverture de la journée (voir `DayDiscovery`). Cette règle-ci reste ce qui la calcule juste
+ * quand un réglage changé dans la journée oblige à la refaire.
  */
 object Unlocking {
 

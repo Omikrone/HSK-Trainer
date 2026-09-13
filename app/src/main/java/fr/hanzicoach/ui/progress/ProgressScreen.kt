@@ -1,6 +1,5 @@
 package fr.hanzicoach.ui.progress
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,7 +15,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.data.ExamRecord
 import fr.hanzicoach.domain.DayLoad
-import fr.hanzicoach.domain.Skill
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -24,7 +22,6 @@ import java.util.Locale
 
 @Composable
 fun ProgressScreen(
-    onOpenCharacter: (String) -> Unit,
     viewModel: ProgressViewModel = viewModel(factory = ProgressViewModel.Factory)
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -50,18 +47,6 @@ fun ProgressScreen(
             Stat("${state.accuracy} %", "Réussite", Modifier.weight(1f))
             Stat("${state.minutesStudied} min", "Étude", Modifier.weight(1f))
             Stat(state.struggling.toString(), "Difficiles", Modifier.weight(1f))
-        }
-
-        if (state.resisting.isNotEmpty()) {
-            Section("Ce qui résiste") {
-                Text(
-                    "Ce qui rechute le plus souvent. À partir de quatre oublis, la séance cesse " +
-                        "de le retester à sec et le reprend depuis le début, modèle à l'appui.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                state.resisting.forEach { DifficultyRow(it, onOpenCharacter) }
-            }
         }
 
         Section("Activité des 14 derniers jours") {
@@ -122,43 +107,6 @@ fun ProgressScreen(
 
         BackupSection(onImported = viewModel::refresh)
     }
-}
-
-/**
- * Une ligne de la liste des difficultés.
- *
- * Un caractère s'ouvre — sa fiche montre le tracé animé, les mots qui l'emploient et l'état de
- * chaque compétence, c'est-à-dire exactement ce qu'on vient chercher après avoir lu qu'il
- * résiste. Un mot ou une phrase se lisent sans s'ouvrir : la fiche ne sait pas les montrer, et
- * une ligne qui ne réagit pas au doigt vaut mieux qu'une qui ouvre un écran vide.
- */
-@Composable
-private fun DifficultyRow(difficulty: Difficulty, onOpen: (String) -> Unit) = OutlinedCard(
-    Modifier.fillMaxWidth().let {
-        if (difficulty.openable) it.clickable { onOpen(difficulty.itemId) } else it
-    }
-) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(difficulty.label, fontSize = 26.sp, maxLines = 1)
-        Text(skillLabel(difficulty.skill), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Text(
-            "${difficulty.lapses} oubli${if (difficulty.lapses > 1) "s" else ""}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error
-        )
-    }
-}
-
-private fun skillLabel(skill: Skill) = when (skill) {
-    Skill.RECOGNITION -> "Reconnaissance"
-    Skill.WRITING -> "Écriture"
-    Skill.TONE -> "Prononciation"
-    Skill.WORD_PRODUCTION -> "Vocabulaire"
-    Skill.CLOZE -> "Phrase à trou"
 }
 
 @Composable

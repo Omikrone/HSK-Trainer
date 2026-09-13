@@ -90,7 +90,9 @@ data class UserSettings(
      * C'est elle qui transforme l'objectif en quantité de travail par jour. Un objectif sans date
      * ne se calcule pas : « viser le HSK 4 » ne dit rien tant qu'on ne sait pas quand.
      */
-    val goalEpochDay: Long = 0
+    val goalEpochDay: Long = 0,
+    /** Les nouveautés de vocabulaire et de phrases que la journée s'est données (voir [DayDiscovery]). */
+    val dayDiscovery: DayDiscovery = DayDiscovery()
 ) {
     /** Le rythme de phrases réellement appliqué : nul tant que le clavier chinois manque. */
     val effectiveSentencePace: Int get() = if (sentencesEnabled) sentencePace else 0
@@ -98,6 +100,29 @@ data class UserSettings(
     /** Le découpage réellement applicable : une séance courte se fait d'une traite. */
     val sessionBlocks: Int get() = SessionSplit.blocks(sessionMinutes, dailyBlocks)
 }
+
+/**
+ * Les mots et les phrases que la journée introduira, arrêtés à sa première ouverture.
+ *
+ * Ce n'est pas un réglage mais un état du jour, comme le rythme — et pour une raison voisine. Ce
+ * qui se débloque dépend de ce qui est acquis, et ce qui est acquis bouge **pendant** la journée :
+ * un caractère raté la veille repasse le seuil dès qu'on le révise avec succès, et les mots qui
+ * n'attendaient que lui s'ouvraient aussitôt. Recomposée à la reprise, la séance trouvait alors un
+ * mot neuf à introduire, et comme la découverte ouvre la séance, il surgissait en tête, devant la
+ * carte qu'on avait quittée. Aucune table ne garde l'acquisition de la veille pour le démêler ;
+ * c'est donc la liste elle-même qui est retenue. Ce qui en a été joué en sort à mesure.
+ *
+ * [key] dit sur quoi la liste a été calculée — niveau, horizon d'écriture, rythmes. Changer
+ * d'objectif ou activer les phrases dans la journée la périme, et elle se recalcule.
+ *
+ * La sauvegarde ne la porte pas : restaurée un autre jour, elle serait périmée de toute façon.
+ */
+data class DayDiscovery(
+    val epochDay: Long = 0,
+    val key: String = "",
+    val words: List<String> = emptyList(),
+    val sentences: List<String> = emptyList()
+)
 
 interface SettingsRepository {
     val settings: Flow<UserSettings>
@@ -130,7 +155,14 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
         val triage = booleanPreferencesKey("triage_complete")
         val goalLevel = intPreferencesKey("goal_level")
         val goalEpochDay = longPreferencesKey("goal_epoch_day")
+        val discoveryDay = longPreferencesKey("discovery_epoch_day")
+        val discoveryKey = stringPreferencesKey("discovery_key")
+        val discoveryWords = stringPreferencesKey("discovery_words")
+        val discoverySentences = stringPreferencesKey("discovery_sentences")
     }
+
+    /** Les identifiants ne portent jamais de virgule : elle suffit à les séparer. */
+    private fun ids(joined: String?): List<String> = joined?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
 
     override val settings = context.userDataStore.data.map {
         val storedSentencePace = it[Keys.sentencePace] ?: 6
@@ -154,7 +186,13 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
             onboardingComplete = it[Keys.onboarding] ?: false,
             triageComplete = it[Keys.triage] ?: false,
             goalLevel = it[Keys.goalLevel] ?: 0,
-            goalEpochDay = it[Keys.goalEpochDay] ?: 0
+            goalEpochDay = it[Keys.goalEpochDay] ?: 0,
+            dayDiscovery = DayDiscovery(
+                epochDay = it[Keys.discoveryDay] ?: 0,
+                key = it[Keys.discoveryKey] ?: "",
+                words = ids(it[Keys.discoveryWords]),
+                sentences = ids(it[Keys.discoverySentences])
+            )
         )
     }
 
@@ -176,6 +214,10 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
             it[Keys.triage] = value.triageComplete
             it[Keys.goalLevel] = value.goalLevel
             it[Keys.goalEpochDay] = value.goalEpochDay
+            it[Keys.discoveryDay] = value.dayDiscovery.epochDay
+            it[Keys.discoveryKey] = value.dayDiscovery.key
+            it[Keys.discoveryWords] = value.dayDiscovery.words.joinToString(",")
+            it[Keys.discoverySentences] = value.dayDiscovery.sentences.joinToString(",")
         }
     }
 }

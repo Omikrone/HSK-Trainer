@@ -505,7 +505,9 @@ class SessionViewModel(
         // base : la carte est faite dès maintenant, et le compte des cartes restantes doit le
         // dire pendant qu'on lit la correction, pas seulement une fois « Continuer » pressé.
         _state.value = current.copy(
-            // Une carte oubliée revient en fin de séance plutôt que d'être perdue pour la journée.
+            // Une carte oubliée revient à la fin du bloc en cours plutôt que d'être perdue pour la
+            // journée — et c'est là que la journée recomposée la replace si l'on quitte avant de
+            // l'avoir reprise (voir [SessionSplit.blockOf]).
             plan = if (rating == Rating.AGAIN) planner.requeueFailed(current.plan, loaded.card) else current.plan,
             judged = true,
             // L'échéance de la carte précédente n'a rien à faire sous celle-ci le temps que

@@ -44,6 +44,86 @@ class DailySessionPlannerTest : PlannerFixture() {
         assertTrue(plan.countIn(Phase.REVIEW) > 0)
     }
 
+    /**
+     * Le retard se mesure sur la journée, pas sur ce qu'il en reste.
+     *
+     * Mesuré sur les seules cartes restantes, il passait sous la barre après deux révisions, et la
+     * reprise ouvrait la découverte que le matin avait suspendue : des nouveautés surgissaient en
+     * tête de séance, devant la carte qu'on avait quittée.
+     */
+    @Test
+    fun `a backlog worked through during the day does not reopen discovery on resume`() {
+        val states = (1..61).map { dueState(it) }
+        val neverSeen = (100..110).map { ref(it) }
+        val morning = planner.plan(input(states = states, neverSeen = neverSeen))
+        assertEquals(0, morning.countIn(Phase.DISCOVERY))
+
+        // Deux révisions faites : il n'en reste que 59 d'échues, sous la barre des soixante.
+        val done = morning.cards.take(2)
+        val reviewed = states.map { state ->
+            if (done.none { it.itemId == state.itemId }) state
+            else state.copy(dueAt = now.plus(3, ChronoUnit.DAYS), lastReviewAt = now)
+        }
+        val resumed = planner.plan(
+            input(states = reviewed, neverSeen = neverSeen, playedToday = done.map { played(it.itemId) })
+        )
+
+        assertEquals(morning.cards.drop(2), resumed.cards)
+    }
+
+    /**
+     * Le doublon signalé : 课 en reconnaissance, puis en prononciation, dans la même séance.
+     *
+     * Le triage sème les deux à la même échéance, et la prononciation s'ouvre à celle de la
+     * compétence qui l'a débloquée : les voir échues ensemble est le cas ordinaire.
+     */
+    @Test
+    fun `a character due by several skills comes once, before its reading`() {
+        val plan = planner.plan(
+            input(
+                states = listOf(
+                    dueState(1, skill = Skill.TONE),
+                    dueState(1, skill = Skill.RECOGNITION),
+                    dueState(2)
+                )
+            )
+        )
+        assertEquals(listOf("char-1", "char-2"), plan.cards.map { it.itemId }.sorted())
+        assertEquals(Skill.RECOGNITION, plan.cards.single { it.itemId == "char-1" }.skill)
+    }
+
+    /**
+     * Et c'était ce doublon qui faisait disparaître une carte à la reprise : la reconnaissance
+     * jouée, le caractère est travaillé pour la journée, et la séance recomposée retirait sa
+     * prononciation — en redonnant sa place à une autre révision, rangée ailleurs.
+     */
+    @Test
+    fun `the rest of the session survives a character played by one of its skills`() {
+        val states = listOf(
+            dueState(1, skill = Skill.RECOGNITION, stability = .5),
+            dueState(1, skill = Skill.TONE, stability = 9.0),
+            dueState(2, stability = 3.0),
+            dueState(3, stability = 4.0)
+        )
+        val morning = planner.plan(input(states = states, budgetSeconds = 60))
+        val first = morning.cards.first()
+        assertEquals("char-1", first.itemId)
+
+        val resumed = planner.plan(
+            input(
+                states = states.map {
+                    if (it.itemId == first.itemId && it.skill == first.skill)
+                        it.copy(dueAt = now.plus(2, ChronoUnit.DAYS), lastReviewAt = now)
+                    else it
+                },
+                budgetSeconds = 60,
+                playedToday = listOf(played(first.itemId, skill = first.skill))
+            )
+        )
+
+        assertEquals(morning.cards.drop(1), resumed.cards)
+    }
+
     @Test
     fun `the session never exceeds its time budget`() {
         val plan = planner.plan(

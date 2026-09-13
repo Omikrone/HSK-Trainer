@@ -135,7 +135,6 @@ class ProgressReportTest {
             journal = listOf(log("char-1", success = false))
         )
         assertEquals(1, report.struggling)
-        assertEquals(listOf("char-1"), report.resisting.map { it.itemId })
     }
 
     @Test
@@ -150,7 +149,6 @@ class ProgressReportTest {
             )
         )
         assertEquals(0, report.struggling)
-        assertTrue(report.resisting.isEmpty())
     }
 
     @Test
@@ -183,28 +181,15 @@ class ProgressReportTest {
                 state("char-1", Skill.WRITING, lapses = 3),
                 state("char-1", Skill.TONE, lapses = 3)
             ),
+            // Le ton manqué d'abord, l'écriture retrouvée ensuite : la dernière réponse donnée à
+            // l'objet est juste, celle donnée à son ton ne l'est pas.
             journal = listOf(
-                log("char-1", Skill.WRITING, success = true),
-                log("char-1", Skill.TONE, success = false)
+                log("char-1", Skill.TONE, success = false),
+                log("char-1", Skill.WRITING, success = true)
             )
         )
-        // Un seul objet en difficulté — c'est le ton qui flanche —, mais une seule ligne à montrer.
+        // C'est le ton qui flanche, et il suffit à mettre l'objet en difficulté.
         assertEquals(1, report.struggling)
-        assertEquals(listOf(Skill.TONE), report.resisting.map { it.skill })
-    }
-
-    @Test
-    fun `what resists is listed most fragile first and never beyond the shown limit`() {
-        val states = (1..15).map { state("char-$it", lapses = 2 + it) }
-        val journal = (1..15).map { log("char-$it", success = false) }
-        val report = report(states = states, journal = journal)
-
-        assertEquals(15, report.struggling)
-        assertEquals(ProgressReport.SHOWN, report.resisting.size)
-        // Le plus d'oublis en tête : c'est ce qui pèse le plus lourd dans la fragilité.
-        assertEquals("char-15", report.resisting.first().itemId)
-        val fragilities = report.resisting.map { it.fragility(now) }
-        assertEquals(fragilities.sortedDescending(), fragilities)
     }
 
     // --- Série ------------------------------------------------------------------------------
@@ -310,7 +295,6 @@ class ProgressReportTest {
         assertEquals(0, report.accuracy)
         assertEquals(0, report.minutesStudied)
         assertEquals(0, report.streakDays)
-        assertTrue(report.resisting.isEmpty())
     }
 
     @Test

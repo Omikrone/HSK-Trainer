@@ -31,11 +31,6 @@ data class ReviewLog(
  * fonctions pures des états de progression et du journal, et les tenir enfermées dans le modèle de
  * vue les rendait intestables — c'était le plus gros bloc de logique de l'application sans un
  * seul test, alors que ce qu'il calcule est précisément ce qu'on lit pour savoir où l'on en est.
- *
- * @property resisting les objets qui résistent, les plus fragiles d'abord et bornés à [SHOWN].
- *   Rendus tels quels, sans étiquette : les états de progression ne portent aucun texte, et c'est
- *   à l'appelant d'aller chercher les glyphes dans le catalogue — pour ces quelques lignes-là
- *   seulement.
  */
 data class ProgressReport(
     val mastered: Int,
@@ -46,8 +41,7 @@ data class ProgressReport(
     val accuracy: Int,
     val activity: List<DayLoad>,
     val forecast: List<DayLoad>,
-    val byLevel: Map<Int, Pair<Int, Int>>,
-    val resisting: List<LearningState>
+    val byLevel: Map<Int, Pair<Int, Int>>
 ) {
     companion object {
         /** Deux semaines d'activité : de quoi voir une habitude sans faire un mur de barres. */
@@ -60,12 +54,6 @@ data class ProgressReport(
          * d'anticiper un pic plutôt que de le subir.
          */
         const val FORECAST_DAYS = 30
-
-        /**
-         * Une liste, pas un inventaire. Au-delà d'une dizaine, on ne lit plus : on constate un
-         * chiffre, ce que la statistique juste au-dessus dit déjà mieux.
-         */
-        const val SHOWN = 10
 
         /**
          * @param states tous les états de progression, toutes natures et toutes compétences.
@@ -151,11 +139,7 @@ data class ProgressReport(
                 else journal.count { it.success } * 100 / journal.size,
                 activity = activity,
                 forecast = forecast,
-                byLevel = byLevel,
-                // L'ordre suit la même fragilité que celle dont la révision libre tire le sien,
-                // sans quoi la carte annoncée ici comme la plus fragile ne serait pas celle que la
-                // révision libre pose en premier.
-                resisting = inTrouble.sortedByDescending { it.fragility(now) }.take(SHOWN)
+                byLevel = byLevel
             )
         }
     }

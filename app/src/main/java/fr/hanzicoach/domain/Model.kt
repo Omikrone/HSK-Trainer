@@ -116,10 +116,8 @@ data class LearningState(
      * puis vient l'écart de rappel actuel, et enfin la difficulté FSRS, qui départage les objets
      * sur lesquels rien n'a encore mal tourné.
      *
-     * Deux écrans s'en servent, et c'est pourquoi le calcul vit ici plutôt que dans l'un d'eux :
-     * la révision libre en tire son ordre, l'onglet des progrès sa liste de ce qui résiste. Les
-     * voir diverger serait incompréhensible — la carte qu'on annonce comme la plus fragile doit
-     * être celle que la révision libre pose en premier.
+     * La révision libre en tire son ordre, et le ré-enseignement celui dans lequel il reprend ce
+     * qui rechute : les plus fragiles d'abord, dans les deux cas.
      */
     fun fragility(now: Instant): Double =
         lapses * LAPSE_WEIGHT + (1.0 - recallProbability(now)) + (difficulty / 10.0)

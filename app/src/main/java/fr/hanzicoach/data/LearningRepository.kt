@@ -64,7 +64,8 @@ data class DayPlan(
  * pour n'en tirer qu'une phrase d'explication.
  *
  * C'est aussi la seule pièce qui **écrive les réglages** à la lecture — le niveau franchi, le
- * rythme arrêté —, et elle ne le fait qu'une fois par journée : voir [resolveDay].
+ * rythme arrêté, les nouveautés du jour —, et elle ne le fait qu'une fois par journée : voir
+ * [openDay].
  *
  * Ce qu'elle ne fait pas : mesurer l'avancement (voir [ProgressionRepository]), enregistrer une
  * réponse (voir [ReviewRecorder]), composer un HSK blanc (voir [ExamRepository]).
@@ -89,7 +90,7 @@ class LearningRepository(
      * L'écart entre ce que l'objectif demande et ce que le rythme mesuré tient, ou `null` si
      * aucun objectif n'a été fixé.
      *
-     * S'appuie sur [paceSnapshot] et non sur `resolveDay` : l'accueil et les réglages lisent les
+     * S'appuie sur [paceSnapshot] et non sur [openDay] : l'accueil et les réglages lisent les
      * réglages en flux, et une écriture déclenchée par cette lecture se rappellerait sans fin.
      * C'est le même soin que prend déjà [paceSnapshot] lui-même.
      */
@@ -119,7 +120,7 @@ class LearningRepository(
      * seconde grandeur — le rythme — a eu besoin d'être arrêtée dans la même passe : deux
      * écritures parties de la même copie des réglages se seraient effacées l'une l'autre, ce
      * qu'évite déjà `SettingsViewModel.update` en relisant avant d'écrire. L'enregistrement se
-     * fait donc une fois, et en un seul endroit : [resolveDay].
+     * fait donc une fois, et en un seul endroit : [openDay].
      */
     private suspend fun currentLevel(settings: UserSettings): Int {
         var level = settings.targetLevel.coerceIn(LevelProgression.FIRST_LEVEL, LevelProgression.LAST_LEVEL)
@@ -136,27 +137,9 @@ class LearningRepository(
     }
 
     /**
-     * Arrête le niveau et les rythmes du jour, et les enregistre s'ils ont changé.
-     *
-     * Le rythme n'est recalculé qu'une fois par jour. Sans cette ancre il changerait au milieu
-     * d'une séance — le retard fond à mesure qu'on révise —, et « un cran par jour » vaudrait un
-     * cran par ouverture de l'application.
-     */
-    private suspend fun resolveDay(
-        settings: UserSettings,
-        now: Instant,
-        stateRows: List<LearningStateEntity>,
-        pendingVerification: Set<String>
-    ): DayResolution {
-        val resolution = computeDay(settings, now, stateRows, pendingVerification)
-        if (resolution.settings != settings) settingsRepository.update(resolution.settings)
-        return resolution
-    }
-
-    /**
      * Les rythmes du jour et leurs raisons, **sans rien enregistrer**.
      *
-     * L'écran des réglages ne peut pas appeler [resolveDay] : il lit les réglages en flux, et une
+     * L'écran des réglages ne peut pas passer par [openDay] : il lit les réglages en flux, et une
      * écriture déclenchée par cette lecture se rappellerait elle-même sans fin. C'est le même
      * soin que prend déjà `SettingsViewModel` pour le niveau. Ce que cet écran montre est donc un
      * constat ; l'arrêt du jour, lui, se fait à l'ouverture de la séance ou de l'accueil.
@@ -256,9 +239,9 @@ class LearningRepository(
             .associate { it.itemId to Instant.ofEpochMilli(it.dueEpochMillis) }
 
         val pending = claims.map { it.charId }.filter { it !in alreadyVerified }
-        // Le niveau et les rythmes sont arrêtés ici, sur les états déjà lus : c'est la seule
-        // écriture de réglages de la passe.
-        val day = resolveDay(settings, now, stateRows, pending.toSet())
+        // Le niveau et les rythmes sont arrêtés ici, sur les états déjà lus ; ils ne sont
+        // enregistrés qu'en fin de passe, avec les nouveautés du jour.
+        val day = computeDay(settings, now, stateRows, pending.toSet())
         val level = day.level
         // Jusqu'où le standard sera-t-il suivi : c'est l'objectif qui le dit, et c'est ce qui
         // décide, caractère par caractère, si le programme en demande le tracé (voir [HskDemand]).
@@ -332,6 +315,29 @@ class LearningRepository(
         val pace = day.explanation
         val reteachable = reteachable(states, endOfToday(now), answeredToday, horizon)
 
+        // Les mots et les phrases à introduire sont arrêtés pour la journée, à sa première
+        // ouverture : ce qui s'acquiert en révisant ne doit pas faire surgir un mot neuf en tête
+        // de la séance qu'on reprend (voir [DayDiscovery]). Ce qui en a été joué en sort.
+        val today = today(now)
+        val discoveryKey = "$level/$horizon/${pace.wordsPerDay}/${pace.sentencePace}"
+        val stored = settings.dayDiscovery
+        val frozen = stored.epochDay == today && stored.key == discoveryKey
+        val newWords = if (frozen) wordsStillToDiscover(stored.words, answeredToday, horizon)
+        else nextNewWords(level, horizon, seenWords, producedWords, pace.wordsPerDay, writtenChars, acquiredChars)
+        val newSentences = if (frozen) sentencesStillToDiscover(stored.sentences, answeredToday)
+        else nextNewSentences(level, seenSentences, pace.sentencePace, acquiredChars, validatedWords)
+
+        // La seule écriture de réglages de la passe : le niveau, le rythme et les nouveautés du
+        // jour, une fois par journée. Le rythme n'est recalculé qu'une fois par jour — sans cette
+        // ancre il changerait au milieu d'une séance, le retard fondant à mesure qu'on révise, et
+        // « un cran par jour » vaudrait un cran par ouverture de l'application. Les nouveautés se
+        // retiennent au même moment, ou dans la journée si un réglage vient de les périmer.
+        val firstToday = today > settings.paceUpdatedEpochDay
+        val settled = if (!frozen && (firstToday || stored.epochDay == today)) day.settings.copy(
+            dayDiscovery = DayDiscovery(today, discoveryKey, newWords.map { it.id }, newSentences.map { it.id })
+        ) else day.settings
+        if (settled != settings) settingsRepository.update(settled)
+
         DayPlan(pace = pace, goal = outlookOf(day.settings, pace.charPace, now), input = PlannerInput(
             now = now,
             dayEnd = endOfToday(now),
@@ -344,12 +350,8 @@ class LearningRepository(
             states = states,
             unverifiedClaims = unverified,
             neverSeen = nextNew(level, horizon, writingCovered, recognitionCovered, pace.charPace),
-            neverSeenWords = nextNewWords(
-                level, horizon, seenWords, producedWords, pace.wordsPerDay, writtenChars, acquiredChars
-            ),
-            neverSeenSentences = nextNewSentences(
-                level, seenSentences, pace.sentencePace, acquiredChars, validatedWords
-            ),
+            neverSeenWords = newWords,
+            neverSeenSentences = newSentences,
             introducedToday = playedToday.countIntroduced(ItemType.CHARACTER),
             introducedWordsToday = playedToday.countIntroduced(ItemType.WORD),
             introducedSentencesToday = playedToday.countIntroduced(ItemType.SENTENCE),
@@ -571,6 +573,29 @@ class LearningRepository(
         }
         return found
     }
+
+    /**
+     * Les mots que la journée s'est donnés ce matin et qu'elle n'a pas encore joués, dans l'ordre
+     * retenu. Le catalogue n'est relu que pour leur taille et leur nature, qui dépendent de
+     * l'horizon — lequel fait partie de la clé, donc n'a pas bougé depuis.
+     */
+    private suspend fun wordsStillToDiscover(
+        ids: List<String>,
+        answeredToday: Set<String>,
+        horizon: Int
+    ): List<WordRef> {
+        val open = ids.filterNot { it in answeredToday }
+        if (open.isEmpty()) return emptyList()
+        val byId = catalog.wordRefsFor(open, horizon).associateBy { it.id }
+        return open.mapNotNull { byId[it]?.toDomain() }
+    }
+
+    /** Le pendant de [wordsStillToDiscover] pour les phrases : quelques-unes, relues une à une. */
+    private suspend fun sentencesStillToDiscover(
+        ids: List<String>,
+        answeredToday: Set<String>
+    ): List<SentenceRef> = ids.filterNot { it in answeredToday }
+        .mapNotNull { id -> catalog.sentenceDetail(id)?.let { SentenceRef(it.id, it.level) } }
 
     /**
      * Les phrases jouables et jamais vues.

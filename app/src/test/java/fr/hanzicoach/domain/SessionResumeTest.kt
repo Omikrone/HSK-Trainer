@@ -43,15 +43,24 @@ class SessionResumeTest {
         val newSentencesPerDay = listOf(0, 2).random(rng)
 
         val base = mutableListOf<LearningState>()
-        for (index in 1..rng.nextInt(0, 60)) base += LearningState(
-            itemId = "char-$index",
-            skill = listOf(Skill.WRITING, Skill.RECOGNITION, Skill.TONE).random(rng),
-            itemType = ItemType.CHARACTER, level = 1,
-            stabilityDays = rng.nextDouble(.1, 20.0), difficulty = rng.nextDouble(1.0, 10.0),
-            dueAt = now.minus(rng.nextLong(1, 72), ChronoUnit.HOURS),
-            lastReviewAt = now.minus(rng.nextLong(1, 30), ChronoUnit.DAYS),
-            lapses = rng.nextInt(0, 6)
-        )
+        for (index in 1..rng.nextInt(0, 60)) {
+            val due = now.minus(rng.nextLong(1, 72), ChronoUnit.HOURS)
+            // Un caractère porte souvent plusieurs compétences échues ensemble : le triage les
+            // sème à la même échéance, et la prononciation s'ouvre à celle de la compétence qui
+            // l'a débloquée. Un seul état par objet, comme ce générateur en tirait jusqu'ici, ne
+            // pouvait pas produire le doublon — ni la carte qui disparaissait avec lui.
+            val skills = listOf(Skill.WRITING, Skill.RECOGNITION, Skill.TONE).shuffled(rng)
+                .take(rng.nextInt(1, 4))
+            for (skill in skills) base += LearningState(
+                itemId = "char-$index",
+                skill = skill,
+                itemType = ItemType.CHARACTER, level = 1,
+                stabilityDays = rng.nextDouble(.1, 20.0), difficulty = rng.nextDouble(1.0, 10.0),
+                dueAt = if (rng.nextBoolean()) due else now.minus(rng.nextLong(1, 72), ChronoUnit.HOURS),
+                lastReviewAt = now.minus(rng.nextLong(1, 30), ChronoUnit.DAYS),
+                lapses = rng.nextInt(0, 6)
+            )
+        }
         for (index in 1..rng.nextInt(0, 20)) base += LearningState(
             itemId = "vocab-$index", skill = Skill.WORD_PRODUCTION, itemType = ItemType.WORD, level = 1,
             stabilityDays = rng.nextDouble(.1, 20.0), difficulty = rng.nextDouble(1.0, 10.0),
@@ -107,6 +116,15 @@ class SessionResumeTest {
         ).cards
 
         var queue = compose()
+        // Un objet ne se présente qu'une fois par séance : une seconde compétence du même
+        // caractère, c'est le même caractère deux fois. Seul le rattrapage y revient, et c'est
+        // précisément son rôle.
+        val firstPass = queue.filterNot { it.phase == Phase.RECOVERY }
+        assertEquals(
+            "graine $seed : un objet présenté deux fois",
+            firstPass.map { it.itemId }.distinct(),
+            firstPass.map { it.itemId }
+        )
         var index = 0
         while (index < queue.size) {
             val card = queue[index]

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import fr.hanzicoach.HanziCoachApp
+import fr.hanzicoach.data.ProgressionRepository
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.data.catalog.CatalogDao
 import fr.hanzicoach.data.catalog.CharacterCell
@@ -25,6 +26,13 @@ data class GridUiState(
     val level: Int = 1,
     val cells: List<CharacterCell> = emptyList(),
     val mastery: Map<String, Mastery> = emptyMap(),
+    /**
+     * Caractères du niveau **validés** — retrouvés au moins une fois dans ce que le programme
+     * exige d'eux —, comptés par `ProgressionRepository.levelStatus` : le chiffre même dont la
+     * barre de l'accueil tire sa part de caractères. La seule barre des maîtrisés, bien plus
+     * exigeante, paraissait contredire l'accueil, plus courte pour le même niveau.
+     */
+    val validated: Int = 0,
     /** Jusqu'où le standard sera suivi, pour dire de chaque case ce qu'il en exige. */
     val horizon: Int = LevelProgression.LAST_LEVEL
 ) {
@@ -42,6 +50,7 @@ data class GridUiState(
 class CharacterGridViewModel(
     private val catalog: CatalogDao,
     private val progress: ProgressDao,
+    private val progression: ProgressionRepository,
     settingsRepository: SettingsRepository
 ) : ViewModel() {
 
@@ -56,8 +65,8 @@ class CharacterGridViewModel(
      * qu'aucune carte n'ait été jouée entre-temps. C'est exactement ce qu'on croit voir quand on
      * croit avoir oublié un caractère : la grille rattrapait en silence un changement de la veille.
      */
-    private val horizon = settingsRepository.settings
-        .map { HskDemand.horizon(it.goalLevel) }
+    private val goal = settingsRepository.settings
+        .map { it.goalLevel }
         .distinctUntilChanged()
 
     /**
@@ -70,14 +79,16 @@ class CharacterGridViewModel(
             combine(
                 catalog.cellsForLevel(selected),
                 progress.masteryForLevel(selected, ItemType.CHARACTER.name),
-                horizon
-            ) { cells, rows, target ->
+                goal
+            ) { cells, rows, goalLevel ->
+                val target = HskDemand.horizon(goalLevel)
                 val demand = cells.associate { it.id to HskDemand.of(it.writeLevel, target) }
                 GridUiState(
                     loading = false,
                     level = selected,
                     cells = cells,
                     mastery = rows.toMastery(demand),
+                    validated = progression.levelStatus(selected, goalLevel).validated,
                     horizon = target
                 )
             }
@@ -97,7 +108,9 @@ class CharacterGridViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as HanziCoachApp).container
-                CharacterGridViewModel(container.catalog, container.progress, container.settings)
+                CharacterGridViewModel(
+                    container.catalog, container.progress, container.progression, container.settings
+                )
             }
         }
     }
@@ -129,13 +142,14 @@ class CharacterGridViewModel(
 internal fun List<MasteryRow>.toMastery(demand: Map<String, Skill> = emptyMap()): Map<String, Mastery> =
     groupBy { it.itemId }.mapValues { (itemId, rows) ->
         val accepted = HskDemand.satisfiedBy(demand[itemId] ?: Skill.WRITING).map { it.name }
-        // La compétence exigée tranche ; à défaut d'en avoir un état, c'est la plus fragile de
-        // celles qui existent qui parle.
+        // La compétence exigée tranche. À défaut d'en avoir un état, l'objet est en cours : on le
+        // connaît autrement, pas dans ce que le programme en demande. Le juger sur une autre
+        // compétence peignait « maîtrisé » un caractère reconnu depuis trois semaines mais jamais
+        // tracé, sans qu'il soit même validé — et la barre du niveau, qui compte les deux, se
+        // contredisait alors elle-même.
         val reference = rows.filter { it.skill in accepted }.maxByOrNull { it.stabilityDays }
-            ?: rows.minByOrNull { it.stabilityDays }
         val stability = reference?.stabilityDays ?: 0.0
         when {
-            reference == null -> Mastery.UNSEEN
             // « En difficulté » se juge sur la dernière réponse et non sur le passé : un oubli
             // ancien ne condamne plus la case au rouge une fois le caractère repris (voir
             // [LearningState.struggling]).

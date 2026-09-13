@@ -49,7 +49,14 @@ fun TodayScreen(
     ) {
         Text("你好 !", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Text("HSK ${state.level.level}", style = MaterialTheme.typography.headlineMedium)
-        LinearProgressIndicator({ state.level.ratio }, Modifier.fillMaxWidth())
+        // La piste par défaut est verte dans ce thème : la barre paraissait plus remplie qu'elle ne
+        // l'est, et plus que celle de l'onglet des caractères pour le même niveau.
+        LinearProgressIndicator(
+            progress = { state.level.ratio },
+            modifier = Modifier.fillMaxWidth(),
+            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            drawStopIndicator = {}
+        )
         // Les deux moitiés du niveau, dites séparément : la barre les additionne, mais un niveau
         // se franchit sur les deux, et c'est celle qui traîne qu'on a besoin de voir.
         // Les trois exigences du niveau, dites séparément. La barre les additionne, mais le HSK

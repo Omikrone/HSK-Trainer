@@ -9,7 +9,6 @@ import fr.hanzicoach.data.catalog.CharacterRefRow
 import fr.hanzicoach.data.catalog.CharacterWordEntity
 import fr.hanzicoach.data.catalog.ExamSentenceRow
 import fr.hanzicoach.data.catalog.ExamWordRow
-import fr.hanzicoach.data.catalog.LabelRow
 import fr.hanzicoach.data.catalog.SentenceEntity
 import fr.hanzicoach.data.catalog.SentenceItemEntity
 import fr.hanzicoach.data.catalog.VocabularyEntity
@@ -126,9 +125,6 @@ class FakeCatalogDao(
         vocabulary.filter { it.level <= maxLevel }.map { it.hanzi.length }
             .takeIf { it.isNotEmpty() }?.average()
 
-    override suspend fun labelsForCharacters(ids: List<String>): List<LabelRow> =
-        characters.filter { it.id in ids }.map { LabelRow(it.id, it.glyph) }
-
     override suspend fun detailsForGlyphs(glyphs: List<String>): List<CharacterDetail> =
         characters.filter { it.glyph in glyphs }.map { it.detail() }
 
@@ -138,9 +134,6 @@ class FakeCatalogDao(
     // --- Vocabulaire --------------------------------------------------------------------------
 
     override suspend fun wordDetail(id: String): VocabularyEntity? = vocabulary.firstOrNull { it.id == id }
-
-    override suspend fun labelsForWords(ids: List<String>): List<LabelRow> =
-        vocabulary.filter { it.id in ids }.map { LabelRow(it.id, it.hanzi) }
 
     override suspend fun wordCardsOfLevel(level: Int, goalLevel: Int): List<WordRefRow> =
         cardWords().filter { it.level == level }

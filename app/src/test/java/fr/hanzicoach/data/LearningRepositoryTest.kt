@@ -411,6 +411,61 @@ class LearningRepositoryTest {
         assertTrue(plan.input.neverSeenWords.isEmpty())
     }
 
+    // --- Les nouveautés du jour : arrêtées à la première ouverture -------------------------------
+
+    /**
+     * Trois caractères en lecture seule, deux mots ; le troisième caractère, raté hier, est sous le
+     * seuil et tient le second mot verrouillé. On ouvre la journée, puis on le révise avec succès.
+     */
+    private suspend fun dayWithReviewThatUnlocksAWord(): Pair<LearningRepository, FakeSettingsRepository> {
+        val catalog = FakeCatalogDao(
+            characters = (1..3).map { char(it, writeLevel = null) },
+            vocabulary = listOf(word(1, listOf(1, 2)), word(2, listOf(1, 3))),
+            links = links(1, listOf(1, 2)) + links(2, listOf(1, 3))
+        )
+        val progress = FakeProgressDao(
+            states = listOf(
+                state("char-1", Skill.RECOGNITION),
+                state("char-2", Skill.RECOGNITION),
+                state("char-3", Skill.RECOGNITION, stability = .5)
+            ),
+            events = (1..3).map { event("char-$it", Skill.RECOGNITION, at = now.minusSeconds(200_000)) }
+        )
+        val settings = FakeSettingsRepository()
+        val repository = repository(catalog, progress, settings)
+
+        val morning = repository.openDay(settings(paceUpdatedEpochDay = today.toEpochDay() - 1), now)
+        assertEquals(listOf("vocab-1"), morning.input.neverSeenWords.map { it.id })
+
+        progress.save(state("char-3", Skill.RECOGNITION, stability = 3.0, dueAt = now.plusSeconds(3 * 86_400)))
+        progress.record(event("char-3", Skill.RECOGNITION))
+        return repository to settings
+    }
+
+    /**
+     * La révision réussie de ce matin fait repasser le seuil au caractère, et le mot qui
+     * n'attendait que lui s'ouvrait aussitôt. La découverte ouvrant la séance, la reprise le
+     * faisait surgir en tête, devant la carte qu'on avait quittée.
+     */
+    @Test
+    fun `a word unlocked by a review this morning waits for tomorrow`() = runTest {
+        val (repository, settings) = dayWithReviewThatUnlocksAWord()
+
+        val resumed = repository.openDay(settings.current, now.plusSeconds(600))
+
+        assertEquals(listOf("vocab-1"), resumed.input.neverSeenWords.map { it.id })
+    }
+
+    /** Un réglage changé dans la journée périme la liste : elle se refait sur ce qu'il dit. */
+    @Test
+    fun `a setting changed during the day recomputes its new words`() = runTest {
+        val (repository, settings) = dayWithReviewThatUnlocksAWord()
+
+        val resumed = repository.openDay(settings.current.copy(sentencesEnabled = true), now.plusSeconds(600))
+
+        assertEquals(listOf("vocab-1", "vocab-2"), resumed.input.neverSeenWords.map { it.id })
+    }
+
     @Test
     fun `a word already met in recognition is still owed its production card`() = runTest {
         // Le jour où l'objectif monte, les caractères du mot entrent dans la liste 书写 : le mot

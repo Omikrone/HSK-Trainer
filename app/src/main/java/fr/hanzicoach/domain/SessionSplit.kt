@@ -75,31 +75,70 @@ data class SessionSplit(
      * la journée — et non « un bloc de plus à partir d'ici ». C'est ce qui permet de dire « bloc 2
      * sur 3 » sans mentir : quitter au milieu d'un bloc et y revenir reprend le même bloc là où on
      * l'avait laissé, au lieu d'en ouvrir un entier de plus et d'allonger la journée d'autant.
+     *
+     * **Une carte ratée revient à la fin du bloc où on l'a ratée** : c'est ce que la séance fait en
+     * mémoire (voir `DailySessionPlanner.requeueFailed`). La journée recomposée, elle, range les
+     * rattrapages en toute fin ; sans ce qui suit, quitter un bloc avant de les avoir atteints les
+     * renvoyait au dernier, et le bloc qu'on reprenait semblait avoir oublié ses cartes ratées.
+     * D'où trois règles :
+     *
+     * - les bornes se tracent sur le **travail prévu**, rattrapages exclus : ils viennent en plus,
+     *   et leur prix déplaçait la borne d'une reprise à l'autre ;
+     * - les rattrapages dus ferment le bloc en cours, quel qu'il soit ;
+     * - un bloc dont le travail prévu vient de s'achever n'est pas fini tant qu'il doit des
+     *   rattrapages : c'est eux qu'on retrouve en revenant, pas le bloc suivant.
+     *
+     * @param spentSeconds ce que la journée a déjà coûté, **rattrapages exclus**.
+     * @param closedBlock le bloc que la dernière carte prévue jouée vient de fermer, s'il y en a un
+     *   (voir [closedBy]).
      */
-    fun blockOf(remaining: SessionPlan, spentSeconds: Int): SessionBlock {
-        val total = spentSeconds + remaining.estimatedSeconds
+    fun blockOf(remaining: SessionPlan, spentSeconds: Int, closedBlock: Int? = null): SessionBlock {
+        val (planned, recovery) = remaining.cards.partition { it.phase != Phase.RECOVERY }
+        val total = spentSeconds + planned.sumOf { it.estimatedSeconds }
         val count = divideUp(total, blockSeconds).coerceIn(1, blocks.coerceAtLeast(1))
-        val index = ((spentSeconds + SLIVER_SECONDS) / blockSeconds).coerceIn(0, count - 1)
 
-        // Le dernier bloc porte tout ce qui reste, et pas seulement sa part. Il le faut : une
-        // carte ratée revient en fin de séance (voir `DailySessionPlanner.requeueFailed`) et fait
-        // dépasser le budget du jour, si bien qu'une borne stricte l'aurait renvoyée à un
-        // quatrième bloc dont personne n'a jamais parlé.
+        // Le bloc que la dernière carte prévue vient de fermer doit encore ses rattrapages : on
+        // les y retrouve. Aucune carte du bloc suivant n'a été jouée — c'est cette carte-là qui a
+        // fermé le sien —, donc aucun de ces rattrapages ne peut être à lui.
+        if (recovery.isNotEmpty() && closedBlock != null && closedBlock < count - 1) {
+            val plan = SessionPlan(recovery)
+            return SessionBlock(closedBlock, count, plan, remaining.estimatedSeconds - plan.estimatedSeconds)
+        }
+
+        // Le reliquat ne se fond dans le bloc suivant que si rien n'est dû à celui-ci : ses
+        // rattrapages l'attendent, et le fondre les aurait repoussés derrière tout le bloc suivant.
+        val sliver = if (recovery.isEmpty()) SLIVER_SECONDS else 0
+        val index = ((spentSeconds + sliver) / blockSeconds).coerceIn(0, count - 1)
+
+        // Le dernier bloc porte tout ce qui reste, et pas seulement sa part : la journée peut
+        // déborder un peu son budget, et une borne stricte aurait renvoyé le reliquat à un bloc de
+        // plus dont personne n'a jamais parlé.
         if (index == count - 1) return SessionBlock(index, count, remaining, 0)
 
         val boundary = (index + 1) * blockSeconds
         var spent = spentSeconds
         val cards = mutableListOf<Card>()
-        for (card in remaining.cards) {
+        for (card in planned) {
             // Le bloc s'arrête **après** la carte qui franchit la borne, jamais avant : une carte
             // ne se coupe pas en deux, et un bloc qui s'arrêterait avant elle pourrait être vide.
             if (spent >= boundary) break
             cards += card
             spent += card.estimatedSeconds
         }
-        val plan = SessionPlan(cards)
+        val plan = SessionPlan(cards + recovery)
         return SessionBlock(index, count, plan, remaining.estimatedSeconds - plan.estimatedSeconds)
     }
+
+    /**
+     * Le bloc qu'une carte de ce prix, jouée après tant de travail prévu, a fermé — ou `null` si
+     * elle n'en a fermé aucun.
+     *
+     * C'est la carte qui franchit la borne qui ferme un bloc, et elle en fait partie : le bloc
+     * fermé est donc celui où elle a **commencé**. Le lire sur ce qui a été dépensé après elle
+     * désignait le bloc suivant dès qu'elle débordait la borne — le cas ordinaire.
+     */
+    fun closedBy(spentBefore: Int, cost: Int): Int? =
+        (spentBefore / blockSeconds).takeIf { (spentBefore + cost) / blockSeconds > it }
 
     companion object {
         /** Au-delà de cette durée, une séance quotidienne gagne à être coupée. */

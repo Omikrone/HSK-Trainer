@@ -192,7 +192,7 @@ private fun MainScaffold(
             Tab.TODAY -> TodayScreen(onStartSession, onStartExam)
             Tab.CHARACTERS -> CharacterGridScreen(onOpenCharacter = onOpenCharacter)
             Tab.WORDS -> WordGridScreen()
-            Tab.PROGRESS -> ProgressScreen(onOpenCharacter = onOpenCharacter)
+            Tab.PROGRESS -> ProgressScreen()
         }
         openedCharacter?.let { charId ->
             CharacterSheet(charId = charId, onDismiss = onDismissSheet)

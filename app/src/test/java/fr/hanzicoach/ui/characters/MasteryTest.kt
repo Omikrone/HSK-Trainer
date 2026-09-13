@@ -56,6 +56,18 @@ class MasteryTest {
     }
 
     /**
+     * Exigé à l'écrit, jamais tracé : le reconnaître depuis un mois ne le fait pas maîtriser. Jugé
+     * sur sa reconnaissance, il passait vert sans même être validé, et la barre du niveau annonçait
+     * plus de maîtrisés que de validés.
+     */
+    @Test
+    fun `un caractere a tracer jamais trace reste en cours`() {
+        val rows = listOf(row(Skill.RECOGNITION, 30.0), row(Skill.TONE, 25.0))
+        val demand = mapOf("char-6765" to Skill.WRITING)
+        assertEquals(Mastery.LEARNING, rows.toMastery(demand)["char-6765"])
+    }
+
+    /**
      * Une difficulté en cours passe devant tout le reste, si solide soit-il : savoir lire 来 sans
      * pouvoir en dire le ton, c'est une case qui a quelque chose à signaler.
      */
