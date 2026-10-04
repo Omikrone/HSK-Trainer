@@ -54,6 +54,26 @@ data class PaceSignals(
 
     /** Taux de réussite observé, ou `null` si rien n'a encore été révisé sur la période. */
     val accuracy: Float? get() = if (reviews <= 0) null else successes.toFloat() / reviews
+
+    companion object {
+        /**
+         * Ce que les révisions échues coûteront réellement à la séance du jour, en secondes.
+         *
+         * Un objet n'y entre que par **une** compétence (voir `DailySessionPlanner.plan`), celle
+         * que la file de révision prend la première : la plus anciennement échue, la
+         * prononciation en dernier à égalité. Le retard se chiffre donc par objet, au prix de
+         * cette carte-là. Le sommer sur tous les états échus comptait deux ou trois fois chaque
+         * caractère, alors que la séance n'en jouerait qu'une : dès que quelques centaines de
+         * caractères étaient acquis, la charge annoncée dépassait d'elle-même le plafond, et le
+         * rythme redescendait d'un cran par jour jusqu'au plancher — un caractère et un mot par
+         * jour — sans plus jamais remonter, quoi qu'on fasse de la séance.
+         */
+        fun dueSecondsOf(states: Sequence<LearningState>): Int =
+            states.groupBy { it.itemType to it.itemId }.values.sumOf { owed ->
+                val first = owed.minWith(compareBy<LearningState> { it.dueAt }.thenBy { it.skill == Skill.TONE })
+                CardCost.review(first.skill)
+            }
+    }
 }
 
 /** Pourquoi le rythme a bougé, ou n'a pas bougé. L'interface en fait une phrase. */

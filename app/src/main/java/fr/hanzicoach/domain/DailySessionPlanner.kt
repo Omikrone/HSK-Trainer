@@ -325,6 +325,7 @@ class DailySessionPlanner(
         // ainsi exactement la même alternance, et le budget de découverte se consomme une seule
         // fois pour la journée — d'où la part entière, et non ce qu'il en restait.
         val discovered = playedByPhase[Phase.DISCOVERY].orEmpty()
+        val sentenceBudget = (input.budgetSeconds * SENTENCE_SHARE).toInt()
         cards += discoveryCards(
             listOf(
                 // La compétence d'une découverte n'est plus donnée d'avance : elle est celle que
@@ -345,8 +346,14 @@ class DailySessionPlanner(
                         CardCost.teaching(ItemType.WORD, skill, it.charCount)
                     )
                 },
-                discovered.filter { it.itemType == ItemType.SENTENCE } +
-                    newSentences.map { Card(it.id, ItemType.SENTENCE, Skill.CLOZE, Phase.DISCOVERY, CardCost.CLOZE) }
+                // Les phrases ne prennent de la découverte que leur part de séance : avec un quota
+                // de dix phrases contre un caractère, l'entrelacement leur abandonnait tout le
+                // reste de la part de découverte.
+                withinShare(
+                    discovered.filter { it.itemType == ItemType.SENTENCE } +
+                        newSentences.map { Card(it.id, ItemType.SENTENCE, Skill.CLOZE, Phase.DISCOVERY, CardCost.CLOZE) },
+                    sentenceBudget
+                )
             ),
             (input.budgetSeconds * discoveryShare).toInt()
         )
@@ -409,10 +416,20 @@ class DailySessionPlanner(
 
         // 5. Le reste du budget va aux révisions, y compris ce que les phases précédentes n'ont
         // pas consommé : un budget non dépensé serait du temps d'étude perdu.
+        //
+        // Les phrases n'y prennent que ce que leur part laisse, découverte comprise : elles sont
+        // la carte la plus longue à répondre après le tracé, et un retard de phrases emplissait
+        // sinon la séance jusqu'à son dernier quart. Celles qui n'entrent pas restent dues, et
+        // c'est ce retard-là qui fait ralentir leur rythme (voir [SENTENCE_SHARE]).
+        var sentenceSpent = cards.filter { it.itemType == ItemType.SENTENCE }.sumOf { it.estimatedSeconds }
         for (state in due) {
             if (state.itemId in scheduled) continue
             val cost = CardCost.review(state.skill)
             if (cost > remaining) continue
+            if (state.itemType == ItemType.SENTENCE) {
+                if (sentenceSpent + cost > sentenceBudget) continue
+                sentenceSpent += cost
+            }
             cards += Card(state.itemId, state.itemType, state.skill, Phase.REVIEW, cost)
             scheduled += state.itemId
             remaining -= cost
@@ -525,6 +542,12 @@ class DailySessionPlanner(
             if (taken[chosen] == streams[chosen].size) open[chosen] = false
         }
         return cards
+    }
+
+    /** Le plus long début de [cards] dont le prix tient dans [budgetSeconds]. */
+    private fun withinShare(cards: List<Card>, budgetSeconds: Int): List<Card> {
+        var spent = 0
+        return cards.takeWhile { spent += it.estimatedSeconds; spent <= budgetSeconds }
     }
 
     /**
@@ -702,6 +725,17 @@ class DailySessionPlanner(
          * et la première retouche de l'une aurait fait mentir l'autre en silence.
          */
         const val DISCOVERY_SHARE = .35f
+
+        /**
+         * Part de la séance que les phrases à trou peuvent occuper, découvertes et révisions
+         * réunies.
+         *
+         * Elles n'avaient pas de part à elles : leur rythme se jugeait sur la séance entière, et ne
+         * cessait de monter qu'une fois leurs révisions à la moitié du budget. Les phrases
+         * consolident ce que les caractères et les mots enseignent ; elles ne doivent pas leur
+         * prendre la place. Le régulateur de rythme rapporte leur retard à cette même part.
+         */
+        const val SENTENCE_SHARE = .20f
 
         /**
          * Combien de ré-enseignements une séance accepte au plus.

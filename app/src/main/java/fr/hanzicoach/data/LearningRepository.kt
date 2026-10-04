@@ -168,18 +168,24 @@ class LearningRepository(
         // révision du planificateur, sans quoi les deux ne parleraient pas du même retard — en
         // particulier les déclarations de triage en attente, échues dès le premier jour et
         // masquées jusqu'à leur confirmation.
-        fun signalsFor(types: Set<ItemType>): PaceSignals {
+        //
+        // Chaque nature est rapportée à la part de séance qui lui revient : les phrases n'ont que
+        // la leur (voir [DailySessionPlanner.SENTENCE_SHARE]). Rapportées à la séance entière,
+        // elles pouvaient en occuper la moitié avant que leur rythme ne cesse de monter.
+        fun signalsFor(types: Set<ItemType>, share: Float = 1f): PaceSignals {
             val names = types.mapTo(mutableSetOf()) { it.name }
-            val dueSeconds = stateRows.asSequence()
-                .filter { it.itemType in names }
-                .filter { it.dueEpochMillis <= dayEndMillis }
-                .filter { it.level <= level }
-                .filterNot { it.itemId in pendingVerification }
-                .sumOf { CardCost.review(Skill.valueOf(it.skill)) }
+            val dueSeconds = PaceSignals.dueSecondsOf(
+                stateRows.asSequence()
+                    .filter { it.itemType in names }
+                    .filter { it.dueEpochMillis <= dayEndMillis }
+                    .filter { it.level <= level }
+                    .filterNot { it.itemId in pendingVerification }
+                    .map { it.toDomain() }
+            )
             val rows = names.mapNotNull { outcomes[it] }
             return PaceSignals(
                 dueSeconds = dueSeconds,
-                budgetSeconds = settings.sessionMinutes * 60,
+                budgetSeconds = (settings.sessionMinutes * 60 * share).toInt(),
                 reviews = rows.sumOf { it.total },
                 successes = rows.sumOf { it.successes }
             )
@@ -190,7 +196,7 @@ class LearningRepository(
         // donc une raison de ralentir les caractères — c'est bien eux qui l'ont fait déborder.
         val charDecision = decide(settings.charPace, signalsFor(setOf(ItemType.CHARACTER, ItemType.WORD)), settings, firstResolutionToday)
         val sentenceDecision = if (!settings.sentencesEnabled) null
-        else decide(settings.sentencePace, signalsFor(setOf(ItemType.SENTENCE)), settings, firstResolutionToday)
+        else decide(settings.sentencePace, signalsFor(setOf(ItemType.SENTENCE), DailySessionPlanner.SENTENCE_SHARE), settings, firstResolutionToday)
 
         val resolved = settings.copy(
             targetLevel = level,

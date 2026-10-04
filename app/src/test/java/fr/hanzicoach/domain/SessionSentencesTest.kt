@@ -110,4 +110,54 @@ class SessionSentencesTest : PlannerFixture() {
      * table des coûts : c'est justement l'accord entre les deux que ces tests vérifient.
      */
     private val teachingCost = 38
+
+    @Test
+    fun `a sentence backlog takes no more than its share of the session`() {
+        val plan = planner.plan(
+            input(
+                states = (1..60).map { dueSentenceState(it) } + (1..60).map { dueState(it) },
+                newCharsPerDay = 0
+            )
+        )
+        val sentenceSeconds = plan.cards.filter { it.itemType == ItemType.SENTENCE }.sumOf { it.estimatedSeconds }
+        assertTrue(sentenceSeconds > 0)
+        assertTrue(sentenceSeconds <= budget * DailySessionPlanner.SENTENCE_SHARE)
+        // Le budget libéré revient aux caractères.
+        assertTrue(plan.cards.count { it.itemType == ItemType.CHARACTER } > 20)
+    }
+
+    @Test
+    fun `new sentences cannot crowd out new characters and words`() {
+        val plan = planner.plan(
+            input(
+                neverSeen = (1..50).map { ref(it) },
+                neverSeenWords = (1..50).map { word(it) },
+                neverSeenSentences = (1..50).map { sentence(it) },
+                newCharsPerDay = 1, newWordsPerDay = 1, newSentencesPerDay = 12
+            )
+        )
+        val discovery = plan.cards.filter { it.phase == Phase.DISCOVERY }
+        assertEquals(1, discovery.count { it.itemType == ItemType.CHARACTER })
+        assertEquals(1, discovery.count { it.itemType == ItemType.WORD })
+        assertTrue(
+            discovery.filter { it.itemType == ItemType.SENTENCE }.sumOf { it.estimatedSeconds } <=
+                budget * DailySessionPlanner.SENTENCE_SHARE
+        )
+    }
+
+    @Test
+    fun `the sentence share survives a resumed session`() {
+        val states = (1..60).map { dueSentenceState(it) } + (1..60).map { dueState(it) }
+        val morning = planner.plan(input(states = states, newCharsPerDay = 0))
+        val firstSentence = morning.cards.first { it.itemType == ItemType.SENTENCE }
+        val resumed = planner.plan(
+            input(
+                states = states, newCharsPerDay = 0,
+                playedToday = listOf(played(firstSentence.itemId, Skill.CLOZE, itemType = ItemType.SENTENCE))
+            )
+        )
+        assertEquals(morning.cards.filterNot { it.itemId == firstSentence.itemId }.map { it.itemId }
+            .filter { id -> morning.cards.first { it.itemId == id }.itemType == ItemType.SENTENCE },
+            resumed.cards.filter { it.itemType == ItemType.SENTENCE }.map { it.itemId })
+    }
 }
