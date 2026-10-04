@@ -199,4 +199,34 @@ class PaceControllerTest {
         assertTrue(decision.load == 0f)
         assertEquals(5, decision.pace)
     }
+
+    @Test
+    fun `the backlog counts one card per item, as the session plays it`() {
+        // Trois compétences échues du même caractère ne font qu'une carte dans la journée : la
+        // plus anciennement échue, la prononciation en dernier.
+        val due = java.time.Instant.parse("2027-03-01T08:00:00Z")
+        val states = listOf(Skill.WRITING, Skill.RECOGNITION, Skill.TONE).map {
+            LearningState(itemId = "char-1", skill = it, dueAt = due)
+        } + LearningState(itemId = "vocab-1", skill = Skill.WORD_PRODUCTION, itemType = ItemType.WORD, dueAt = due)
+        assertEquals(
+            CardCost.review(Skill.WRITING) + CardCost.review(Skill.WORD_PRODUCTION),
+            PaceSignals.dueSecondsOf(states.asSequence())
+        )
+    }
+
+    @Test
+    fun `a few hundred acquired characters no longer pin the pace to its floor`() {
+        // Trente caractères échus, trois compétences chacun : compté par état, le retard
+        // dépassait le plafond et le rythme tombait ; compté par carte jouée, il tient.
+        val due = java.time.Instant.parse("2027-03-01T08:00:00Z")
+        val states = (1..30).flatMap { index ->
+            listOf(Skill.RECOGNITION, Skill.WRITING, Skill.TONE).map {
+                LearningState(itemId = "char-$index", skill = it, dueAt = due)
+            }
+        }
+        val perState = states.sumOf { CardCost.review(it.skill) }
+        assertEquals(PaceReason.BACKLOG, next(5, signals(dueSeconds = perState, reviews = 100)).reason)
+        val decision = next(5, signals(dueSeconds = PaceSignals.dueSecondsOf(states.asSequence()), reviews = 100))
+        assertEquals(6, decision.pace)
+    }
 }

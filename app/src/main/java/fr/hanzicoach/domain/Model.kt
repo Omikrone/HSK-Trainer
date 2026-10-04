@@ -116,10 +116,8 @@ data class LearningState(
      * puis vient l'écart de rappel actuel, et enfin la difficulté FSRS, qui départage les objets
      * sur lesquels rien n'a encore mal tourné.
      *
-     * Deux écrans s'en servent, et c'est pourquoi le calcul vit ici plutôt que dans l'un d'eux :
-     * la révision libre en tire son ordre, l'onglet des progrès sa liste de ce qui résiste. Les
-     * voir diverger serait incompréhensible — la carte qu'on annonce comme la plus fragile doit
-     * être celle que la révision libre pose en premier.
+     * La révision libre en tire son ordre, et le ré-enseignement celui dans lequel il reprend ce
+     * qui rechute : les plus fragiles d'abord, dans les deux cas.
      */
     fun fragility(now: Instant): Double =
         lapses * LAPSE_WEIGHT + (1.0 - recallProbability(now)) + (difficulty / 10.0)
@@ -133,8 +131,67 @@ data class LearningState(
      */
     val resists: Boolean get() = lapses >= LAPSES_BEFORE_RETEACHING && stabilityDays < VALIDATED_STABILITY_DAYS
 
+    /**
+     * Cet objet est à reprendre depuis le début : il rechute encore, **et** la dernière réponse
+     * qu'on lui a donnée était fausse.
+     *
+     * La seconde moitié manquait, et son absence faisait boucler le ré-enseignement. La raison
+     * tient au moteur FSRS : un objet qui a rechuté quatre fois porte une difficulté proche du
+     * maximum, et une difficulté maximale fait remonter la stabilité très lentement. Retombée à
+     * un tiers de journée par la rechute, elle ne remonte qu'aux trois quarts d'une journée après
+     * une reprise réussie, et ne repasse la barre qu'à la seconde — si bien qu'après une reprise
+     * parfaitement réussie, [resists] restait vrai et la carte était
+     * ré-enseignée le lendemain, puis le surlendemain. L'utilisateur voyait « on reprend depuis le
+     * début » sur le même caractère à chaque séance, sans que rien de ce qu'il faisait n'y change
+     * quoi que ce soit.
+     *
+     * La dernière réponse, elle, dit exactement ce qu'on cherche : « celui-là, je viens encore de
+     * le rater ». Une reprise réussie rend donc l'objet aux révisions ordinaires, où il finira par
+     * remonter ; le rater de nouveau le renvoie à l'enseignement. C'est le même raisonnement que
+     * [struggling], et il a été tiré du même bug — voir son commentaire.
+     *
+     * @param lastAnswerMissed la dernière réponse donnée à ce couple (objet, compétence) était
+     *   fausse. Faux quand il n'y en a jamais eu.
+     */
+    fun needsReteaching(lastAnswerMissed: Boolean): Boolean = resists && lastAnswerMissed
+
+    /**
+     * Cet objet est **en difficulté maintenant** : il a déjà été oublié plusieurs fois, et il a été
+     * manqué la dernière fois qu'on l'a demandé.
+     *
+     * Les deux moitiés sont indispensables, et la seconde a déjà été prise deux fois de travers.
+     * Le nombre d'oublis ne redescend jamais — FSRS l'incrémente, rien ne le décrémente —, si bien
+     * que le seul compte d'oublis peignait un caractère en rouge à vie. Le compléter d'un seuil de
+     * stabilité — une semaine — n'a pas suffi : le rouge et l'orange couvrent alors la même plage,
+     * et il faut trois ou quatre révisions justes étalées sur une dizaine de jours pour en sortir.
+     * Réussir la carte ne changeait donc rien de visible, ce qui est exactement ce qu'on reproche
+     * au rouge à vie.
+     *
+     * Aucun seuil de stabilité ne pouvait dire cela, d'ailleurs : un oubli fait retomber la
+     * stabilité d'un facteur au moins 2,8, mais un caractère oublié après trois semaines retombe à
+     * deux jours quand une nouveauté ratée retombe à quelques heures. La même barre ne peut pas
+     * attraper les deux. La dernière réponse, elle, le dit sans ambiguïté et pour tout le monde.
+     *
+     * Le rouge redevient donc ce qu'il devrait être : « celui-là, je viens de le rater ». Il
+     * s'efface à la première reprise réussie — l'objet repasse alors en apprentissage, ce qu'il
+     * est réellement — et revient si l'on retombe dessus.
+     *
+     * @param lastAnswerMissed la dernière réponse donnée à ce couple (objet, compétence) était
+     *   fausse. Faux quand il n'y en a jamais eu : un état amorcé par le triage n'a rien raté.
+     */
+    fun struggling(lastAnswerMissed: Boolean): Boolean =
+        lapses >= LAPSES_BEFORE_STRUGGLING && lastAnswerMissed
+
     companion object {
         const val MASTERED_STABILITY_DAYS = 21.0
+
+        /** Une semaine de stabilité : l'objet tient, sans être encore acquis. */
+        const val SOLID_STABILITY_DAYS = 7.0
+
+        /**
+         * En dessous de deux oublis, ce n'est pas encore une difficulté : c'est l'apprentissage.
+         */
+        const val LAPSES_BEFORE_STRUGGLING = 2
 
         /** Une rechute vaut, dans le tri par fragilité, plus qu'un rappel incertain. */
         const val LAPSE_WEIGHT = 2.0

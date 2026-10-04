@@ -25,10 +25,10 @@ import fr.hanzicoach.HanziCoachApp
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.data.catalog.CatalogDao
 import fr.hanzicoach.data.catalog.WordCell
-import fr.hanzicoach.data.progress.ItemType
 import fr.hanzicoach.data.progress.ProgressDao
 import fr.hanzicoach.domain.HskDemand
-import fr.hanzicoach.domain.LevelProgression
+import fr.hanzicoach.domain.ItemType
+import fr.hanzicoach.domain.Meanings
 import fr.hanzicoach.domain.Skill
 import fr.hanzicoach.ui.CellShape
 import fr.hanzicoach.ui.characters.Mastery
@@ -64,7 +64,11 @@ class WordGridViewModel(
 ) : ViewModel() {
 
     private val level = MutableStateFlow(1)
-    private val horizon = MutableStateFlow(LevelProgression.LAST_LEVEL)
+
+    /** Suit l'objectif au lieu de le photographier — voir `CharacterGridViewModel.horizon`. */
+    private val horizon = settingsRepository.settings
+        .map { HskDemand.horizon(it.goalLevel) }
+        .distinctUntilChanged()
 
     val state: StateFlow<WordGridUiState> = combine(level, horizon, ::Pair)
         .flatMapLatest { (selected, target) ->
@@ -89,11 +93,7 @@ class WordGridViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WordGridUiState())
 
     init {
-        viewModelScope.launch {
-            val settings = settingsRepository.settings.first()
-            level.value = settings.targetLevel
-            horizon.value = HskDemand.horizon(settings.goalLevel)
-        }
+        viewModelScope.launch { level.value = settingsRepository.settings.first().targetLevel }
     }
 
     fun selectLevel(value: Int) { level.value = value }
@@ -186,7 +186,7 @@ private fun WordMasteryCell(cell: WordCell, mastery: Mastery) {
         Text(cell.hanzi, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = text, maxLines = 1)
         Text(cell.pinyin, fontSize = 11.sp, color = text.copy(alpha = .8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
-            cell.meanings.substringBefore(';'),
+            Meanings.first(cell.meanings),
             fontSize = 11.sp,
             color = text.copy(alpha = .8f),
             maxLines = 1,

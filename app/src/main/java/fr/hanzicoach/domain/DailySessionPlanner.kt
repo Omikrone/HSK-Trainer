@@ -60,12 +60,36 @@ data class PlayedCard(
     val itemType: ItemType,
     val skill: Skill,
     val phase: Phase,
-    val size: Int = 0
+    val size: Int = 0,
+    /**
+     * La réponse était fausse. C'est ce qui fait revenir la carte en fin de séance, et c'est la
+     * seule chose que le plan ne savait pas relire : le rattrapage n'existait qu'en mémoire.
+     */
+    val failed: Boolean = false
 )
 
 /** Ce que le planificateur doit connaître de l'état actuel. */
 data class PlannerInput(
     val now: Instant,
+    /**
+     * Fin de la journée en cours, dans le fuseau de l'appareil.
+     *
+     * C'est elle, et non l'heure qu'il est, qui décide ce que la séance du jour contient. La
+     * différence n'est pas une subtilité : le moteur FSRS reporte une carte de `n` jours **à
+     * l'heure près**, si bien qu'une carte révisée hier à 21 h redevient due aujourd'hui à 21 h.
+     * Composée sur l'instant, la séance du matin ne la voyait pas et celle du soir la découvrait
+     * en cours de route — elle venait alors se glisser au milieu de ce qu'il restait à faire,
+     * puisque les révisions sont rangées par stabilité et non par ordre d'arrivée. Ce qui devait
+     * être une file stable se réordonnait donc à chaque reprise, et la carte qu'on s'attendait à
+     * retrouver était repoussée dix cartes plus loin.
+     *
+     * Prendre la journée entière pour horizon supprime la cause : ce qui est dû aujourd'hui l'est
+     * dès la première ouverture, quelle que soit l'heure. C'est aussi la seule lecture qui
+     * s'accorde au reste de l'application, où tout se compte par journée — le budget, les quotas
+     * de nouveautés, ce qui a déjà été joué. Rien ne peut boucler : une carte jouée repart à un
+     * jour au moins, donc au-delà de cette borne.
+     */
+    val dayEnd: Instant,
     val budgetSeconds: Int,
     /**
      * Quotas quotidiens, un par nature (voir [ItemType]).
@@ -88,6 +112,14 @@ data class PlannerInput(
     val states: List<LearningState>,
     /** Caractères déclarés connus au triage et pas encore vérifiés. */
     val unverifiedClaims: List<ClaimedCharacter>,
+    /**
+     * Couples (objet, compétence) dont la **dernière** réponse était fausse.
+     *
+     * Seul le ré-enseignement s'en sert, et il ne peut pas s'en passer : un état FSRS dit à quelle
+     * échéance un objet revient, jamais si le dernier essai est tombé juste. Voir
+     * [LearningState.needsReteaching], qui porte le pourquoi.
+     */
+    val lastMissed: Set<Pair<String, Skill>> = emptySet(),
     /** Caractères jamais vus, triés par introOrder croissant. */
     val neverSeen: List<CharacterRef>,
     /**
@@ -152,6 +184,22 @@ data class PlannerInput(
 data class ClaimedCharacter(val ref: CharacterRef, val claim: Claim, val dueAt: Instant)
 
 /**
+ * La séance du jour, telle que les écrans la lisent.
+ *
+ * @property plan la journée **entière** qu'il reste à faire, dans l'ordre où elle sera servie.
+ * @property spentSeconds ce que la journée a déjà coûté, en secondes estimées. Avec
+ *   `plan.estimatedSeconds`, il donne l'avancement du jour.
+ * @property block le morceau de [plan] que le prochain lancement ouvrira. Il vaut la journée
+ *   entière quand elle ne se coupe pas.
+ */
+data class ComposedDay(
+    val input: PlannerInput,
+    val plan: SessionPlan,
+    val spentSeconds: Int,
+    val block: SessionBlock
+)
+
+/**
  * Compose la séance quotidienne.
  *
  * Le principe directeur est un **budget de temps**, pas un nombre de questions. La V1 calculait
@@ -206,7 +254,7 @@ class DailySessionPlanner(
         cards += verified
         var spent = verified.sumOf { it.estimatedSeconds }
         for (claimed in input.unverifiedClaims.sortedBy { it.dueAt }) {
-            if (claimed.dueAt.isAfter(input.now)) continue
+            if (claimed.dueAt.isAfter(input.dayEnd)) continue
             if (claimed.ref.id in input.answeredToday) continue
             val card = Card(claimed.ref.id, ItemType.CHARACTER, Skill.RECOGNITION, Phase.VERIFICATION, CardCost.RECOGNITION)
             if (spent + card.estimatedSeconds > verificationBudget) break
@@ -222,18 +270,45 @@ class DailySessionPlanner(
         // séance, et on travaillerait son écriture avant même d'avoir confirmé sa reconnaissance.
         val pendingVerification = input.unverifiedClaims.map { it.ref.id }.toSet()
         val due = input.states
-            .filter { !it.dueAt.isAfter(input.now) }
+            .filter { !it.dueAt.isAfter(input.dayEnd) }
             .filter { it.level <= input.targetLevel }
             .filterNot { it.itemId in pendingVerification }
             .filterNot { it.itemId in input.answeredToday }
-            .sortedBy { it.dueAt }
+            // À échéance égale, ce que l'objet exige passe avant sa prononciation. C'est le cas
+            // ordinaire : le triage sème les deux à la même date, et la prononciation s'ouvre à
+            // l'échéance de la compétence qui l'a débloquée. Une seule des deux entre dans la
+            // journée (voir plus bas), et ce départage ne doit rien devoir à l'ordre de la table.
+            .sortedWith(compareBy<LearningState> { it.dueAt }.thenBy { it.skill == Skill.TONE })
 
         // 3. Découverte — les nouveaux du jour, sauf si le retard est déjà trop lourd.
         //
         // Le retard se compte **par nature**. Avec un seuil unique sur `due.size`, les mots dus
         // suffiraient à franchir la barre et l'introduction de caractères neufs s'arrêterait sans
         // que rien ne l'explique — alors que le retard en caractères, lui, serait nul.
-        val backlog = due.groupingBy { it.itemType }.eachCount()
+        //
+        // Il se compte aussi sur la journée **entière**, et non sur ce qu'il en reste. Mesuré sur
+        // `due`, il fondait à mesure qu'on révise : la séance du matin, au-dessus du seuil, n'avait
+        // aucune nouveauté, et une reprise passée sous la barre en faisait surgir en tête — devant
+        // la carte qu'on avait quittée, et tout le reste décalé d'autant. Ce qui était dû ce matin
+        // se reconstitue sans rien stocker : les compétences échues qu'on n'a pas encore jouées,
+        // plus les objets déjà révisés aujourd'hui. Les déclarations vérifiées dans la journée en
+        // restent exclues, comme elles l'étaient ce matin tant qu'elles attendaient.
+        //
+        // Il compte des objets et non des états : un objet ne fait plus qu'une carte par jour
+        // (voir plus bas), et trois compétences échues du même caractère ne font pas trois cartes
+        // de retard.
+        val verifiedToday = input.playedToday
+            .filter { it.phase == Phase.VERIFICATION }.mapTo(mutableSetOf()) { it.itemId }
+        val playedSkills = input.playedToday.mapTo(mutableSetOf()) { it.itemId to it.skill }
+        val owedThisMorning = input.states.asSequence()
+            .filter { !it.dueAt.isAfter(input.dayEnd) && it.level <= input.targetLevel }
+            .filterNot { it.itemId in pendingVerification || it.itemId in verifiedToday }
+            .filterNot { (it.itemId to it.skill) in playedSkills }
+            .map { it.itemType to it.itemId } +
+            input.playedToday.asSequence()
+                .filter { it.phase == Phase.REVIEW || it.phase == Phase.RELEARNING }
+                .map { it.itemType to it.itemId }
+        val backlog = owedThisMorning.distinct().groupingBy { it.first }.eachCount()
         val charQuota = (input.newCharsPerDay - input.introducedToday).coerceAtLeast(0)
         val wordQuota = (input.newWordsPerDay - input.introducedWordsToday).coerceAtLeast(0)
 
@@ -250,6 +325,7 @@ class DailySessionPlanner(
         // ainsi exactement la même alternance, et le budget de découverte se consomme une seule
         // fois pour la journée — d'où la part entière, et non ce qu'il en restait.
         val discovered = playedByPhase[Phase.DISCOVERY].orEmpty()
+        val sentenceBudget = (input.budgetSeconds * SENTENCE_SHARE).toInt()
         cards += discoveryCards(
             listOf(
                 // La compétence d'une découverte n'est plus donnée d'avance : elle est celle que
@@ -270,8 +346,14 @@ class DailySessionPlanner(
                         CardCost.teaching(ItemType.WORD, skill, it.charCount)
                     )
                 },
-                discovered.filter { it.itemType == ItemType.SENTENCE } +
-                    newSentences.map { Card(it.id, ItemType.SENTENCE, Skill.CLOZE, Phase.DISCOVERY, CardCost.CLOZE) }
+                // Les phrases ne prennent de la découverte que leur part de séance : avec un quota
+                // de dix phrases contre un caractère, l'entrelacement leur abandonnait tout le
+                // reste de la part de découverte.
+                withinShare(
+                    discovered.filter { it.itemType == ItemType.SENTENCE } +
+                        newSentences.map { Card(it.id, ItemType.SENTENCE, Skill.CLOZE, Phase.DISCOVERY, CardCost.CLOZE) },
+                    sentenceBudget
+                )
             ),
             (input.budgetSeconds * discoveryShare).toInt()
         )
@@ -286,6 +368,19 @@ class DailySessionPlanner(
 
         var remaining = input.budgetSeconds - cards.sumOf { it.estimatedSeconds }
 
+        // Un objet n'entre dans la journée que par une seule compétence.
+        //
+        // Un caractère en a souvent plusieurs d'échues le même jour, et les laisser toutes entrer
+        // montrait deux ou trois fois le même caractère dans la même séance — 课 en reconnaissance,
+        // puis en prononciation. C'était aussi ce qui faisait perdre une carte à la reprise : la
+        // première jouée, l'objet est « travaillé aujourd'hui », si bien que la séance recomposée
+        // retirait les autres et redonnait leur budget à une révision rangée ailleurs. La carte
+        // qu'on attendait disparaissait, et tout ce qui la suivait se décalait.
+        //
+        // Les compétences écartées ne sont pas perdues : toujours échues, elles reviennent demain,
+        // une par jour, ce qui est la règle du jour appliquée à la séance elle-même.
+        val scheduled = cards.mapTo(mutableSetOf()) { it.itemId }
+
         // 4. Ré-enseignement — ce qui rechute encore reprend depuis le début.
         //
         // Un caractère oublié pour la quatrième fois n'apprend plus rien d'un test de plus : la
@@ -297,16 +392,23 @@ class DailySessionPlanner(
         // Le plafond est ce qui rend la chose tenable : ces cartes coûtent le prix d'une
         // découverte, et quarante objets en rechute rempliraient la séance entière de
         // ré-enseignement sans qu'on révise plus rien. Les plus fragiles passent d'abord.
+        //
+        // Ce qui vient d'être repris avec succès n'y revient pas : la reprise a eu lieu, et
+        // l'objet retourne aux révisions ordinaires même si sa stabilité met encore des jours à
+        // repasser la barre (voir [LearningState.needsReteaching]).
         val retaught = mutableListOf<Card>()
         val room = (RELEARNING_PER_SESSION - retaughtToday.size).coerceAtLeast(0)
         if (room > 0) {
-            for (state in due.filter { it.resists && it.skill.teachable }
-                .sortedByDescending { it.fragility(input.now) }) {
+            for (state in due.filter {
+                it.needsReteaching((it.itemId to it.skill) in input.lastMissed) && it.skill.teachable
+            }.sortedByDescending { it.fragility(input.dayEnd) }) {
                 if (retaught.size == room) break
+                if (state.itemId in scheduled) continue
                 val size = input.teachingSizes[state.itemId] ?: continue
                 val cost = CardCost.teaching(state.itemType, state.skill, size)
                 if (cost > remaining) continue
                 retaught += Card(state.itemId, state.itemType, state.skill, Phase.RELEARNING, cost)
+                scheduled += state.itemId
                 remaining -= cost
             }
         }
@@ -314,15 +416,31 @@ class DailySessionPlanner(
 
         // 5. Le reste du budget va aux révisions, y compris ce que les phases précédentes n'ont
         // pas consommé : un budget non dépensé serait du temps d'étude perdu.
-        val retaughtKeys = retaught.mapTo(mutableSetOf()) { it.itemId to it.skill }
+        //
+        // Les phrases n'y prennent que ce que leur part laisse, découverte comprise : elles sont
+        // la carte la plus longue à répondre après le tracé, et un retard de phrases emplissait
+        // sinon la séance jusqu'à son dernier quart. Celles qui n'entrent pas restent dues, et
+        // c'est ce retard-là qui fait ralentir leur rythme (voir [SENTENCE_SHARE]).
+        var sentenceSpent = cards.filter { it.itemType == ItemType.SENTENCE }.sumOf { it.estimatedSeconds }
         for (state in due) {
-            if ((state.itemId to state.skill) in retaughtKeys) continue
+            if (state.itemId in scheduled) continue
             val cost = CardCost.review(state.skill)
             if (cost > remaining) continue
+            if (state.itemType == ItemType.SENTENCE) {
+                if (sentenceSpent + cost > sentenceBudget) continue
+                sentenceSpent += cost
+            }
             cards += Card(state.itemId, state.itemType, state.skill, Phase.REVIEW, cost)
+            scheduled += state.itemId
             remaining -= cost
             if (remaining <= 0) break
         }
+
+        // 6. Rattrapage — ce que la journée a manqué et n'a pas encore repris.
+        //
+        // Il vient après le partage du budget, et non dedans : une carte ratée revient en plus de
+        // ce qui était prévu, jamais à la place de quelque chose (voir [requeueFailed]).
+        cards += owedRecovery(input.playedToday)
 
         // La journée est ordonnée en entier, puis débarrassée de ce qui est fait : ce qui reste
         // garde donc exactement les places que la séance lui avait données ce matin.
@@ -338,6 +456,41 @@ class DailySessionPlanner(
      * revient — la carte de rattrapage s'ajoute aux deux côtés de la fraction.
      */
     fun secondsSpentToday(played: List<PlayedCard>): Int = played.sumOf(::costOf)
+
+    /**
+     * La journée composée d'un seul geste : le plan entier, ce qu'il a déjà coûté, et le bloc à
+     * servir maintenant.
+     *
+     * Ces trois grandeurs se calculaient séparément dans `TodayViewModel` et dans
+     * `SessionViewModel`, à partir des quatre mêmes lignes recopiées. Rien ne les tenait
+     * d'accord, et leur désaccord aurait été de la pire espèce : l'accueil annonce un bloc que
+     * la séance ne sert pas, sans qu'aucun des deux écrans n'ait l'air en tort.
+     *
+     * Les deux appelants n'en lisent pas la même chose, et c'est pourquoi les deux plans sont
+     * rendus. L'accueil décrit la **journée** — ses comptes par phase, sa durée, son avancement —
+     * et ne prend du bloc que ce que le bouton promet ; la séance, elle, ne sert que
+     * [ComposedDay.block].
+     *
+     * @param blocks le découpage réellement applicable, déjà borné par `UserSettings.sessionBlocks`.
+     */
+    fun composeDay(input: PlannerInput, blocks: Int): ComposedDay {
+        val plan = plan(input)
+        val spent = secondsSpentToday(input.playedToday)
+        // Le découpage se trace sur le travail prévu, sans les rattrapages (voir
+        // [SessionSplit.blockOf]) ; l'avancement, lui, compte tout ce qui a été fait.
+        val plannedCards = input.playedToday.filterNot { it.phase == Phase.RECOVERY }
+        val planned = plannedCards.sumOf(::costOf)
+        val split = SessionSplit(blocks, input.budgetSeconds)
+        // La carte prévue jouée en dernier a-t-elle fermé un bloc ? Si oui, ce qui est dû en
+        // rattrapage appartient à ce bloc-là, pas au suivant.
+        val closed = plannedCards.lastOrNull()?.let { split.closedBy(planned - costOf(it), costOf(it)) }
+        return ComposedDay(
+            input = input,
+            plan = plan,
+            spentSeconds = spent,
+            block = split.blockOf(plan, planned, closed)
+        )
+    }
 
     /**
      * Entrelace les deux files de découverte dans un budget commun.
@@ -391,6 +544,12 @@ class DailySessionPlanner(
         return cards
     }
 
+    /** Le plus long début de [cards] dont le prix tient dans [budgetSeconds]. */
+    private fun withinShare(cards: List<Card>, budgetSeconds: Int): List<Card> {
+        var spent = 0
+        return cards.takeWhile { spent += it.estimatedSeconds; spent <= budgetSeconds }
+    }
+
     /**
      * Compose une séance de révision libre : uniquement ce qui a déjà été rencontré, les plus
      * fragiles d'abord.
@@ -437,7 +596,7 @@ class DailySessionPlanner(
         // que le catalogue ne sait pas afficher, et qui n'est donc jamais enregistré, ne fige pas
         // la révision libre sur un tour qui ne s'achèverait jamais.
         val order = compareBy<LearningState> { input.practicedToday[it.itemId to it.skill] ?: 0 }
-            .thenByDescending { it.fragility(input.now) }
+            .thenByDescending { it.fragility(input.dayEnd) }
         for (state in input.states.sortedWith(order)) {
             val cost = CardCost.review(state.skill)
             if (remaining < cost) continue
@@ -456,6 +615,35 @@ class DailySessionPlanner(
         SessionPlan(plan.cards + failed.copy(phase = Phase.RECOVERY))
 
     /**
+     * Les rattrapages que la journée doit encore : un par couple (objet, compétence) dont la
+     * dernière réponse du jour était fausse.
+     *
+     * [requeueFailed] remet la carte ratée en fin de séance, mais **en mémoire seulement**. Quitter
+     * la séance avant de l'avoir reprise l'effaçait donc purement et simplement : l'objet manqué
+     * était déjà répondu pour la journée — il est dans `playedToday`, donc masqué de la file de
+     * révision — et son échéance FSRS le renvoyait au lendemain. On revenait sur une séance à qui
+     * il manquait une carte, et la carte qu'on avait sous les yeux en la quittant n'était plus là.
+     *
+     * La **dernière** réponse, et elle seule, décide : reprendre avec succès ce qu'on avait manqué
+     * ne laisse rien derrière, et le manquer deux fois n'en doit pas devoir deux — la séance en
+     * mémoire n'en remet jamais qu'un à la fois. L'ordre est celui des échecs, comme en mémoire.
+     *
+     * Le prix est celui de la carte d'origine et non celui d'une révision : un rattrapage est la
+     * copie de la carte qu'il rejoue, découverte comprise. C'est ce que fait [requeueFailed], qui
+     * copie la carte sans toucher à son coût.
+     */
+    private fun owedRecovery(playedToday: List<PlayedCard>): List<Card> =
+        playedToday.withIndex()
+            .groupBy { it.value.itemId to it.value.skill }
+            .values
+            .filter { it.last().value.failed }
+            .sortedBy { it.last().index }
+            .map { answers ->
+                val first = answers.first().value
+                Card(first.itemId, first.itemType, first.skill, Phase.RECOVERY, costOf(first))
+            }
+
+    /**
      * Ordonne les cartes pour l'apprentissage : découverte d'abord, tant que l'attention est
      * intacte, puis vérification et révision entremêlées, rattrapage à la fin.
      */
@@ -469,11 +657,16 @@ class DailySessionPlanner(
         // stabilité — qui vient justement de changer parce qu'on les a révisées — décalerait
         // tout ce qui les suit.
         val rank = IdentityHashMap<Card, Int>().apply { played.forEachIndexed { index, card -> put(card, index) } }
+        // Le rattrapage se met de côté avant tout le monde, la nature de sa carte comprise : une
+        // phrase à trou ratée est d'abord un rattrapage, et sa place est celle des rattrapages —
+        // la toute fin. Rangée avec les autres phrases, elle passait devant eux, si bien que les
+        // cartes ratées ne revenaient plus dans l'ordre où on les avait ratées.
+        val (recovery, pending) = cards.partition { it.phase == Phase.RECOVERY }
         // Les phrases à trou sortent du tri général : elles se répondent au clavier chinois quand
         // tout le reste se trace au doigt, et Android ne permet pas de changer d'IME par
         // programme. Les grouper en fin de séance impose un seul changement de clavier, à un
         // moment prévisible, au lieu d'un toutes les trois cartes.
-        val (cloze, handwritten) = cards.partition { it.skill == Skill.CLOZE }
+        val (cloze, handwritten) = pending.partition { it.skill == Skill.CLOZE }
         val discovery = handwritten.filter { it.phase == Phase.DISCOVERY }
         // Le ré-enseignement suit immédiatement la découverte : c'est la même carte, et c'est la
         // plus coûteuse en attention. La placer parmi les révisions l'aurait renvoyée en fin de
@@ -488,7 +681,6 @@ class DailySessionPlanner(
             )
         // Le rattrapage reste en toute fin : une carte ratée revient après le bloc au clavier,
         // quitte à redemander un changement d'IME, plutôt que d'être perdue pour la journée.
-        val recovery = handwritten.filter { it.phase == Phase.RECOVERY }
         return discovery + relearning + interleave(verification, review) + cloze + recovery
     }
 
@@ -533,6 +725,17 @@ class DailySessionPlanner(
          * et la première retouche de l'une aurait fait mentir l'autre en silence.
          */
         const val DISCOVERY_SHARE = .35f
+
+        /**
+         * Part de la séance que les phrases à trou peuvent occuper, découvertes et révisions
+         * réunies.
+         *
+         * Elles n'avaient pas de part à elles : leur rythme se jugeait sur la séance entière, et ne
+         * cessait de monter qu'une fois leurs révisions à la moitié du budget. Les phrases
+         * consolident ce que les caractères et les mots enseignent ; elles ne doivent pas leur
+         * prendre la place. Le régulateur de rythme rapporte leur retard à cette même part.
+         */
+        const val SENTENCE_SHARE = .20f
 
         /**
          * Combien de ré-enseignements une séance accepte au plus.

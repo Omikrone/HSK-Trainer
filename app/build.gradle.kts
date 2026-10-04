@@ -12,7 +12,7 @@ android {
         minSdk = 26
         targetSdk = 37
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "0.1.0-prototype"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
@@ -80,7 +80,7 @@ abstract class BuildCatalogDb : DefaultTask() {
 val buildCatalogDb = tasks.register<BuildCatalogDb>("buildCatalogDb") {
     script.set(rootProject.layout.projectDirectory.file("tools/build_db.py"))
     catalog.set(rootProject.layout.projectDirectory.file("data/catalog-v1.json"))
-    schema.set(layout.projectDirectory.file("schemas/fr.hanzicoach.data.catalog.CatalogDatabase/4.json"))
+    schema.set(layout.projectDirectory.file("schemas/fr.hanzicoach.data.catalog.CatalogDatabase/6.json"))
     decompositions.set(rootProject.layout.projectDirectory.file("data/decompositions.json"))
     sentences.set(rootProject.layout.projectDirectory.file("data/sentences-v1.json"))
     outputDirectory.set(layout.buildDirectory.dir("generated/catalog"))
@@ -115,6 +115,11 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // `org.json` n'est qu'un bouchon dans android.jar : sans une implémentation réelle, toute
+    // méthode appelée depuis un test unitaire lève « not mocked ». C'est ce qui rendait la
+    // sauvegarde JSON — le seul filet de la progression — impossible à éprouver hors appareil.
+    testImplementation(libs.json)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.room.testing)

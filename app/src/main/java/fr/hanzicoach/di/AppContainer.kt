@@ -2,12 +2,16 @@ package fr.hanzicoach.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.room.migration.Migration
 import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.execSQL
 import fr.hanzicoach.data.BackupRepository
+import fr.hanzicoach.data.ExamRepository
 import fr.hanzicoach.data.LearningRepository
 import fr.hanzicoach.data.DataStoreSettingsRepository
+import fr.hanzicoach.data.ProgressionRepository
+import fr.hanzicoach.data.ReviewRecorder
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.data.catalog.CatalogDao
 import fr.hanzicoach.data.catalog.CatalogDatabase
@@ -58,10 +62,21 @@ class AppContainer(context: Context) {
     val progress: ProgressDao by lazy { progressDatabase.progress() }
     val settings: SettingsRepository by lazy { DataStoreSettingsRepository(appContext) }
     val reminders: ReminderScheduler by lazy { ReminderScheduler(appContext) }
-    val backup: BackupRepository by lazy { BackupRepository(progressDatabase, progress, settings) }
-    val learning: LearningRepository by lazy { LearningRepository(catalog, progress, settings) }
+    val backup: BackupRepository by lazy {
+        BackupRepository({ block -> progressDatabase.withTransaction(block) }, progress, settings)
+    }
+    val progression: ProgressionRepository by lazy { ProgressionRepository(catalog, progress) }
+    val recorder: ReviewRecorder by lazy { ReviewRecorder(progress) }
+    val exams: ExamRepository by lazy { ExamRepository(catalog, progress) }
+    val learning: LearningRepository by lazy {
+        LearningRepository(catalog, progress, settings, progression)
+    }
 
-    private companion object {
+    /**
+     * Ouvert au test instrumenté : la seule garantie que ce SQL recopié à la main corresponde au
+     * schéma exporté par Room, c'était jusqu'ici un commentaire.
+     */
+    internal companion object {
         /**
          * Ajoute la table des HSK blancs, sans toucher à rien d'autre.
          *

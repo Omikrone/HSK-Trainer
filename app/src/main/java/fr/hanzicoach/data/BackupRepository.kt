@@ -1,12 +1,11 @@
 package fr.hanzicoach.data
 
-import androidx.room.withTransaction
 import fr.hanzicoach.data.progress.ExamResultEntity
 import fr.hanzicoach.data.progress.KnowledgeClaimEntity
 import fr.hanzicoach.data.progress.LearningStateEntity
 import fr.hanzicoach.data.progress.ProgressDao
-import fr.hanzicoach.data.progress.ItemType
-import fr.hanzicoach.data.progress.ProgressDatabase
+import fr.hanzicoach.data.progress.ReviewEventEntity
+import fr.hanzicoach.domain.ItemType
 import fr.hanzicoach.domain.SessionSplit
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
@@ -15,13 +14,26 @@ import org.json.JSONObject
 data class ImportReport(val states: Int, val events: Int, val claims: Int, val exams: Int = 0)
 
 /**
+ * De quoi rendre un lot d'écritures atomique.
+ *
+ * La restauration vide quatre tables avant d'en réécrire quatre : interrompue au milieu, elle
+ * laisserait une progression amputée de tout ce qui n'a pas encore été relu. C'est la seule chose
+ * que ce dépôt demande à la base — il tenait jusqu'ici la `ProgressDatabase` entière pour cela
+ * seul, ce qui le rendait impossible à éprouver sans Android alors que c'est le code qui protège
+ * la seule donnée irremplaçable de l'application.
+ */
+fun interface Transactor {
+    suspend fun inTransaction(block: suspend () -> Unit)
+}
+
+/**
  * Sauvegarde et restauration de la progression.
  *
  * Ne concerne que `progress.db` : le catalogue est une donnée de référence reconstruite depuis
  * l'asset, il n'a rien à faire dans une sauvegarde personnelle.
  */
 class BackupRepository(
-    private val database: ProgressDatabase,
+    private val transactor: Transactor,
     private val progress: ProgressDao,
     private val settingsRepository: SettingsRepository
 ) {
@@ -119,7 +131,7 @@ class BackupRepository(
             )
         }
         val events = root.getJSONArray("events").objects().map { row ->
-            fr.hanzicoach.data.progress.ReviewEventEntity(
+            ReviewEventEntity(
                 itemId = row.itemId(), itemType = row.itemType(), skill = row.getString("skill"),
                 phase = row.getString("phase"), rating = row.getString("rating"),
                 success = row.getBoolean("success"), durationMillis = row.getLong("duration"),
@@ -145,7 +157,7 @@ class BackupRepository(
             )
         }
 
-        database.withTransaction {
+        transactor.inTransaction {
             progress.clearEvents(); progress.clearStates(); progress.clearClaims(); progress.clearExams()
             progress.saveAll(states); progress.recordAll(events); progress.claimAll(claims)
             progress.recordExams(exams)

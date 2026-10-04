@@ -3,26 +3,16 @@ package fr.hanzicoach.data.progress
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
-/**
- * Compétences travaillées. Un même exercice ne porte pas sur la même nature d'objet selon la
- * compétence : les trois premières sont des compétences de caractère, les suivantes portent sur
- * un mot ou une phrase (voir [ItemType]).
+/*
+ * Les colonnes `skill`, `itemType`, `phase` et `claim` portent le nom d'une constante de
+ * `fr.hanzicoach.domain` — Skill, ItemType, Phase, Claim — et se relisent par leur `valueOf`.
+ *
+ * Ces énumérations vivaient aussi ici, recopiées à l'identique. Rien ne les tenait d'accord : en
+ * ajouter une valeur d'un seul côté compilait sans un mot, et ne se voyait qu'au premier `valueOf`
+ * venu, des mois plus tard, sur l'appareil. Le domaine en est désormais la seule source, et les
+ * colonnes restent du texte — c'est ce qui permet à une sauvegarde d'être relue par une version
+ * qui ne connaît pas encore toutes les valeurs.
  */
-enum class Skill { RECOGNITION, WRITING, TONE, WORD_PRODUCTION, CLOZE }
-
-/**
- * Nature de l'objet révisé. Les états FSRS et le journal de révision sont communs aux trois :
- * c'est le même moteur d'oubli qui les planifie. En revanche, tout agrégat qui parle de
- * « caractères » — quota de nouveautés, grille, moitié « caractères » d'un niveau — doit filtrer
- * sur `CHARACTER`, sinon les mots et les phrases s'y compteraient en douce.
- */
-enum class ItemType { CHARACTER, WORD, SENTENCE }
-
-/** Phase de la séance d'où provient une réponse (voir DailySessionPlanner). */
-enum class Phase { VERIFICATION, DISCOVERY, REVIEW, RECOVERY, PRACTICE, RELEARNING }
-
-/** Ce que l'utilisateur a déclaré connaître au triage initial. */
-enum class Claim { RECOGNISED, WRITTEN }
 
 /**
  * `level` est volontairement dupliqué depuis le catalogue : les deux bases sont séparées, donc
@@ -105,18 +95,39 @@ data class ExamResultEntity(
     val takenAt: Long
 )
 
-data class MasteryRow(val itemId: String, val skill: String, val stabilityDays: Double, val lapses: Int, val dueEpochMillis: Long)
+data class MasteryRow(
+    val itemId: String,
+    val skill: String,
+    val stabilityDays: Double,
+    val lapses: Int,
+    val dueEpochMillis: Long,
+    /**
+     * La dernière réponse donnée à ce couple (objet, compétence) était fausse.
+     *
+     * Faux quand il n'y en a jamais eu : un état amorcé par le triage n'a rien raté (voir
+     * [ProgressDao.masteryForLevel]).
+     */
+    val lastMissed: Boolean = false
+)
 
 /** Une réponse du jour, réduite à ce que le planificateur en fait (voir [ProgressDao.playedSince]). */
-data class PlayedCardRow(val itemId: String, val itemType: String, val skill: String, val phase: String)
+data class PlayedCardRow(
+    val itemId: String,
+    val itemType: String,
+    val skill: String,
+    val phase: String,
+    /** La réponse était juste. C'est elle qui dit s'il reste un rattrapage à poser. */
+    val success: Boolean
+)
+
+/** Un couple (objet, compétence), la clé par laquelle le planificateur désigne une carte. */
+data class ItemSkillRow(val itemId: String, val skill: String)
 
 /** Combien de fois un couple (objet, compétence) a été rejoué en révision libre aujourd'hui. */
 data class PracticeCountRow(val itemId: String, val skill: String, val plays: Int)
 
 /** Réussite observée sur une période, pour une nature d'objets (voir [ProgressDao.outcomesSince]). */
 data class OutcomeRow(val itemType: String, val total: Int, val successes: Int)
-data class LevelProgress(val level: Int, val mastered: Int, val learning: Int)
-data class DailyCount(val day: String, val total: Int)
 
 @Dao
 interface ProgressDao {
@@ -126,35 +137,26 @@ interface ProgressDao {
      * La nature est un paramètre parce que les grilles sont deux — caractères et mots — et
      * qu'elles ne doivent surtout pas mélanger leurs états : les identifiants sont distincts,
      * mais un mot d'un seul caractère et son caractère porteraient sinon la même case.
+     *
+     * `lastMissed` va chercher dans le journal la dernière réponse donnée à chaque couple (objet,
+     * compétence) : c'est elle qui décide du rouge, et un état FSRS ne la porte pas — sa stabilité
+     * dit à quelle échéance l'objet revient, jamais si le dernier essai est tombé juste (voir
+     * [fr.hanzicoach.domain.LearningState.struggling]). La révision libre en est exclue, comme
+     * partout : s'entraîner n'est pas être interrogé. Sans réponse du tout — un état semé par le
+     * triage —, on tient la dernière pour juste : rien n'a été manqué.
      */
     @Query(
-        """SELECT itemId, skill, stabilityDays, lapses, dueEpochMillis FROM learning_states
-           WHERE level = :level AND itemType = :itemType"""
+        """SELECT s.itemId, s.skill, s.stabilityDays, s.lapses, s.dueEpochMillis,
+                  COALESCE((SELECT e.success FROM review_events e
+                            WHERE e.itemId = s.itemId AND e.skill = s.skill AND e.phase <> 'PRACTICE'
+                            ORDER BY e.id DESC LIMIT 1), 1) = 0 AS lastMissed
+           FROM learning_states s
+           WHERE s.level = :level AND s.itemType = :itemType"""
     )
     fun masteryForLevel(level: Int, itemType: String): Flow<List<MasteryRow>>
 
-    @Query("SELECT * FROM learning_states WHERE dueEpochMillis <= :now ORDER BY dueEpochMillis LIMIT :limit")
-    suspend fun due(now: Long, limit: Int): List<LearningStateEntity>
-
-    @Query("SELECT COUNT(*) FROM learning_states WHERE dueEpochMillis <= :now AND itemType = 'CHARACTER'")
-    fun dueCount(now: Long): Flow<Int>
-
     @Query("SELECT * FROM learning_states WHERE itemId = :itemId")
     suspend fun statesFor(itemId: String): List<LearningStateEntity>
-
-    @Query(
-        """SELECT level,
-                  SUM(CASE WHEN stabilityDays >= 21 THEN 1 ELSE 0 END) AS mastered,
-                  SUM(CASE WHEN stabilityDays <  21 THEN 1 ELSE 0 END) AS learning
-           FROM learning_states WHERE skill = :skill AND itemType = 'CHARACTER' GROUP BY level"""
-    )
-    fun progressByLevel(skill: String): Flow<List<LevelProgress>>
-
-    @Query(
-        """SELECT date(reviewedAt / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS total
-           FROM review_events WHERE reviewedAt >= :since GROUP BY day ORDER BY day"""
-    )
-    fun dailyCounts(since: Long): Flow<List<DailyCount>>
 
     /**
      * Cartes de la séance du jour déjà répondues. La révision libre en est exclue : c'est elle
@@ -168,15 +170,16 @@ interface ProgressDao {
      * Les cartes de la séance du jour déjà jouées aujourd'hui, dans l'ordre où elles l'ont été.
      *
      * Une seule lecture répond à tout ce que le planificateur doit savoir de la journée écoulée :
-     * ce qui ne doit pas revenir, combien de nouveautés ont été introduites par nature, et ce que
-     * tout cela a coûté au budget du jour. Les répétitions comptent — une carte ratée puis
-     * rejouée en rattrapage a bien été travaillée deux fois.
+     * ce qui ne doit pas revenir, combien de nouveautés ont été introduites par nature, ce que tout
+     * cela a coûté au budget du jour, et ce qui reste à rattraper. Les répétitions comptent — une
+     * carte ratée puis rejouée en rattrapage a bien été travaillée deux fois, et c'est bien la
+     * dernière des deux qui dit s'il reste quelque chose à reprendre.
      *
      * La révision libre en est exclue, comme partout ailleurs : elle ne doit rien retirer de la
      * séance du jour, sans quoi s'entraîner le matin ferait disparaître le programme du soir.
      */
     @Query(
-        """SELECT itemId, itemType, skill, phase FROM review_events
+        """SELECT itemId, itemType, skill, phase, success FROM review_events
            WHERE reviewedAt >= :dayStart AND phase <> 'PRACTICE' ORDER BY id"""
     )
     suspend fun playedSince(dayStart: Long): List<PlayedCardRow>
@@ -296,7 +299,6 @@ interface ProgressDao {
     @Query("DELETE FROM learning_states WHERE itemId = :itemId AND skill = :skill")
     suspend fun deleteState(itemId: String, skill: String)
 
-    @Upsert suspend fun claim(claim: KnowledgeClaimEntity)
     @Upsert suspend fun claimAll(claims: List<KnowledgeClaimEntity>)
     @Query("SELECT * FROM knowledge_claims WHERE revokedAt IS NULL")
     fun activeClaims(): Flow<List<KnowledgeClaimEntity>>
@@ -314,6 +316,25 @@ interface ProgressDao {
      */
     @Query("SELECT DISTINCT itemId FROM review_events WHERE skill = 'WRITING' AND itemType = 'CHARACTER'")
     suspend fun writtenCharIds(): List<String>
+
+    /**
+     * Parmi les objets qu'on désigne, ceux dont la **dernière** réponse était fausse.
+     *
+     * C'est ce qui décide d'un ré-enseignement (voir [fr.hanzicoach.domain.LearningState
+     * .needsReteaching]) : un état FSRS dit quand un objet revient, jamais si le dernier essai est
+     * tombé juste. La révision libre en est exclue, comme partout : s'entraîner n'est pas être
+     * interrogé, et une reprise ratée le soir ne doit pas défaire la révision réussie du matin.
+     *
+     * La liste d'identifiants est celle des quelques objets en rechute que la séance pourrait
+     * reprendre — une douzaine —, jamais le catalogue entier.
+     */
+    @Query(
+        """SELECT e.itemId, e.skill FROM review_events e
+           WHERE e.itemId IN (:ids) AND e.phase <> 'PRACTICE' AND e.success = 0
+             AND e.id = (SELECT MAX(x.id) FROM review_events x
+                         WHERE x.itemId = e.itemId AND x.skill = e.skill AND x.phase <> 'PRACTICE')"""
+    )
+    suspend fun lastMissedIn(ids: List<String>): List<ItemSkillRow>
 
     /** Caractères déjà passés par une carte de vérification, quel qu'en soit le résultat. */
     @Query("SELECT DISTINCT itemId FROM review_events WHERE phase = 'VERIFICATION' AND itemType = 'CHARACTER'")
@@ -333,10 +354,6 @@ interface ProgressDao {
     /** Les examens passés, du plus récent au plus ancien. */
     @Query("SELECT * FROM exam_results ORDER BY takenAt DESC")
     suspend fun examResults(): List<ExamResultEntity>
-
-    /** Le meilleur score obtenu à ce niveau, ou `null` si aucun examen n'y a été passé. */
-    @Query("SELECT MAX(score) FROM exam_results WHERE level = :level")
-    suspend fun bestExamScore(level: Int): Int?
 
     @Query("DELETE FROM exam_results") suspend fun clearExams()
     @Insert suspend fun recordAll(events: List<ReviewEventEntity>)

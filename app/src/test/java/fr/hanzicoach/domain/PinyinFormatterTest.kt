@@ -51,6 +51,28 @@ class PinyinFormatterTest {
         assertEquals("wài hǎo", PinyinFormatter.applyTone("wai hǎo", tone = 4, cursor = 1).text)
     }
 
+    /**
+     * Le pavé pose le ton sur une syllabe, pas sur la suite de lettres qui l'entoure.
+     *
+     * `kanjian` n'en fait qu'une aux yeux d'un découpage par lettres : toucher le 4e ton après
+     * avoir tapé `jian` reprenait le mot entier et déplaçait l'accent de `kàn`. Aucun mot de deux
+     * syllabes n'était donc acceptable au pavé — 看见, 汉语 et 房间 étaient refusés quoi qu'on tape.
+     */
+    @Test
+    fun `the tone pad tells the syllables of a word apart`() {
+        assertEquals("kànjiàn", toned("kànjian", 4))
+        assertEquals("hànyǔ", toned("hànyu", 3))
+        assertEquals("fángjiān", toned("fángjian", 1))
+        // Et la première syllabe reste corrigeable : c'est le curseur qui la désigne.
+        assertEquals("kǎnjiàn", PinyinFormatter.applyTone("kànjiàn", tone = 3, cursor = 2).text)
+    }
+
+    /** Une syllabe encore incomplète garde le ton pour elle, au lieu de le renvoyer en arrière. */
+    @Test
+    fun `an unfinished syllable does not disturb the one before it`() {
+        assertEquals("kànj", toned("kànj", 4))
+    }
+
     @Test
     fun `a tone posed twice replaces the first`() {
         assertEquals("wái", toned("wài", 2))

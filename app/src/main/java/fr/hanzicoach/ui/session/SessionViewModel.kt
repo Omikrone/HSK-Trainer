@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import fr.hanzicoach.HanziCoachApp
 import fr.hanzicoach.data.LearningRepository
+import fr.hanzicoach.data.ReviewRecorder
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.data.catalog.CatalogDao
 import fr.hanzicoach.data.catalog.CharacterDetail
@@ -196,7 +197,16 @@ data class SessionUiState(
      * attend » : sans cette distinction, l'écran de fin annonçait une journée terminée alors
      * qu'il en restait les deux tiers.
      */
-    val block: SessionBlock? = null
+    val block: SessionBlock? = null,
+    /**
+     * Échéance réellement inscrite pour la carte qu'on vient de juger, ou `null` tant qu'elle ne
+     * l'est pas — en révision libre, elle le reste : rien n'y est replanifié.
+     *
+     * Elle vient de l'écriture elle-même. La séance la recalculait de son côté sur un état neuf,
+     * et annonçait donc « dans 2 j » à un caractère qui repartait à trois semaines : le seul
+     * chiffre juste est celui que le planificateur vient d'écrire.
+     */
+    val nextDueAt: Instant? = null
 ) {
     private val done: Int get() = index + if (judged) 1 else 0
     val remaining: Int get() = (plan.cards.size - done).coerceAtLeast(0)
@@ -206,6 +216,7 @@ data class SessionUiState(
 class SessionViewModel(
     private val catalog: CatalogDao,
     private val learning: LearningRepository,
+    private val recorder: ReviewRecorder,
     private val settingsRepository: SettingsRepository,
     private val mode: SessionMode = SessionMode.DAILY,
     private val planner: DailySessionPlanner = DailySessionPlanner()
@@ -291,9 +302,10 @@ class SessionViewModel(
                     mode = mode, loading = false, plan = plan, finished = plan.cards.isEmpty()
                 )
             } else {
-                val day = planner.plan(input)
-                val block = SessionSplit(settings.sessionBlocks, input.budgetSeconds)
-                    .blockOf(day, planner.secondsSpentToday(input.playedToday))
+                // La même composition que celle qu'annonce l'accueil : c'est ce qui garantit que
+                // le bloc ouvert ici est bien celui que le bouton promettait (voir
+                // [DailySessionPlanner.composeDay]).
+                val block = planner.composeDay(input, settings.sessionBlocks).block
                 _state.value = SessionUiState(
                     mode = mode,
                     loading = false,
@@ -358,7 +370,7 @@ class SessionViewModel(
         val detail = catalog.detail(card.itemId) ?: return null
         val graphics = catalog.graphics(card.itemId) ?: return null
         val examples = catalog.wordsContaining(card.itemId, limit = 3)
-            .map { "${it.hanzi} — ${it.meanings.substringBefore(';')}" }
+            .map { "${it.hanzi} — ${Meanings.first(it.meanings)}" }
         return CharacterCard(card, detail, graphics.strokesJson, graphics.mediansJson, examples)
     }
 
@@ -373,11 +385,11 @@ class SessionViewModel(
 
     private suspend fun loadCharacterRecognition(card: Card): RecognitionCard? {
         val detail = catalog.detail(card.itemId) ?: return null
-        val answer = gloss(detail.meanings)
+        val answer = Meanings.option(detail.meanings)
         // On en demande plus que nécessaire : les doublons de glose et la bonne réponse elle-même
         // se retirent ensuite, et un second aller-retour en base pour compléter ne vaut pas le coût.
         val rivals = catalog.rivalMeanings(detail.level, detail.id, RECOGNITION_OPTIONS * 4)
-            .map(::gloss)
+            .map(Meanings::option)
             .filter { it.isNotBlank() && it != answer }
             .distinct()
             .take(RECOGNITION_OPTIONS - 1)
@@ -386,7 +398,7 @@ class SessionViewModel(
         // enseigne : une révision les afficherait sans que personne ne les lise, et le catalogue
         // n'a pas à être interrogé pour rien à chaque carte.
         val examples = if (card.phase.teaches) catalog.wordsContaining(card.itemId, limit = 3)
-            .map { "${it.hanzi} — ${it.meanings.substringBefore(';')}" } else emptyList()
+            .map { "${it.hanzi} — ${Meanings.first(it.meanings)}" } else emptyList()
         return RecognitionCard(
             card, detail.glyph, detail.pinyin, (rivals + answer).shuffled(), answer, detail.level,
             meanings = detail.meanings, examples = examples
@@ -403,9 +415,9 @@ class SessionViewModel(
      */
     private suspend fun loadWordRecognition(card: Card): RecognitionCard? {
         val word = catalog.wordDetail(card.itemId) ?: return null
-        val answer = gloss(word.meanings)
+        val answer = Meanings.option(word.meanings)
         val rivals = catalog.rivalWordMeanings(word.level, word.id, RECOGNITION_OPTIONS * 4)
-            .map(::gloss)
+            .map(Meanings::option)
             .filter { it.isNotBlank() && it != answer }
             .distinct()
             .take(RECOGNITION_OPTIONS - 1)
@@ -414,28 +426,6 @@ class SessionViewModel(
             card, word.hanzi, word.pinyin, (rivals + answer).shuffled(), answer, word.level,
             meanings = word.meanings
         )
-    }
-
-    /**
-     * Les premiers sens d'une entrée, mis en une ligne lisible d'un coup d'œil.
-     *
-     * La largeur est bornée, et pas seulement pour la mise en page : dans un choix multiple, la
-     * proposition la plus longue se remarque, et si c'est toujours la bonne — ou toujours une
-     * mauvaise — la carte se répond sans lire. Les gloses grammaticales de 了 ou 的 font à elles
-     * seules quatre lignes là où « oiseau » en fait une.
-     */
-    private fun gloss(meanings: String): String {
-        val parts = meanings.split(';').map { it.trim() }.filter { it.isNotEmpty() }
-        val first = parts.firstOrNull() ?: return ""
-        val kept = mutableListOf(first)
-        var width = first.length
-        for (part in parts.drop(1).take(2)) {
-            if (width + part.length > GLOSS_WIDTH) break
-            kept += part
-            width += part.length
-        }
-        val text = kept.joinToString(" · ")
-        return if (text.length <= GLOSS_WIDTH) text else text.take(GLOSS_WIDTH).trimEnd(' ', ',', ';') + "…"
     }
 
     /**
@@ -505,7 +495,7 @@ class SessionViewModel(
      * sur « Continuer » — ne change plus ni la note ni la mesure, et attendre ce geste pour écrire
      * revenait à perdre la carte de qui quitte la séance une fois sa réponse corrigée.
      */
-    fun judge(rating: Rating, failedChecks: Int, hintsUsed: Int) {
+    fun judge(rating: Rating, failedChecks: Int, hintsUsed: Int, toneSlips: Int = 0) {
         val current = _state.value
         val loaded = current.loaded ?: return
         if (judgedIndex == current.index) return
@@ -515,13 +505,19 @@ class SessionViewModel(
         // base : la carte est faite dès maintenant, et le compte des cartes restantes doit le
         // dire pendant qu'on lit la correction, pas seulement une fois « Continuer » pressé.
         _state.value = current.copy(
-            // Une carte oubliée revient en fin de séance plutôt que d'être perdue pour la journée.
+            // Une carte oubliée revient à la fin du bloc en cours plutôt que d'être perdue pour la
+            // journée — et c'est là que la journée recomposée la replace si l'on quitte avant de
+            // l'avoir reprise (voir [SessionSplit.blockOf]).
             plan = if (rating == Rating.AGAIN) planner.requeueFailed(current.plan, loaded.card) else current.plan,
             judged = true,
+            // L'échéance de la carte précédente n'a rien à faire sous celle-ci le temps que
+            // l'écriture rende la sienne.
+            nextDueAt = null,
             answered = current.answered + 1,
             correct = current.correct + if (rating != Rating.AGAIN) 1 else 0,
             secondsSpent = current.secondsSpent + (elapsed / 1000).toInt()
         )
+        val recordedIndex = current.index
         recording = viewModelScope.launch {
             val settings = settingsRepository.settings.first()
             val attempt = Attempt(
@@ -531,12 +527,13 @@ class SessionViewModel(
                 wrongStrokes = failedChecks,
                 hintsUsed = hintsUsed,
                 elapsedMillis = elapsed,
-                failedChecks = failedChecks
+                failedChecks = failedChecks,
+                toneSlips = toneSlips
             )
             if (mode.isPractice) {
-                learning.recordPractice(loaded.card, rating, attempt, Instant.now())
+                recorder.recordPractice(loaded.card, rating, attempt, Instant.now())
             } else {
-                learning.record(
+                val next = recorder.record(
                     card = loaded.card,
                     rating = rating,
                     attempt = attempt,
@@ -544,6 +541,15 @@ class SessionViewModel(
                     retention = settings.retention,
                     now = Instant.now()
                 )
+                // La conclusion est déjà à l'écran : l'échéance vient s'y poser dès qu'elle est
+                // écrite, et seulement si la carte affichée est toujours celle qu'on vient de
+                // juger — passer à la suivante pendant l'écriture ne doit pas lui coller la date
+                // de la précédente. Le rang comparé est celui retenu au départ, pas `judgedIndex`
+                // qui a pu avancer entre-temps : deux écritures peuvent se chevaucher, et celle
+                // qui finit en dernier ne doit pas parler pour la carte de l'autre.
+                _state.update {
+                    if (it.judged && it.index == recordedIndex) it.copy(nextDueAt = next?.dueAt) else it
+                }
             }
         }
     }
@@ -555,7 +561,7 @@ class SessionViewModel(
             // suivante chargée : entre les deux, la carte quittée était comptée deux fois — une
             // fois par son rang, une fois par son jugement —, et le compte des cartes restantes
             // perdait une unité le temps d'un aller-retour en base avant de la retrouver.
-            _state.update { it.copy(index = it.index + 1, judged = false) }
+            _state.update { it.copy(index = it.index + 1, judged = false, nextDueAt = null) }
             loadCurrent()
         }
     }
@@ -565,7 +571,13 @@ class SessionViewModel(
      * séance a compté les essais ratés et les indices, ce qui répond à la question mieux qu'un
      * jugement porté après coup sur son propre souvenir. Le temps, lui, n'y entre plus.
      */
-    fun deducedRating(failedChecks: Int, hintsUsed: Int, revealed: Boolean): Rating {
+    fun deducedRating(
+        failedChecks: Int,
+        hintsUsed: Int,
+        revealed: Boolean,
+        toneSlips: Int = 0,
+        readingFound: Boolean = false
+    ): Rating {
         val loaded = _state.value.loaded ?: return Rating.GOOD
         // La carte est jugée maintenant : l'heure est retenue ici, où la conclusion s'affiche,
         // pour que le journal enregistre le temps de la résolution et non celui passé ensuite à
@@ -578,18 +590,11 @@ class SessionViewModel(
                 hintsUsed = hintsUsed,
                 elapsedMillis = (judgedAt ?: 0L) - cardStartedAt,
                 revealed = revealed,
-                failedChecks = failedChecks
+                failedChecks = failedChecks,
+                toneSlips = toneSlips,
+                readingFound = readingFound
             )
         )
-    }
-
-    /** Intervalle qu'entraîne la note déduite, affiché en fin de carte. */
-    fun previewDays(rating: Rating): Long {
-        val loaded = _state.value.loaded ?: return 0
-        val now = Instant.now()
-        val base = LearningState(loaded.card.itemId, loaded.card.skill, loaded.card.itemType, loaded.level)
-        val next = FsrsScheduler().review(base, rating, now)
-        return java.time.Duration.between(now, next.dueAt).toDays().coerceAtLeast(1)
     }
 
     companion object {
@@ -603,13 +608,10 @@ class SessionViewModel(
          */
         private const val RECOGNITION_OPTIONS = 4
 
-        /** Largeur d'une glose de carte de reconnaissance, en caractères. */
-        private const val GLOSS_WIDTH = 64
-
         fun factory(mode: SessionMode): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as HanziCoachApp).container
-                SessionViewModel(container.catalog, container.learning, container.settings, mode)
+                SessionViewModel(container.catalog, container.learning, container.recorder, container.settings, mode)
             }
         }
     }

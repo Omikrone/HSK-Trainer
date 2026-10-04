@@ -71,7 +71,7 @@ fun CharacterGridScreen(
 
         Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
             Text(
-                "${state.masteredCount} maîtrisés sur ${state.cells.size}",
+                "${state.validated} validés · ${state.masteredCount} maîtrisés sur ${state.cells.size}",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
@@ -87,13 +87,14 @@ fun CharacterGridScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(6.dp))
-            LinearProgressIndicator(
-                progress = { if (state.cells.isEmpty()) 0f else state.masteredCount.toFloat() / state.cells.size },
-                modifier = Modifier.fillMaxWidth(),
-                color = masteryColor(Mastery.MASTERED),
-                // La piste par défaut est verte dans ce thème : une barre à zéro semblait pleine.
-                trackColor = Color(0xFFE4E1DE),
-                drawStopIndicator = {}
+            val total = state.cells.size.coerceAtLeast(1).toFloat()
+            LevelBar(validated = state.validated / total, mastered = state.masteredCount / total)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Validé : retrouvé au moins une fois — c'est ce que compte l'accueil. " +
+                    "Maîtrisé : tient depuis trois semaines.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
@@ -131,6 +132,34 @@ fun CharacterGridScreen(
             }
         }
     }
+}
+
+/**
+ * L'avancement du niveau en deux tons : ce qui est validé, et, plus sombre, ce qui est maîtrisé.
+ *
+ * Deux barres superposées plutôt qu'une : la validée porte la piste, la maîtrisée se pose dessus
+ * sans en avoir. La maîtrisée est bornée par la validée — on ne maîtrise que ce qu'on a validé,
+ * et une case qui dirait le contraire ne ferait que dépasser d'un trait incompréhensible.
+ */
+@Composable
+private fun LevelBar(validated: Float, mastered: Float) = Box(Modifier.fillMaxWidth()) {
+    LinearProgressIndicator(
+        progress = { validated.coerceIn(0f, 1f) },
+        modifier = Modifier.fillMaxWidth(),
+        color = masteryColor(Mastery.MASTERED).copy(alpha = .35f),
+        // La piste par défaut est verte dans ce thème : une barre à zéro semblait pleine.
+        trackColor = masteryColor(Mastery.UNSEEN),
+        gapSize = 0.dp,
+        drawStopIndicator = {}
+    )
+    LinearProgressIndicator(
+        progress = { mastered.coerceIn(0f, validated.coerceIn(0f, 1f)) },
+        modifier = Modifier.fillMaxWidth(),
+        color = masteryColor(Mastery.MASTERED),
+        trackColor = Color.Transparent,
+        gapSize = 0.dp,
+        drawStopIndicator = {}
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
