@@ -172,6 +172,11 @@ class BuildDbTest(unittest.TestCase):
         self.assertIsNone(row[2])
         self.assertIsNone(row[3])
 
+    def test_a_decomposition_with_an_unknown_component_is_not_shown(self):
+        self.assertIsNone(build_db.shown_decomposition("⿻？丨"))
+        self.assertIsNone(build_db.shown_decomposition(None))
+        self.assertEqual("⿰女子", build_db.shown_decomposition("⿰女子"))
+
     def test_glossable_is_stored_as_an_integer_flag(self):
         with self.connect() as connection:
             rows = dict(connection.execute("SELECT id, glossable FROM vocabulary"))

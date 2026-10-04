@@ -90,6 +90,19 @@ def introduction_order(characters, yields, decompositions):
     return ordered
 
 
+def shown_decomposition(decomposition):
+    """La décomposition telle que l'application l'affiche, ou rien.
+
+    Make Me a Hanzi note « ？ » un composant qu'il n'a pas su identifier : 书 y devient « ⿻？丨 ».
+    Montrée telle quelle, elle se lit comme un caractère manquant à l'affichage et n'apprend rien
+    de plus que le radical, affiché à côté. L'ordre d'introduction, lui, garde la décomposition
+    entière : il n'y cherche que les composants connus.
+    """
+    if decomposition is None or "？" in decomposition:
+        return None
+    return decomposition
+
+
 def build_rows(catalog, decompositions=None, sentences=None):
     """Transforme le catalogue JSON en lignes par table, dans un ordre stable."""
     characters = catalog["characters"]
@@ -126,7 +139,7 @@ def build_rows(catalog, decompositions=None, sentences=None):
             "meanings": ";".join(entry["meanings"]),
             "strokeCount": len(entry["strokes"]),
             "radical": decompositions.get(entry["glyph"], {}).get("radical"),
-            "decomposition": decompositions.get(entry["glyph"], {}).get("decomposition"),
+            "decomposition": shown_decomposition(decompositions.get(entry["glyph"], {}).get("decomposition")),
             "introOrder": intro_order[entry["id"]],
         })
         graphics_rows.append({
