@@ -12,6 +12,35 @@ Hanzi Coach fait tracer les caractères au doigt et vérifie chaque trait. Il pl
 
 > **Statut : prototype (v0.1.0).** L’application est fonctionnelle de bout en bout, mais elle n’est pas publiée sur le Play Store, et la base de progression peut encore changer d’une version à l’autre (une sauvegarde JSON permet de conserver sa progression).
 
+## Aperçu
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/accueil.png" width="200" alt="Écran d'accueil : objectif, séance du jour et rythme"><br><sub>Accueil et séance du jour</sub></td>
+    <td align="center"><img src="docs/screenshots/trace-guide.png" width="200" alt="Tracé guidé du caractère 点, trait 6 sur 9"><br><sub>Découverte : tracé guidé</sub></td>
+    <td align="center"><img src="docs/screenshots/ecriture-memoire.png" width="200" alt="Caractère 书 écrit de mémoire à main levée"><br><sub>Révision : écriture de mémoire</sub></td>
+    <td align="center"><img src="docs/screenshots/reconnaissance.png" width="200" alt="Carte de reconnaissance : sens de 天气 parmi quatre"><br><sub>Reconnaissance du sens</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/grille-caracteres.png" width="200" alt="Grille de maîtrise des caractères du HSK 1"><br><sub>Grille de maîtrise</sub></td>
+    <td align="center"><img src="docs/screenshots/progression.png" width="200" alt="Statistiques, activité et charge de révision à venir"><br><sub>Progression et charge à venir</sub></td>
+    <td align="center"><img src="docs/screenshots/hsk-blanc.png" width="200" alt="Question de compréhension d'un HSK blanc chronométré"><br><sub>HSK blanc chronométré</sub></td>
+    <td align="center"><img src="docs/screenshots/hsk-blanc-resultat.png" width="200" alt="Résultat d'un HSK blanc : 87 sur 100"><br><sub>Résultat par partie</sub></td>
+  </tr>
+</table>
+
+<details>
+<summary>Thème sombre</summary>
+<br>
+<table>
+  <tr>
+    <td><img src="docs/screenshots/sombre-accueil.png" width="200" alt="Accueil en thème sombre"></td>
+    <td><img src="docs/screenshots/sombre-caracteres.png" width="200" alt="Grille des caractères en thème sombre"></td>
+    <td><img src="docs/screenshots/sombre-progression.png" width="200" alt="Progression en thème sombre"></td>
+  </tr>
+</table>
+</details>
+
 ## Fonctionnalités
 
 - **Écriture vérifiée trait par trait** : nombre, ordre, direction et géométrie de chaque trait sont contrôlés, en mode guidé ou libre. Un rattrapage manuel couvre les cas où la reconnaissance se trompe.
@@ -32,7 +61,7 @@ Hanzi Coach fait tracer les caractères au doigt et vérifie chaque trait. Il pl
 | **Reconnaissance du tracé** | Comparaison géométrique des traits saisis avec les médianes de Make Me a Hanzi (ordre, sens, position, forme). |
 | **Données** | Pipeline Python reproductible qui fusionne la liste officielle HSK 3.0, le dictionnaire CFDICT et Tatoeba (conversion traditionnel → simplifié, segmentation). Chaque source est épinglée par empreinte SHA-256, et le résultat est compilé en base SQLite au build. |
 | **Persistance** | Deux bases Room (catalogue en lecture seule, progression avec migrations testées) et DataStore pour les réglages. |
-| **Qualité** | 363 tests unitaires JVM, 25 tests instrumentés (requêtes et migrations Room) et 57 tests Python. La CI vérifie que la base embarquée correspond au schéma Room compilé. |
+| **Qualité** | 363 tests unitaires JVM, 25 tests instrumentés (requêtes et migrations Room) et 58 tests Python. La CI vérifie que la base embarquée correspond au schéma Room compilé. |
 | **Build** | Tâche Gradle personnalisée qui génère la base du catalogue avant le packaging, et APK release minifié avec R8. |
 
 ## Stack
