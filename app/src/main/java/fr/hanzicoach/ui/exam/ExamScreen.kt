@@ -1,5 +1,6 @@
 package fr.hanzicoach.ui.exam
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -44,9 +45,17 @@ fun ExamScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel, runId) { viewModel.start(level, runId) }
-    LaunchedEffect(state.decided) { if (state.decided) onClose() }
+    // L'état du modèle, pas celui que l'écran a reçu : rouvert après une décision, l'écran lit
+    // encore `decided` de la copie précédente le temps d'une image, et se refermait aussitôt.
+    LaunchedEffect(state.decided) { if (viewModel.state.value.decided) onClose() }
 
     var confirming by remember { mutableStateOf(false) }
+    // Le retour du téléphone fait ce que fait la flèche : il demande avant d'abandonner une copie
+    // en cours, et ferme le reste. Sans lui, il quittait l'application chronomètre courant.
+    BackHandler {
+        if (state.outcome == null && state.paper?.isEmpty == false) confirming = true
+        else { viewModel.abandon(); onClose() }
+    }
 
     if (state.loading) {
         Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
@@ -170,7 +179,7 @@ fun ExamScreen(
         title = { Text("Abandonner l'examen ?") },
         text = { Text("La copie ne sera pas corrigée et rien ne sera enregistré.") },
         confirmButton = {
-            TextButton(onClick = { confirming = false; onClose() }) { Text("Abandonner") }
+            TextButton(onClick = { confirming = false; viewModel.abandon(); onClose() }) { Text("Abandonner") }
         },
         dismissButton = {
             TextButton(onClick = { confirming = false }) { Text("Continuer l'examen") }

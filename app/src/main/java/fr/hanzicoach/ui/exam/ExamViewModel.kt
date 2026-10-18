@@ -65,6 +65,9 @@ class ExamViewModel(
 
     private var ticker: Job? = null
 
+    /** La composition de la copie : abandonnée pendant qu'elle se fait, elle lançait le chronomètre. */
+    private var composing: Job? = null
+
     /**
      * Quel lancement a déjà été servi.
      *
@@ -79,8 +82,9 @@ class ExamViewModel(
         if (startedRun == runId) return
         startedRun = runId
         ticker?.cancel()
+        composing?.cancel()
         _state.value = ExamUiState()
-        viewModelScope.launch {
+        composing = viewModelScope.launch {
             val paper = exams.composeExam(level)
             _state.value = ExamUiState(
                 loading = false,
@@ -108,6 +112,19 @@ class ExamViewModel(
             }
             if (!_state.value.finished) submit(timedOut = true)
         }
+    }
+
+    /**
+     * Abandonne la copie en cours : rien n'est enregistré, comme le promet l'écran.
+     *
+     * Le modèle survit à l'écran, et son chronomètre avec : sans ceci, la copie abandonnée était
+     * rendue d'office à la fin du temps, et un score de quelques points s'inscrivait parmi les
+     * HSK blancs vingt minutes plus tard.
+     */
+    fun abandon() {
+        composing?.cancel()
+        ticker?.cancel()
+        if (!_state.value.finished) _state.value = ExamUiState()
     }
 
     fun answer(option: Int) {

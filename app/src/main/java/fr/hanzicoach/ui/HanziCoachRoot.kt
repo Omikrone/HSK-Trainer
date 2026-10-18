@@ -1,5 +1,6 @@
 package fr.hanzicoach.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -100,7 +101,12 @@ fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
 
                 stage == Stage.GOAL -> GoalScreen(onContinue = {})
 
-                stage == Stage.TRIAGE -> TriageScreen(onDone = { retriage = false })
+                stage == Stage.TRIAGE -> {
+                    // Relancé depuis les paramètres, le triage se quitte sans rien enregistrer ;
+                    // pendant l'installation, il n'y a rien derrière où revenir.
+                    BackHandler(enabled = retriage && settings!!.triageComplete) { retriage = false }
+                    TriageScreen(onDone = { retriage = false })
+                }
 
                 stage == Stage.DURATION -> DurationScreen(onContinue = {})
 

@@ -1,5 +1,6 @@
 package fr.hanzicoach.ui.session
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Celebration
@@ -38,6 +39,8 @@ fun SessionScreen(
 ) {
     LaunchedEffect(viewModel, runId) { viewModel.start(runId) }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    // Le retour du téléphone quitte la séance comme la croix, au lieu de quitter l'application.
+    BackHandler(onBack = onFinished)
 
     Scaffold(
         topBar = {
