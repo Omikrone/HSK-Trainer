@@ -46,14 +46,19 @@ class ProgressionRepository(
         )
     }
 
+    /**
+     * Les comptes se font par lots : les mots à reconnaître d'un niveau dépassent le millier au
+     * HSK 5 et 6, et SQLite refuse plus de 999 variables jusqu'à Android 11 — la grille de ces
+     * niveaux, ou l'objectif HSK 6 à l'installation, plantaient l'application. Les identifiants
+     * étant distincts, la somme des lots est le compte entier.
+     */
     private suspend fun countValidated(ids: List<String>, skills: Set<Skill>): Int =
-        if (ids.isEmpty()) 0
-        else progress.countValidatedIn(
-            ids, skills.map { it.name }, LearningState.VALIDATED_STABILITY_DAYS
-        )
+        ids.chunked(BOUND_VARIABLES).sumOf { chunk ->
+            progress.countValidatedIn(chunk, skills.map { it.name }, LearningState.VALIDATED_STABILITY_DAYS)
+        }
 
     private suspend fun countStarted(ids: List<String>, skills: Set<Skill>): Int =
-        if (ids.isEmpty()) 0 else progress.countStartedIn(ids, skills.map { it.name })
+        ids.chunked(BOUND_VARIABLES).sumOf { progress.countStartedIn(it, skills.map { skill -> skill.name }) }
 
     /**
      * Combien de mots neufs par jour pour que le vocabulaire d'un niveau s'achève en même temps

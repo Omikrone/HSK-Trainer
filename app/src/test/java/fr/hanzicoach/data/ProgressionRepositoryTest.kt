@@ -3,6 +3,7 @@ package fr.hanzicoach.data
 import fr.hanzicoach.data.catalog.CharacterEntity
 import fr.hanzicoach.data.catalog.CharacterWordEntity
 import fr.hanzicoach.data.progress.LearningStateEntity
+import fr.hanzicoach.data.progress.ProgressDao
 import fr.hanzicoach.data.progress.ReviewEventEntity
 import fr.hanzicoach.data.catalog.VocabularyEntity
 import fr.hanzicoach.domain.ItemType
@@ -10,6 +11,7 @@ import fr.hanzicoach.domain.Phase
 import fr.hanzicoach.domain.Skill
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import java.time.LocalDate
@@ -162,5 +164,36 @@ class ProgressionRepositoryTest {
 
         assertEquals(0, repository.levelStatus(level = 1, goalLevel = 1).written)
         assertEquals(0, repository.goalWorkload(goalLevel = 1).toDiscoverWritten)
+    }
+
+    /**
+     * Le HSK 6 compte plus de mille mots à reconnaître : une seule requête `IN (…)` dépassait les
+     * 999 variables que SQLite accepte jusqu'à Android 11, et l'application plantait.
+     */
+    @Test
+    fun `no count binds more variables than SQLite accepts`() = runTest {
+        val chars = (1..20).map { char(it, level = 6, writeLevel = null) }
+        val pairs = (1..1200).associateWith { listOf(it % 20 + 1, (it + 1) % 20 + 1) }
+        val catalog = FakeCatalogDao(
+            characters = chars,
+            vocabulary = pairs.map { (n, c) -> word(n, c, level = 6) },
+            links = pairs.flatMap { (n, c) -> links(n, c) }
+        )
+        val fake = FakeProgressDao()
+        var widest = 0
+        val bounded = object : ProgressDao by fake {
+            override suspend fun countValidatedIn(ids: List<String>, skills: List<String>, minStability: Double): Int {
+                widest = maxOf(widest, ids.size + skills.size + 1)
+                return fake.countValidatedIn(ids, skills, minStability)
+            }
+
+            override suspend fun countStartedIn(ids: List<String>, skills: List<String>): Int {
+                widest = maxOf(widest, ids.size + skills.size)
+                return fake.countStartedIn(ids, skills)
+            }
+        }
+        val workload = ProgressionRepository(catalog, bounded).goalWorkload(6)
+        assertTrue("variables d'une seule requête : $widest", widest <= 999)
+        assertEquals(1200, workload.remainingWords)
     }
 }

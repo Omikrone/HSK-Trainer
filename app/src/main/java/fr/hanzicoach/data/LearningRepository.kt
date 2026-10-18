@@ -252,7 +252,9 @@ class LearningRepository(
         // Jusqu'où le standard sera-t-il suivi : c'est l'objectif qui le dit, et c'est ce qui
         // décide, caractère par caractère, si le programme en demande le tracé (voir [HskDemand]).
         val horizon = HskDemand.horizon(day.settings.goalLevel)
-        val refById = (if (pending.isEmpty()) emptyList() else catalog.refsFor(pending)).associateBy { it.id }
+        // Un triage relancé niveau après niveau peut laisser plus de mille déclarations en
+        // attente : au-delà de 999 variables, SQLite refuse la requête jusqu'à Android 11.
+        val refById = pending.chunked(BOUND_VARIABLES).flatMap { catalog.refsFor(it) }.associateBy { it.id }
         val unverified = claims.mapNotNull { claim ->
             val ref = refById[claim.charId] ?: return@mapNotNull null
             ClaimedCharacter(
@@ -687,9 +689,6 @@ class LearningRepository(
     private companion object {
         const val PAGE = 100
 
-        /** Ce qu'une requête `IN (…)` accepte de variables sans risque, minSdk 26 compris. */
-        const val BOUND_VARIABLES = 500
-
         /**
          * Fenêtre sur laquelle la réussite est mesurée.
          *
@@ -773,3 +772,9 @@ internal fun CharacterRefRow.toDomain() = CharacterRef(id, level, writeLevel, in
 internal fun WordRefRow.toDomain() = WordRef(id, level, charCount, written)
 
 internal fun SentenceRefRow.toDomain() = SentenceRef(id, level)
+
+/**
+ * Ce qu'une requête `IN (…)` accepte de variables sans risque, minSdk 26 compris : SQLite en
+ * refuse plus de 999 avant sa version 3.32, celle d'Android 11 et des précédents.
+ */
+internal const val BOUND_VARIABLES = 500
