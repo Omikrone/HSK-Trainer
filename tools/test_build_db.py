@@ -15,7 +15,7 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import build_db  # noqa: E402
 
-SCHEMA = pathlib.Path(__file__).resolve().parents[1] / "app/schemas/fr.hanzicoach.data.catalog.CatalogDatabase/4.json"
+SCHEMA = pathlib.Path(__file__).resolve().parents[1] / "app/schemas/fr.hanzicoach.data.catalog.CatalogDatabase/7.json"
 
 
 def tiny_catalog():

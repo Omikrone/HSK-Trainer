@@ -15,6 +15,7 @@ import hashlib
 import json
 import pathlib
 import re
+import unicodedata
 import urllib.request
 
 HAN = re.compile(r"[㐀-鿿]")
@@ -49,6 +50,29 @@ def simplify(sentences):
 
     converter = OpenCC("t2s")
     return {key: converter.convert(text) for key, text in sentences.items()}
+
+
+def clean(text):
+    """Retire les caractères de mise en forme invisibles (espace sans chasse, trait d'union
+    conditionnel) : ils ne se voient pas, ne se tapent pas, et décalaient le trou de la phrase."""
+    return "".join(c for c in text if unicodedata.category(c) != "Cf").strip()
+
+
+def vocabulary_index(catalog):
+    """Les mots du catalogue par leur écriture, l'homographe du plus bas niveau en premier.
+
+    Plusieurs entrées s'écrivent pareil — 看 kàn au HSK 1 et 看 kān au HSK 5, 会, 点, 还… Indexées
+    telles quelles, c'était la dernière lue qui gagnait : toutes les phrases contenant 看
+    l'attribuaient au HSK 5 et ne se débloquaient qu'une fois ce mot-là appris. Faute de savoir
+    laquelle des lectures la phrase emploie, on retient celle qu'un apprenant rencontre d'abord,
+    qui est aussi de loin la plus courante.
+    """
+    words = {}
+    for entry in catalog["vocabulary"]:
+        known = words.get(entry["hanzi"])
+        if known is None or entry["level"] < known["level"]:
+            words[entry["hanzi"]] = entry
+    return words
 
 
 def bare(text):
@@ -138,7 +162,7 @@ def build(links_blob, cmn_blob, fra_blob, catalog):
     linked = {key: chinese[key] for key in translation}
     converted = simplify(linked)
 
-    words = {entry["hanzi"]: entry for entry in catalog["vocabulary"]}
+    words = vocabulary_index(catalog)
     characters = {entry["glyph"]: entry for entry in catalog["characters"]}
     longest = max(len(hanzi) for hanzi in words)
 
@@ -149,7 +173,7 @@ def build(links_blob, cmn_blob, fra_blob, catalog):
     seen = set()
 
     for key in sorted(translation, key=int):
-        text = converted[key].strip()
+        text = clean(converted[key])
         if FOREIGN.search(text):
             rejected["caractères étrangers"] += 1
             continue
@@ -159,34 +183,59 @@ def build(links_blob, cmn_blob, fra_blob, catalog):
             rejected["déjà vue"] += 1
             continue
         seen.add(bare(text))
-        found = segment(text, words, characters, longest)
-        if found is None:
-            rejected["hors catalogue"] += 1
+        sentence = annotate(f"sent-{key}", text, clean(french[translation[key]]), words, characters, longest)
+        if isinstance(sentence, str):
+            rejected[sentence] += 1
             continue
-        # Une seule unité ferait un trou de la taille de la phrase : il n'y aurait plus de
-        # contexte, donc plus d'exercice.
-        if len(found) < 2:
-            rejected["trop courte"] += 1
-            continue
-        level = max(entry["level"] for entry, _, _ in found)
-        chosen = choose_blank(found, level)
-        if chosen is None:
-            rejected["sans mot"] += 1
-            continue
-        blank, start, size = chosen
-        sentences.append({
-            "id": f"sent-{key}",
-            "hanzi": text,
-            "french": french[translation[key]],
-            "level": level,
-            "blankVocabId": blank["id"],
-            "blankStart": start,
-            "blankLength": size,
-            # Caractères et mots mêlés : c'est ce que la phrase demande de connaître pour être
-            # lisible, et l'application les désigne des deux côtés par le même `itemId`.
-            "items": [entry["id"] for entry, _, _ in found],
-        })
+        sentences.append(sentence)
     return sentences, counts, rejected
+
+
+def annotate(identifier, text, translation, words, characters, longest):
+    """La phrase jouable, ou la raison de son refus."""
+    found = segment(text, words, characters, longest)
+    if found is None:
+        return "hors catalogue"
+    # Une seule unité ferait un trou de la taille de la phrase : il n'y aurait plus de
+    # contexte, donc plus d'exercice.
+    if len(found) < 2:
+        return "trop courte"
+    level = max(entry["level"] for entry, _, _ in found)
+    chosen = choose_blank(found, level)
+    if chosen is None:
+        return "sans mot"
+    blank, start, size = chosen
+    return {
+        "id": identifier,
+        "hanzi": text,
+        "french": translation,
+        "level": level,
+        "blankVocabId": blank["id"],
+        "blankStart": start,
+        "blankLength": size,
+        # Caractères et mots mêlés : c'est ce que la phrase demande de connaître pour être
+        # lisible, et l'application les désigne des deux côtés par le même `itemId`.
+        "items": [entry["id"] for entry, _, _ in found],
+    }
+
+
+def rebuild(existing, catalog):
+    """Réannote un corpus déjà extrait contre le catalogue, sans rien retélécharger.
+
+    La segmentation, le niveau et le trou ne dépendent que du texte de la phrase et du
+    catalogue : quand c'est la façon de les calculer qui change, le texte déjà retenu suffit, et
+    la régénération n'a besoin ni du réseau ni d'opencc. Une phrase que le catalogue ne permet
+    plus de jouer est écartée.
+    """
+    words = vocabulary_index(catalog)
+    characters = {entry["glyph"]: entry for entry in catalog["characters"]}
+    longest = max(len(hanzi) for hanzi in words)
+    sentences = []
+    for row in existing["sentences"]:
+        sentence = annotate(row["id"], clean(row["hanzi"]), clean(row["french"]), words, characters, longest)
+        if not isinstance(sentence, str):
+            sentences.append(sentence)
+    return {**existing, "sentences": sentences}
 
 
 def main():
@@ -196,7 +245,17 @@ def main():
     parser.add_argument("--french", default="https://downloads.tatoeba.org/exports/per_language/fra/fra_sentences.tsv.bz2")
     parser.add_argument("--catalog", default="data/catalog-v1.json", type=pathlib.Path)
     parser.add_argument("--output", required=True, type=pathlib.Path)
+    parser.add_argument("--rebuild", action="store_true",
+                        help="réannoter le corpus déjà présent dans --output, sans télécharger")
     args = parser.parse_args()
+
+    if args.rebuild:
+        catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
+        existing = json.loads(args.output.read_text(encoding="utf-8"))
+        output = rebuild(existing, catalog)
+        args.output.write_text(json.dumps(output, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        print(f"{len(output['sentences'])} phrases réannotées sur {len(existing['sentences'])}")
+        return
 
     blobs = {name: read(value) for name, value in
              (("links", args.links), ("chinese", args.chinese), ("french", args.french))}

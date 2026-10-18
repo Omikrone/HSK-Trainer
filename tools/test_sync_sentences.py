@@ -60,6 +60,24 @@ class SegmentationTest(unittest.TestCase):
         self.assertEqual(["vocab-1", "vocab-3"], [entry["id"] for entry, _, _ in found])
 
 
+class HomographTest(unittest.TestCase):
+    def test_the_lowest_level_homograph_is_the_one_a_sentence_names(self):
+        # 看 kàn est au HSK 1, 看 kān au HSK 5 : rattachée au second parce qu'il était lu en
+        # dernier, toute phrase contenant 看 attendait le HSK 5.
+        entries = {"vocabulary": [
+            {"id": "vocab-kan1", "hanzi": "看", "level": 1},
+            {"id": "vocab-kan5", "hanzi": "看", "level": 5},
+            {"id": "vocab-hui3", "hanzi": "会", "level": 3},
+            {"id": "vocab-hui1", "hanzi": "会", "level": 1},
+        ]}
+        words = sync_sentences.vocabulary_index(entries)
+        self.assertEqual("vocab-kan1", words["看"]["id"])
+        self.assertEqual("vocab-hui1", words["会"]["id"])
+
+    def test_invisible_formatting_is_removed(self):
+        self.assertEqual("我们走吧。", sync_sentences.clean("我们\u200b走\u00ad吧。 "))
+
+
 class BlankChoiceTest(unittest.TestCase):
     def setUp(self):
         entries = catalog()

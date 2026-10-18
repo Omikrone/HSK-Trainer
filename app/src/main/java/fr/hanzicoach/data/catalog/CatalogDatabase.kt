@@ -502,7 +502,7 @@ interface CatalogDao {
         CharacterEntity::class, CharacterGraphicsEntity::class, VocabularyEntity::class,
         CharacterWordEntity::class, SentenceEntity::class, SentenceItemEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class CatalogDatabase : RoomDatabase() {
