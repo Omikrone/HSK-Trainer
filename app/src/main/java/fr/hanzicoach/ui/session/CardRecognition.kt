@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -37,15 +38,15 @@ import fr.hanzicoach.ui.tonedPinyin
 @Composable
 internal fun RecognitionCardContent(loaded: RecognitionCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
     val key = "${index}:${loaded.card.itemId}:${loaded.card.phase}"
-    var rejected by remember(key) { mutableStateOf(emptySet<String>()) }
-    var solved by remember(key) { mutableStateOf(false) }
-    var revealed by remember(key) { mutableStateOf(false) }
+    var rejected by rememberSaveable(key) { mutableStateOf(emptySet<String>()) }
+    var solved by rememberSaveable(key) { mutableStateOf(false) }
+    var revealed by rememberSaveable(key) { mutableStateOf(false) }
     // Une carte qui enseigne se joue en deux temps, comme la découverte d'un tracé : on montre
     // d'abord, on demande ensuite. Sans ce premier temps, découvrir un caractère par la
     // reconnaissance revenait à le faire deviner — la carte n'avait jamais rien montré.
-    var teaching by remember(key) { mutableStateOf(loaded.card.phase.teaches) }
+    var teaching by rememberSaveable(key) { mutableStateOf(loaded.card.phase.teaches) }
     // Les propositions attendent qu'on les demande : voir l'en-tête.
-    var showOptions by remember(key) { mutableStateOf(false) }
+    var showOptions by rememberSaveable(key) { mutableStateOf(false) }
     val answered = solved || revealed
 
     Column(

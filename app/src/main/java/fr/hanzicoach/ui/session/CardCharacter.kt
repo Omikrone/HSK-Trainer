@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -30,18 +31,18 @@ internal fun CharacterCardContent(loaded: CharacterCard, index: Int, mode: Sessi
     // avant de demander » : un ré-enseignement remontre lui aussi le modèle avant de le réclamer.
     val teaches = loaded.card.phase.teaches
 
-    var stage by remember(key) { mutableStateOf(if (teaches) DiscoveryStage.TRACE else DiscoveryStage.FREE) }
-    var progress by remember(key) { mutableStateOf(StrokeProgress(0, loaded.detail.strokeCount)) }
-    var revealed by remember(key) { mutableStateOf(false) }
+    var stage by rememberSaveable(key) { mutableStateOf(if (teaches) DiscoveryStage.TRACE else DiscoveryStage.FREE) }
+    var progress by rememberSaveable(key) { mutableStateOf(StrokeProgress(0, loaded.detail.strokeCount)) }
+    var revealed by rememberSaveable(key) { mutableStateOf(false) }
 
     // Écriture de mémoire : le caractère entier se trace sans être interrompu, puis se vérifie
     // d'un coup. On retient le dernier verdict et le nombre de vérifications ratées — c'est ce
     // dernier, et lui seul, qui mesure la difficulté de la carte.
     val writing = rememberFreeWriteState(key)
-    var verdict by remember(key) { mutableStateOf<CharacterVerdict?>(null) }
-    var failedChecks by remember(key) { mutableIntStateOf(0) }
+    var verdict by rememberSaveable(key) { mutableStateOf<CharacterVerdict?>(null) }
+    var failedChecks by rememberSaveable(key) { mutableIntStateOf(0) }
     // Le caractère a été validé à la main, la reconnaissance ayant refusé un tracé juste.
-    var overridden by remember(key) { mutableStateOf(false) }
+    var overridden by rememberSaveable(key) { mutableStateOf(false) }
     val tracing = stage == DiscoveryStage.TRACE
     val answered = !tracing && (verdict is CharacterVerdict.Accepted || revealed || overridden)
     // Le modèle ne revient qu'une fois l'utilisateur visiblement bloqué, et compte alors comme

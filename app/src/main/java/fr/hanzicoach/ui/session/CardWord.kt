@@ -5,6 +5,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -42,15 +44,17 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun WordCardContent(loaded: WordCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
     val key = "${index}:${loaded.card.itemId}:${loaded.card.phase}"
-    var stage by remember(key) {
+    var stage by rememberSaveable(key) {
         mutableStateOf(if (loaded.card.phase.teaches) DiscoveryStage.TRACE else DiscoveryStage.FREE)
     }
-    var boxIndex by remember(key) { mutableIntStateOf(0) }
-    var failedChecks by remember(key) { mutableIntStateOf(0) }
-    var revealed by remember(key) { mutableStateOf(false) }
-    var progress by remember(key) { mutableStateOf(StrokeProgress(0, 0)) }
+    var boxIndex by rememberSaveable(key) { mutableIntStateOf(0) }
+    var failedChecks by rememberSaveable(key) { mutableIntStateOf(0) }
+    var revealed by rememberSaveable(key) { mutableStateOf(false) }
+    var progress by rememberSaveable(key) { mutableStateOf(StrokeProgress(0, 0)) }
     // Les cases où l'on s'est trompé : ce sont elles, et pas le mot entier, qu'on aura à repasser.
-    val missed = remember(key) { mutableStateListOf<Int>() }
+    val missed = rememberSaveable(key, saver = listSaver(save = { it.toList() }, restore = { it.toMutableStateList() })) {
+        mutableStateListOf<Int>()
+    }
 
     val tracing = stage == DiscoveryStage.TRACE
     val answered = !tracing && (boxIndex >= loaded.boxes.size || revealed)
@@ -197,8 +201,8 @@ private fun WordBoxWriter(
     onOverridden: (Int) -> Unit
 ) {
     val writing = rememberFreeWriteState(key)
-    var verdict by remember(key) { mutableStateOf<CharacterVerdict?>(null) }
-    var failures by remember(key) { mutableIntStateOf(0) }
+    var verdict by rememberSaveable(key) { mutableStateOf<CharacterVerdict?>(null) }
+    var failures by rememberSaveable(key) { mutableIntStateOf(0) }
     val modelGiven = failures >= MODEL_AFTER_FAILED_CHECKS
 
     FreeWriteCanvas(

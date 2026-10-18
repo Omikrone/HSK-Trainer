@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextRange
@@ -36,20 +37,20 @@ internal fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode
     val key = "${index}:${loaded.card.itemId}:${loaded.card.phase}"
     // Le texte est tenu avec son curseur, et non seul : le pavé de tons accentue la syllabe que
     // le curseur désigne, ce qu'un simple `String` ne permet pas de savoir.
-    var typed by remember(key) { mutableStateOf(TextFieldValue()) }
-    var attempts by remember(key) { mutableIntStateOf(0) }
+    var typed by rememberSaveable(key, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    var attempts by rememberSaveable(key) { mutableIntStateOf(0) }
     // Les essais où seul le ton manquait sont comptés à part : ce n'est pas la même erreur, et la
     // note ne doit pas la facturer au même prix (voir [Attempt.toneSlips]).
-    var toneSlips by remember(key) { mutableIntStateOf(0) }
-    var verdict by remember(key) { mutableStateOf<PinyinVerdict?>(null) }
-    var revealed by remember(key) { mutableStateOf(false) }
+    var toneSlips by rememberSaveable(key) { mutableIntStateOf(0) }
+    var verdict by rememberSaveable(key) { mutableStateOf<PinyinVerdict?>(null) }
+    var revealed by rememberSaveable(key) { mutableStateOf(false) }
     // La lecture a été trouvée au moins une fois, le ton fût-il resté faux : c'est ce qui empêche
     // la carte de retomber à « à revoir » quand elle se termine par un abandon ou par un essai de
     // trop (voir [Attempt.readingFound]).
-    var readingFound by remember(key) { mutableStateOf(false) }
+    var readingFound by rememberSaveable(key) { mutableStateOf(false) }
     // La correction ne connaît que les lectures du catalogue : celle qu'elle refuse à tort se
     // rattrape à la main, comme un tracé refusé à tort.
-    var overridden by remember(key) { mutableStateOf(false) }
+    var overridden by rememberSaveable(key) { mutableStateOf(false) }
     val solved = verdict == PinyinVerdict.Correct || overridden
     val answered = solved || revealed
 

@@ -1,12 +1,13 @@
 package fr.hanzicoach.domain
 
+import java.io.Serializable
 import kotlin.math.max
 
 /** Point en coordonnées normalisées : (0,0) en haut à gauche, (1,1) en bas à droite. */
 data class Point(val x: Float, val y: Float)
 
 /** Verdict rendu sur un trait, au moment où le doigt se lève. */
-sealed interface StrokeVerdict {
+sealed interface StrokeVerdict : Serializable {
     /** Le trait attendu a été tracé correctement. */
     data object Accepted : StrokeVerdict
 

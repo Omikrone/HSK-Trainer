@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -27,13 +28,13 @@ import fr.hanzicoach.domain.AnswerNormalizer
 @Composable
 internal fun ClozeCardContent(loaded: ClozeCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
     val key = "${index}:${loaded.card.itemId}:${loaded.card.phase}"
-    var typed by remember(key) { mutableStateOf("") }
-    var attempts by remember(key) { mutableIntStateOf(0) }
-    var solved by remember(key) { mutableStateOf(false) }
-    var revealed by remember(key) { mutableStateOf(false) }
+    var typed by rememberSaveable(key) { mutableStateOf("") }
+    var attempts by rememberSaveable(key) { mutableIntStateOf(0) }
+    var solved by rememberSaveable(key) { mutableStateOf(false) }
+    var revealed by rememberSaveable(key) { mutableStateOf(false) }
     // Le trou n'accepte qu'un mot, la langue en accepte parfois deux : le rattrapage manuel est
     // la seule réponse honnête à une phrase où l'on avait raison autrement.
-    var overridden by remember(key) { mutableStateOf(false) }
+    var overridden by rememberSaveable(key) { mutableStateOf(false) }
     val answered = solved || revealed
 
     Column(

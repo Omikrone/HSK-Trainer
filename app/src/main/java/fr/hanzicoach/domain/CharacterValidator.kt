@@ -1,10 +1,12 @@
 package fr.hanzicoach.domain
 
+import java.io.Serializable
+
 import kotlin.math.max
 import kotlin.math.min
 
 /** Verdict rendu sur un caractère tracé d'un bout à l'autre, au moment où on demande à vérifier. */
-sealed interface CharacterVerdict {
+sealed interface CharacterVerdict : Serializable {
 
     /**
      * Le caractère ressemble assez au modèle.

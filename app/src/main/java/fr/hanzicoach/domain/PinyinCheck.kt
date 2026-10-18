@@ -1,9 +1,10 @@
 package fr.hanzicoach.domain
 
+import java.io.Serializable
 import java.text.Normalizer
 
 /** Verdict rendu sur une prononciation saisie au clavier. */
-sealed interface PinyinVerdict {
+sealed interface PinyinVerdict : Serializable {
     /** La syllabe et le ton sont bons. */
     data object Correct : PinyinVerdict
 

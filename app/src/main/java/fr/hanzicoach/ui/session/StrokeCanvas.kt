@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -54,7 +55,7 @@ data class StrokeProgress(
     val strokeIndex: Int,
     val total: Int,
     val lastVerdict: StrokeVerdict? = null
-) {
+) : java.io.Serializable {
     val isComplete: Boolean get() = strokeIndex >= total
 }
 
@@ -95,8 +96,10 @@ fun StrokeCanvas(
     val outlines = remember(strokesJson) { parseOutlines(strokesJson) }
     val haptics = LocalHapticFeedback.current
 
-    var completed by remember(mediansJson, attemptKey) { mutableIntStateOf(0) }
-    var verdict by remember(mediansJson, attemptKey) { mutableStateOf<StrokeVerdict?>(null) }
+    // Gardés à la rotation, comme l'avancement que la carte en tient : sans quoi la carte se
+    // croyait à son troisième trait sur un canevas revenu au premier.
+    var completed by rememberSaveable(mediansJson, attemptKey) { mutableIntStateOf(0) }
+    var verdict by rememberSaveable(mediansJson, attemptKey) { mutableStateOf<StrokeVerdict?>(null) }
     var settling by remember(mediansJson, attemptKey) { mutableStateOf<SettlingStroke?>(null) }
     val current = remember(mediansJson, attemptKey) { mutableStateListOf<Point>() }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
