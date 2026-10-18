@@ -181,7 +181,7 @@
     "voir",
     "rencontrer"
   ],
-  "看": [
+  "看|kàn": [
     "regarder",
     "voir",
     "lire"
@@ -293,5 +293,82 @@
   "有点儿": [
     "un peu (trop)",
     "quelque peu"
+  ],
+  "论": [
+    "discuter",
+    "débattre",
+    "théorie",
+    "opinion"
+  ],
+  "佛": [
+    "Bouddha",
+    "bouddhisme"
+  ],
+  "华": [
+    "splendide",
+    "magnifique",
+    "Chine",
+    "chinois"
+  ],
+  "只|zhi1": [
+    "classificateur (animaux, objets d'une paire)"
+  ],
+  "只|zhī": [
+    "classificateur (animaux, objets d'une paire)"
+  ],
+  "辆": [
+    "classificateur (véhicules)"
+  ],
+  "棵": [
+    "classificateur (arbres, plantes)"
+  ],
+  "趟": [
+    "classificateur (trajets, allers-retours)"
+  ],
+  "艘": [
+    "classificateur (navires)"
+  ],
+  "不": [
+    "ne... pas",
+    "non",
+    "particule interrogative en fin de phrase"
+  ],
+  "所": [
+    "place",
+    "endroit",
+    "institut",
+    "office",
+    "en réalité",
+    "classificateur (bâtiments, écoles)",
+    "particule introduisant une proposition relative",
+    "particule de l'agent du passif (registre écrit)"
+  ],
+  "台": [
+    "Taiwan (abr.)",
+    "terrasse",
+    "tribune",
+    "estrade",
+    "scène",
+    "classificateur (machines, téléviseurs, ordinateurs…)"
+  ],
+  "副": [
+    "adjoint",
+    "vice-",
+    "sous-",
+    "paire",
+    "jeu",
+    "classificateur (paires, jeux de cartes, expressions du visage)"
+  ],
+  "拨": [
+    "remuer",
+    "pousser",
+    "allouer",
+    "composer un numéro de téléphone",
+    "classificateur (groupes, lots)"
+  ],
+  "看|kān": [
+    "surveiller",
+    "garder",
+    "veiller sur"
   ]
 }

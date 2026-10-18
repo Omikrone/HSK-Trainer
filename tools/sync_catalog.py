@@ -55,13 +55,57 @@ def dictionary(data: bytes):
         if not match: continue
         simplified, pinyin, definitions = match.groups()
         meanings = []
-        for definition in definitions.split("/"):
-            definition = re.sub(r"\(classif[^)]*\)", "classificateur", definition, flags=re.I)
+        for definition in split_definitions(definitions):
+            definition = classifier(definition)
             definition = re.sub(r"\(part\)", "particule", definition, flags=re.I)
             cleaned = re.sub(r"\s*\((?:n\.v\.|adj|adv|v|n|prop|expr|prép)[^)]*\)\s*", " ", definition, flags=re.I).strip(" ,;")
             if cleaned and cleaned not in meanings: meanings.append(cleaned)
         if meanings: result.setdefault(simplified, []).append((pinyin, meanings))
     return result
+
+def split_definitions(definitions):
+    """Les définitions d'une entrée, séparées par « / » — mais pas à l'intérieur d'une parenthèse.
+
+    CFDICT écrit « (classif. pour certaines machines, grues/ordinateurs...) » : coupée sur chaque
+    barre, la parenthèse devenait deux sens illisibles, l'un ouvert, l'autre fermé.
+    """
+    parts, depth, current = [], 0, []
+    for character in definitions:
+        if character == "/" and depth == 0:
+            parts.append("".join(current)); current = []
+            continue
+        depth += {"(": 1, ")": -1}.get(character, 0)
+        depth = max(depth, 0)
+        current.append(character)
+    parts.append("".join(current))
+    return parts
+
+
+def classifier(definition):
+    """« (classif. pour les arbres) » devient « classificateur (pour les arbres) ».
+
+    Réduite au seul mot « classificateur », la mention perdait ce qu'elle classe : 棵 et 趟
+    portaient la même glose, et la reconnaissance offrait deux bonnes réponses.
+    """
+    match = re.search(r"\(classif\.?\s*", definition, flags=re.I)
+    if not match: return definition
+    depth, end = 1, match.end()
+    while end < len(definition) and depth:
+        depth += {"(": 1, ")": -1}.get(definition[end], 0)
+        end += 1
+    inner = definition[match.end():end - 1 if depth == 0 else end].strip(" :,;")
+    label = f"classificateur ({inner})" if inner else "classificateur"
+    return definition[:match.start()] + label + definition[end:]
+
+
+def correction(corrections, hanzi, pinyin):
+    """La correction d'un caractère ou d'un mot : celle de sa lecture d'abord, « 只|zhī ».
+
+    Une correction indexée par la seule écriture vaut pour tous les homographes — 只 zhī,
+    classificateur, et 只 zhǐ, « seulement » — ; la lecture permet de n'en viser qu'un.
+    """
+    return corrections.get(f"{hanzi}|{pinyin}") or corrections.get(hanzi)
+
 
 def choose(candidates, readings):
     """L'entrée CFDICT dont la lecture est celle qu'enseigne le HSK, à défaut la première.
@@ -80,7 +124,9 @@ def choose(candidates, readings):
     for group in readings:
         match = next((entry for entry in candidates if canonical(entry[0]) in group), None)
         if match: return match
-    return candidates[0]
+    # Une entrée en majuscule est un nom propre — 华 `Hua4` « Mont Hua », 论 `Lun2` « Analectes » :
+    # le premier venu du dictionnaire, mais jamais le sens qu'on enseigne.
+    return next((entry for entry in candidates if not entry[0][:1].isupper()), candidates[0])
 
 def main():
     parser = argparse.ArgumentParser()
@@ -135,7 +181,7 @@ def main():
         by_level = readings_of.get(glyph, {})
         groups = [{canonical(forced)}] if forced else [by_level[key] for key in sorted(by_level)]
         entry = choose(french.get(glyph, []), groups)
-        meanings = corrections.get(glyph) or (entry[1] if entry else None)
+        meanings = correction(corrections, glyph, forced or (entry[0] if entry else None)) or (entry[1] if entry else None)
         if not graphic or not graphic.get("strokes") or len(graphic.get("medians", [])) != len(graphic["strokes"]): raise SystemExit(f"graphisme invalide: {glyph}")
         pinyin = forced or (entry[0] if entry else None)
         if not pinyin or not meanings: raise SystemExit(f"pinyin/définition caractère manquant: {glyph}")
@@ -148,7 +194,7 @@ def main():
         if hsk_level is None or not raw_word: continue
         word = re.sub(r"\d+$", "", raw_word)
         entry = choose(french.get(word, []), [{canonical(part) for part in (row.get("pinyin") or "").split("/")}])
-        meanings = corrections.get(word) or (entry[1] if entry else None)
+        meanings = correction(corrections, word, row.get("pinyin")) or (entry[1] if entry else None)
         identifier = f"vocab-hsk-{row['id']}"
         if identifier in ids: raise SystemExit(f"identifiant dupliqué: {identifier}")
         ids.add(identifier)
