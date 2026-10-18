@@ -74,6 +74,7 @@ class StrokeValidator(
         val endpointTolerance = max(floor, length * endpointFactor)
         val shapeTolerance = max(floor, length * shapeFactor)
         return endpointDistance(target, drawn) <= endpointTolerance &&
-            shapeDistance(target, drawn) <= shapeTolerance
+            shapeDistance(target, drawn) <= shapeTolerance &&
+            coversLength(target, drawn, floor)
     }
 }

@@ -106,6 +106,7 @@ class CharacterValidator(
 
     /** Ressemblance d'un trait à un modèle : 1 dessus, 0 à la tolérance, jamais négative. */
     private fun similarity(target: List<Point>, drawn: List<Point>): Float {
+        if (!coversLength(target, drawn, floor)) return 0f
         val tolerance = max(floor, polylineLength(target) * shapeFactor)
         return (1f - shapeDistance(target, drawn) / tolerance).coerceIn(0f, 1f)
     }

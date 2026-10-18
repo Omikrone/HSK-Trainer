@@ -1,6 +1,7 @@
 package fr.hanzicoach.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -66,6 +67,25 @@ class StrokeValidatorTest {
         // ce quart de trait passerait pour un trait complet.
         val drawn = sample(Point(.1f, .5f), Point(.3f, .5f))
         assertEquals(StrokeVerdict.TooFar, validator.validate(listOf(horizontal), 0, drawn))
+    }
+
+    /** Médiane réelle de 一 (Make Me a Hanzi), dont les sommets ne sont pas également répartis. */
+    private val yi = listOf(
+        listOf(121 to 393, 193 to 372, 417 to 402, 827 to 434, 920 to 401)
+            .map { (x, y) -> Point(x / 1024f, (900 - y) / 1024f) }
+    )
+
+    private fun segment(from: Point, to: Point, steps: Int = 20) =
+        (0..steps).map { Point(from.x + (to.x - from.x) * it / steps, from.y + (to.y - from.y) * it / steps) }
+
+    @Test
+    fun `half of a long stroke is not the stroke`() {
+        val start = yi[0].first()
+        val end = yi[0].last()
+        val half = segment(start, Point(start.x + (end.x - start.x) * .55f, .49f))
+        assertNotEquals(StrokeVerdict.Accepted, StrokeValidator().validate(yi, 0, half))
+        // Le trait entier, lui, passe toujours.
+        assertEquals(StrokeVerdict.Accepted, StrokeValidator().validate(yi, 0, segment(start, end)))
     }
 
     @Test

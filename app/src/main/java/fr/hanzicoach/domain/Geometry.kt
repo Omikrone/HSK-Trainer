@@ -31,6 +31,22 @@ internal fun shapeDistance(target: List<Point>, drawn: List<Point>): Float {
     return maxOf(outward, inward)
 }
 
+/**
+ * Le geste couvre-t-il assez du trait attendu ?
+ *
+ * La symétrie de [shapeDistance] ne suffit pas : la moyenne se calcule sur les sommets de la
+ * médiane, répartis inégalement, et un trait de 一 coupé à la moitié restait sous la tolérance.
+ * Un trait court — un point, un crochet — en est dispensé : son tracé se juge sur la forme, et
+ * un doigt qui le dépasse ou s'arrête un peu avant ne dit rien de la mémoire.
+ */
+internal fun coversLength(target: List<Point>, drawn: List<Point>, floor: Float): Boolean {
+    val expected = polylineLength(target)
+    return expected <= floor || polylineLength(drawn) >= expected * MIN_LENGTH_RATIO
+}
+
+/** Part du trait attendu qu'un geste doit au moins parcourir. */
+private const val MIN_LENGTH_RATIO = .6f
+
 internal fun pointToPolyline(point: Point, line: List<Point>): Float {
     if (line.size == 1) return distance(point, line.first())
     return line.zipWithNext().minOf { (a, b) -> distanceToSegment(point, a, b) }
