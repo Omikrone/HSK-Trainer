@@ -160,4 +160,32 @@ class ExamComposerTest {
         assertEquals(60, outcome.score)
         assertTrue(outcome.passed)
     }
+
+    /** Tatoeba traduit souvent pareil des phrases sans rien en commun : « Merci. », « Allons-y ! ». */
+    private fun sharedTranslations(): List<ExamSentence> = (0 until 40).map { i ->
+        ExamSentence(
+            id = "s$i", hanzi = "句$i", french = "traduction ${i % 8}",
+            blankStart = 0, blankLength = 1, blankWord = "句", items = setOf("item-$i")
+        )
+    }
+
+    @Test
+    fun `the right translation is never offered twice`() {
+        for (seed in 1..50) {
+            val paper = ExamComposer.compose(1, sharedTranslations(), emptyList(), Random(seed))
+            paper.questions.filter { it.part == ExamPart.TRANSLATION }
+                .forEach { assertEquals(it.options.size, it.options.distinct().size) }
+        }
+    }
+
+    @Test
+    fun `a false statement never shows the sentence's own translation`() {
+        val bySource = sharedTranslations().associateBy { it.id }
+        for (seed in 1..50) {
+            val paper = ExamComposer.compose(1, sharedTranslations(), emptyList(), Random(seed))
+            paper.questions.filter { it.part == ExamPart.TRUE_FALSE && it.answerIndex == 1 }.forEach {
+                assertFalse(it.prompt.endsWith("« ${bySource.getValue(it.sourceId).french} »"))
+            }
+        }
+    }
 }

@@ -225,6 +225,10 @@ object ExamComposer {
                 .filter { it.items.isNotEmpty() && sentence.items.isNotEmpty() }
                 .filter { (it.items intersect sentence.items).isEmpty() }
                 .map { it.french }
+                // Deux phrases sans objet commun peuvent se traduire pareil — « Merci. », « Allons-y ! »
+                // sont fréquents —, et la bonne réponse apparaissait alors deux fois, la seconde
+                // comptée fausse.
+                .filter { it != sentence.french }
                 .distinct()
                 .take(DECOY_LOOKUP)
                 .toList()
@@ -261,6 +265,8 @@ object ExamComposer {
         .filter { it.id != sentence.id && it.id !in used }
         .filter { it.items.isNotEmpty() && sentence.items.isNotEmpty() }
         .filter { (it.items intersect sentence.items).isEmpty() }
+        // Même traduction, même affirmation : la question attendait « faux » en montrant la vraie.
+        .filter { it.french != sentence.french }
         .take(DECOY_LOOKUP)
         .toList()
         .randomOrNull(random)

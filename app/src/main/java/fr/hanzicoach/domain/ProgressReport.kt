@@ -110,8 +110,10 @@ data class ProgressReport(
                 DayLoad(day, answeredOn[day] ?: 0)
             }
 
+            // Une carte en retard est due aujourd'hui : comptée à sa date d'échéance, elle tombait
+            // avant le premier jour de la prévision et n'apparaissait nulle part.
             val dueOn = states
-                .groupingBy { it.dueAt.atZone(zone).toLocalDate() }
+                .groupingBy { maxOf(it.dueAt.atZone(zone).toLocalDate(), today) }
                 .eachCount()
             val forecast = (0 until FORECAST_DAYS).map { offset ->
                 val day = today.plusDays(offset.toLong())

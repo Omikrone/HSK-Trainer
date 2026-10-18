@@ -263,13 +263,15 @@ class ProgressReportTest {
         val report = report(
             states = listOf(
                 state("char-1", dueAt = at(today, hour = 21)),
+                // En retard de trois jours : due aujourd'hui, pas nulle part.
+                state("char-5", dueAt = at(today.minusDays(3))),
                 state("char-2", dueAt = at(today.plusDays(3))),
                 state("char-3", dueAt = at(today.plusDays(3))),
                 // Une échéance au-delà de l'horizon ne se compte nulle part.
                 state("char-4", dueAt = at(today.plusDays(60)))
             )
         )
-        assertEquals(1, report.forecast.first().count)
+        assertEquals(2, report.forecast.first().count)
         assertEquals(2, report.forecast[3].count)
         assertEquals(0, report.forecast.last().count)
     }
