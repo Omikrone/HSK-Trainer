@@ -556,14 +556,16 @@ class SessionViewModel(
 
     /** Passe à la carte suivante. Celle qu'on quitte est déjà enregistrée (voir [judge]). */
     fun next() {
-        viewModelScope.launch {
-            // `judged` retombe en même temps que le rang avance, et non plus une fois la carte
-            // suivante chargée : entre les deux, la carte quittée était comptée deux fois — une
-            // fois par son rang, une fois par son jugement —, et le compte des cartes restantes
-            // perdait une unité le temps d'un aller-retour en base avant de la retrouver.
-            _state.update { it.copy(index = it.index + 1, judged = false, nextDueAt = null) }
-            loadCurrent()
-        }
+        // Deux appuis sur « Continuer » dans la même image avançaient deux fois : la carte d'après
+        // était sautée, ni montrée ni enregistrée. On n'avance que depuis une carte jugée.
+        if (!_state.value.judged) return
+        // `judged` retombe en même temps que le rang avance, et non plus une fois la carte
+        // suivante chargée : entre les deux, la carte quittée était comptée deux fois — une
+        // fois par son rang, une fois par son jugement —, et le compte des cartes restantes
+        // perdait une unité le temps d'un aller-retour en base avant de la retrouver. Les deux
+        // changent ici, avant le chargement : c'est ce qui rend le garde ci-dessus effectif.
+        _state.update { it.copy(index = it.index + 1, judged = false, nextDueAt = null) }
+        viewModelScope.launch { loadCurrent() }
     }
 
     /**

@@ -21,9 +21,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.domain.GoalOutlook
 import fr.hanzicoach.domain.Intensity
 import fr.hanzicoach.domain.SessionSplit
-import fr.hanzicoach.ui.formatDelay
 import fr.hanzicoach.ui.formatGoalDate
 import fr.hanzicoach.ui.formatShortDate
+import fr.hanzicoach.ui.formatWhen
 import fr.hanzicoach.ui.formatWorkload
 import fr.hanzicoach.ui.session.SessionMode
 
@@ -148,7 +148,7 @@ private fun GoalCard(
                 )
 
                 !late -> Text(
-                    "Dans ${formatDelay(goal.daysLeft)}, au rythme de ${goal.actualCharPace} " +
+                    "${formatWhen(goal.daysLeft)}, au rythme de ${goal.actualCharPace} " +
                         "caractère${if (goal.actualCharPace > 1) "s" else ""} par jour. " +
                         "Il reste ${formatWorkload(goal.remainingChars, goal.remainingWords)}.",
                     style = MaterialTheme.typography.bodySmall

@@ -148,6 +148,18 @@ class SessionViewModelTest {
     }
 
     @Test
+    fun `two taps on Continue move on by one card only`() = runTest(dispatcher) {
+        // Sans garde, la carte d'après était sautée : ni montrée ni enregistrée.
+        val (vm, _) = viewModel()
+        vm.start(0); advanceUntilIdle()
+        vm.judge(Rating.GOOD, 0, 0); advanceUntilIdle()
+
+        vm.next(); vm.next(); advanceUntilIdle()
+
+        assertEquals(1, vm.state.value.index)
+    }
+
+    @Test
     fun `a card judged twice is only recorded once`() = runTest(dispatcher) {
         // La conclusion se recompose : le garde sur le rang est tout ce qui l'empêche d'écrire
         // à chaque passage.

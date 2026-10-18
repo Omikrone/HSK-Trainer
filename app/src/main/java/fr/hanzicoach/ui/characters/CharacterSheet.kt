@@ -18,8 +18,9 @@ import fr.hanzicoach.domain.Meanings
 import fr.hanzicoach.ui.session.GuideMode
 import fr.hanzicoach.ui.session.StrokeCanvas
 import fr.hanzicoach.ui.tonedPinyin
-import java.time.Duration
 import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -128,9 +129,12 @@ private fun SrsStatus(states: List<LearningState>) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("État d'apprentissage", style = MaterialTheme.typography.labelLarge)
         states.sortedBy { it.skill.ordinal }.forEach { state ->
-            val days = Duration.between(now, state.dueAt).toDays()
+            // En jours civils : une échéance à vingt heures d'ici, mais demain, n'est pas « maintenant ».
+            val zone = ZoneId.systemDefault()
+            val days = ChronoUnit.DAYS.between(now.atZone(zone).toLocalDate(), state.dueAt.atZone(zone).toLocalDate())
             val due = when {
-                days <= 0L -> "à revoir maintenant"
+                !state.dueAt.isAfter(now) -> "à revoir maintenant"
+                days <= 0L -> "à revoir aujourd'hui"
                 days == 1L -> "demain"
                 days < 30L -> "dans $days jours"
                 else -> "dans ${days / 30} mois"

@@ -57,7 +57,7 @@ fun ProgressScreen(
                 // week-end, la seule régularité qu'on lise vraiment sur quatorze jours.
                 labelFor = { _, date -> dayInitial(date) },
                 caption = { days ->
-                    "${days.sumOf { it.count }} révisions, ${perDay(days)} par jour en moyenne " +
+                    "${days.sumOf { it.count }.let { "$it révision${if (it > 1) "s" else ""}" }}, ${perDay(days)} par jour en moyenne " +
                         "(trait pointillé)."
                 }
             )

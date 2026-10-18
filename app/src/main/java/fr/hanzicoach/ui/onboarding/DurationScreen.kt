@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.domain.GoalPlanner
 import fr.hanzicoach.domain.SessionSplit
+import fr.hanzicoach.ui.formatDays
 import fr.hanzicoach.ui.formatGoalDate
 import fr.hanzicoach.ui.formatWorkload
 
@@ -40,7 +41,7 @@ fun DurationScreen(
     OnboardingScaffold(
         title = "Votre séance",
         subtitle = "HSK ${state.goalLevel} le ${formatGoalDate(state.goalEpochDay)} — " +
-            "${state.daysLeft} jours."
+            "${formatDays(state.daysLeft)}."
     ) {
         Setting("Durée d'une séance", "${state.chosen} min") {
             Slider(

@@ -82,7 +82,7 @@ internal fun ClozeCardContent(loaded: ClozeCard, index: Int, mode: SessionMode, 
                 supportingText = {
                     Text(
                         if (attempts == 0) "Passez sur votre clavier chinois pour répondre."
-                        else "Ce n'est pas le mot attendu — la phrase en demande ${loaded.blankLength}."
+                        else "Ce n'est pas le mot attendu — il en faut un de ${loaded.blankLength} caractère${if (loaded.blankLength > 1) "s" else ""}."
                     )
                 },
                 modifier = Modifier.fillMaxWidth()
@@ -98,6 +98,7 @@ internal fun ClozeCardContent(loaded: ClozeCard, index: Int, mode: SessionMode, 
             if (attempts > 0) OverrideButton {
                 attempts = 0
                 solved = true
+                overridden = true
             }
             TextButton({ revealed = true }) { Text("Je ne me souviens plus") }
         }

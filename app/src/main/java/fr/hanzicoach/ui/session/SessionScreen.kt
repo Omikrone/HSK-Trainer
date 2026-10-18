@@ -122,7 +122,11 @@ private fun SessionSummary(
     )
     if (state.answered > 0) {
         Spacer(Modifier.height(8.dp))
-        Text("${state.correct} sur ${state.answered} retrouvés · ${state.secondsSpent / 60} min")
+        Text(
+            "${state.correct} sur ${state.answered} retrouvés · " +
+                // Sous la minute, « 0 min » se lisait comme une séance qui n'a pas eu lieu.
+                if (state.secondsSpent < 60) "${state.secondsSpent} s" else "${(state.secondsSpent + 30) / 60} min"
+        )
         if (state.mode.isPractice) {
             Spacer(Modifier.height(4.dp))
             Text(

@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.domain.LevelProgression
+import fr.hanzicoach.ui.formatDays
 import fr.hanzicoach.ui.formatGoalDate
 import fr.hanzicoach.ui.formatWorkload
 import java.time.LocalDate
@@ -74,7 +75,7 @@ fun GoalScreen(
             }
             TextButton(onClick = { picking = true }) { Text("Choisir une date précise") }
             Text(
-                "Dans $days jours. Cette date n'engage à rien : elle sert à calculer le travail " +
+                "Dans ${formatDays(days)}. Cette date n'engage à rien : elle sert à calculer le travail " +
                     "quotidien qu'elle demande, et elle se repousse à tout moment.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

@@ -16,6 +16,7 @@ import fr.hanzicoach.data.progress.ProgressDao
 import fr.hanzicoach.data.toDomain
 import fr.hanzicoach.domain.*
 import fr.hanzicoach.domain.Meanings
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,8 +42,17 @@ class CharacterSheetViewModel(
     private val _state = MutableStateFlow(SheetUiState())
     val state: StateFlow<SheetUiState> = _state.asStateFlow()
 
+    private var loading: Job? = null
+
+    /**
+     * Le modèle survit à la fiche : sans remise à zéro, ouvrir 大 après 人 montrait 人 tout entier
+     * le temps du chargement — et « Je sais l'écrire » touché à ce moment-là déclarait 人. Deux
+     * chargements croisés ne laissent gagner que le dernier.
+     */
     fun load(charId: String) {
-        viewModelScope.launch {
+        loading?.cancel()
+        if (_state.value.detail?.id != charId) _state.value = SheetUiState()
+        loading = viewModelScope.launch {
             val detail = catalog.detail(charId)
             val graphics = catalog.graphics(charId)
             val words = catalog.wordsContaining(charId, limit = 8)

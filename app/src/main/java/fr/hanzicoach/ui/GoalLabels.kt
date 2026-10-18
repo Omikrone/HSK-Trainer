@@ -33,6 +33,16 @@ internal fun formatDelay(days: Int): String = when {
     else -> "${(days / 30.4375).toInt()} mois"
 }
 
+/** « Dans 12 jours », « Demain », « Aujourd'hui » : « dans demain » ne se dit pas. */
+internal fun formatWhen(days: Int): String = when {
+    days <= 0 -> "Aujourd'hui"
+    days == 1 -> "Demain"
+    else -> "Dans ${formatDelay(days)}"
+}
+
+/** « 1 jour », « 12 jours ». */
+internal fun formatDays(days: Int): String = "$days jour${if (days > 1) "s" else ""}"
+
 /** « 246 caractères et 153 mots », ou l'une des deux moitiés quand l'autre est vide. */
 internal fun formatWorkload(characters: Int, words: Int): String {
     val left = "$characters caractère${if (characters > 1) "s" else ""}"
