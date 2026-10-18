@@ -149,7 +149,7 @@ data class TodayUiState(
                 PaceReason.ERRORS ->
                     "Rythme tenu à ${pace.charPace} nouveau${if (pace.charPace > 1) "x" else ""} " +
                         "caractère${if (pace.charPace > 1) "s" else ""} par jour : " +
-                        "${((decision.accuracy ?: 0f) * 100).roundToInt()} % de réussite ces quinze " +
+                        "${((decision.accuracy ?: 0f) * 100).roundToInt()} % de réussite ces quatorze " +
                         "derniers jours. Consolider passe avant d'ajouter."
                 else -> null
             }
@@ -185,7 +185,11 @@ class TodayViewModel(
             _state.value = TodayUiState(
                 loading = false,
                 newCount = plan.countIn(Phase.DISCOVERY),
-                reviewCount = plan.countIn(Phase.REVIEW),
+                // Les rattrapages et les ré-enseignements sont des révisions comme les autres pour
+                // qui lit l'accueil. Ignorés, une journée où il ne restait qu'eux se disait
+                // terminée, sans bouton pour les faire.
+                reviewCount = plan.countIn(Phase.REVIEW) + plan.countIn(Phase.RECOVERY) +
+                    plan.countIn(Phase.RELEARNING),
                 verificationCount = plan.countIn(Phase.VERIFICATION),
                 estimatedMinutes = (plan.estimatedSeconds + 59) / 60,
                 budgetMinutes = settings.sessionMinutes,
