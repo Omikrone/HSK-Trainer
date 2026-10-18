@@ -348,4 +348,26 @@ class ReviewRecorderTest {
         // Deux objets, trois états : c'est bien ce qui se rejoue qu'on compte.
         assertEquals(2, recorder(progress).knownItemCount())
     }
+
+    /** Choisie après le triage, la durée de séance réétale ce qui reste à vérifier. */
+    @Test
+    fun `claims still to verify are spread again on the new daily rate`() = runTest {
+        val claimedAt = now.toEpochMilli()
+        val progress = FakeProgressDao(
+            states = (1..4).map { n ->
+                LearningStateEntity(
+                    itemId = "char-$n", itemType = "CHARACTER", skill = Skill.RECOGNITION.name, level = 1,
+                    stabilityDays = 3.0, difficulty = 5.0, dueEpochMillis = claimedAt + (n - 1) * 86_400_000L,
+                    lapses = 0, lastReviewEpochMillis = claimedAt
+                )
+            },
+            claims = (1..4).map { KnowledgeClaimEntity("char-$it", "RECOGNISED", 1, claimedAt) }
+        )
+
+        recorder(progress).spreadClaims(verificationsPerDay = 2, now = now)
+
+        val days = progress.listStates().sortedBy { it.itemId }
+            .map { (it.dueEpochMillis - claimedAt) / 86_400_000L }
+        assertEquals(listOf(0L, 0L, 1L, 1L), days)
+    }
 }

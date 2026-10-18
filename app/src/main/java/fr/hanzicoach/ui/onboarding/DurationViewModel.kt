@@ -10,10 +10,13 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import fr.hanzicoach.HanziCoachApp
 import fr.hanzicoach.data.ProgressionRepository
+import fr.hanzicoach.data.ReviewRecorder
 import fr.hanzicoach.data.SettingsRepository
+import fr.hanzicoach.domain.DailySessionPlanner
 import fr.hanzicoach.domain.GoalPlanner
 import fr.hanzicoach.domain.GoalWorkload
 import fr.hanzicoach.domain.SessionSplit
+import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -67,7 +70,9 @@ data class DurationUiState(
 
 class DurationViewModel(
     private val progression: ProgressionRepository,
-    private val settingsRepository: SettingsRepository
+    private val settingsRepository: SettingsRepository,
+    private val recorder: ReviewRecorder,
+    private val planner: DailySessionPlanner = DailySessionPlanner()
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(DurationUiState())
@@ -145,6 +150,8 @@ class DurationViewModel(
             settingsRepository.edit {
                 it.copy(sessionMinutes = current.chosen, dailyBlocks = current.blocks, onboardingComplete = true)
             }
+            // Le triage, juste avant, a étalé ses vérifications sur la durée par défaut.
+            recorder.spreadClaims(planner.verificationsPerSession(current.chosen * 60), Instant.now())
             onSaved()
         }
     }
@@ -153,7 +160,7 @@ class DurationViewModel(
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as HanziCoachApp).container
-                DurationViewModel(container.progression, container.settings)
+                DurationViewModel(container.progression, container.settings, container.recorder)
             }
         }
     }

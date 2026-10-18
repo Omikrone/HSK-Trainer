@@ -7,6 +7,7 @@ import fr.hanzicoach.data.progress.ReviewEventEntity
 import fr.hanzicoach.domain.*
 import java.time.Instant
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 /**
  * Ce qu'une réponse laisse derrière elle.
@@ -169,6 +170,31 @@ class ReviewRecorder(
                 )
             })
             progress.saveAll(KnowledgeSeeder.seed(declarations, now, verificationsPerDay).map { it.toEntity() })
+        }
+    }
+
+    /**
+     * Réétale les déclarations encore à vérifier sur un nouveau débit quotidien.
+     *
+     * Le triage étale ses vérifications selon la durée de séance du moment — or, à l'installation,
+     * la durée ne se choisit qu'à l'écran suivant : tout était étalé sur les quinze minutes par
+     * défaut, et qui en choisissait quarante-cinq voyait sa part de vérification sous-employée
+     * des semaines durant. L'ordre reste celui du triage ; seuls les états jamais travaillés
+     * depuis leur déclaration sont déplacés.
+     */
+    suspend fun spreadClaims(verificationsPerDay: Int, now: Instant) {
+        require(verificationsPerDay > 0) { "le débit de vérification doit être positif" }
+        val verified = progress.verifiedCharIds().toSet()
+        val claims = progress.activeClaimsOnce().filter { it.charId !in verified }
+        transactor.inTransaction {
+            claims
+                .map { claim -> progress.statesFor(claim.charId).filter { it.lastReviewEpochMillis == claim.claimedAt } }
+                .filter { it.isNotEmpty() }
+                .sortedWith(compareBy({ states -> states.minOf { it.dueEpochMillis } }, { it.first().itemId }))
+                .forEachIndexed { index, states ->
+                    val due = now.plus((index / verificationsPerDay).toLong(), ChronoUnit.DAYS).toEpochMilli()
+                    progress.saveAll(states.map { it.copy(dueEpochMillis = due) })
+                }
         }
     }
 
