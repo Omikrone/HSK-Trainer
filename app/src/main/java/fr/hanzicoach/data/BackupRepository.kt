@@ -126,17 +126,22 @@ class BackupRepository(
         val version = root.getInt("schemaVersion")
         require(version in OLDEST_READABLE_VERSION..SCHEMA_VERSION) { "Version de sauvegarde incompatible" }
 
-        val states = root.getJSONArray("states").objects().map { row ->
-            LearningStateEntity(
-                itemId = row.itemId(), itemType = row.itemType(), skill = row.named<Skill>("skill"),
-                level = row.getInt("level"), stabilityDays = row.getDouble("stabilityDays"),
-                difficulty = row.getDouble("difficulty"), dueEpochMillis = row.getLong("due"),
-                lapses = row.getInt("lapses"), lastReviewEpochMillis = row.optLongOrNull("lastReview")
-            )
-        }
+        // Un mot fondu dans un autre reprend son nom (voir [VocabularyMerges]) ; si les deux
+        // avaient un état pour la même compétence, celui du mot conservé l'emporte.
+        val states = root.getJSONArray("states").objects()
+            .sortedBy { it.itemId() in VocabularyMerges.replacedBy }
+            .map { row ->
+                LearningStateEntity(
+                    itemId = VocabularyMerges.current(row.itemId()), itemType = row.itemType(),
+                    skill = row.named<Skill>("skill"),
+                    level = row.getInt("level"), stabilityDays = row.getDouble("stabilityDays"),
+                    difficulty = row.getDouble("difficulty"), dueEpochMillis = row.getLong("due"),
+                    lapses = row.getInt("lapses"), lastReviewEpochMillis = row.optLongOrNull("lastReview")
+                )
+            }.distinctBy { it.itemId to it.skill }
         val events = root.getJSONArray("events").objects().map { row ->
             ReviewEventEntity(
-                itemId = row.itemId(), itemType = row.itemType(), skill = row.named<Skill>("skill"),
+                itemId = VocabularyMerges.current(row.itemId()), itemType = row.itemType(), skill = row.named<Skill>("skill"),
                 phase = row.named<Phase>("phase"), rating = row.named<Rating>("rating"),
                 success = row.getBoolean("success"), durationMillis = row.getLong("duration"),
                 hintsUsed = row.getInt("hints"), wrongStrokes = row.optInt("wrongStrokes"),

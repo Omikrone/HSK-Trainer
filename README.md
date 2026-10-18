@@ -51,7 +51,7 @@ Hanzi Coach fait tracer les caractères au doigt et vérifie chaque trait. Il pl
 - **HSK blanc chronométré** : 30 questions en 20 minutes, sur le modèle des épreuves écrites officielles, générées à partir du corpus de phrases.
 - **Diagnostic initial** pour déclarer ce qu’on sait déjà, puis confirmation progressive par les exercices.
 - **Suivi de progression** : grilles de maîtrise par niveau, historique d’activité, sauvegarde et restauration complètes en JSON.
-- **100 % hors ligne** : catalogue embarqué de 1 940 caractères, 5 399 mots et 15 730 phrases, sans compte ni réseau.
+- **100 % hors ligne** : catalogue embarqué de 1 940 caractères, 5 374 mots et 15 730 phrases, sans compte ni réseau.
 
 ## Points techniques
 

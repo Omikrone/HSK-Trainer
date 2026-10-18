@@ -13,6 +13,7 @@ import fr.hanzicoach.data.DataStoreSettingsRepository
 import fr.hanzicoach.data.ProgressionRepository
 import fr.hanzicoach.data.ReviewRecorder
 import fr.hanzicoach.data.Transactor
+import fr.hanzicoach.data.VocabularyMerges
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.data.catalog.CatalogDao
 import fr.hanzicoach.data.catalog.CatalogDatabase
@@ -54,7 +55,7 @@ class AppContainer(context: Context) {
      */
     val progressDatabase: ProgressDatabase by lazy {
         Room.databaseBuilder(appContext, ProgressDatabase::class.java, "progress.db")
-            .addMigrations(MIGRATION_2_3)
+            .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
             .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
     }
@@ -102,6 +103,23 @@ class AppContainer(context: Context) {
                 connection.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_exam_results_level` ON `exam_results` (`level`)"
                 )
+            }
+        }
+
+        /**
+         * Reporte sur le mot conservé ce qui avait été travaillé sur un mot fondu dans un autre
+         * (voir [VocabularyMerges]). Le schéma ne change pas : seules des lignes changent de nom.
+         *
+         * Quand les deux mots avaient chacun leur état pour la même compétence, celui du mot
+         * conservé l'emporte ; le journal, lui, garde toutes ses lignes.
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(connection: SQLiteConnection) {
+                for ((gone, kept) in VocabularyMerges.replacedBy) {
+                    connection.execSQL("UPDATE OR IGNORE `learning_states` SET `itemId` = '$kept' WHERE `itemId` = '$gone'")
+                    connection.execSQL("DELETE FROM `learning_states` WHERE `itemId` = '$gone'")
+                    connection.execSQL("UPDATE `review_events` SET `itemId` = '$kept' WHERE `itemId` = '$gone'")
+                }
             }
         }
     }

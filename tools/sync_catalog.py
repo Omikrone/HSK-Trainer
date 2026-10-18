@@ -156,11 +156,41 @@ def main():
         components = [char_ids[c] for c in word if HAN.fullmatch(c) and c in char_ids]
         verified_examples = [item for item in examples.get(word, []) if item.get("verified") is True and item.get("answer") == word and "___" in item.get("text", "")]
         vocabulary.append({"id": identifier, "hanzi": word, "level": hsk_level, "pinyin": row["pinyin"], "meanings": meanings, "components": components, "examples": verified_examples, "glossable": word not in non_glossable})
+    vocabulary, _ = merge_duplicates(vocabulary)
     unknown = sorted(non_glossable - {row["hanzi"] for row in vocabulary})
     if unknown: raise SystemExit(f"glossable.json vise des mots absents du catalogue: {' '.join(unknown)}")
     output = {"schemaVersion": 2, "sourceVersions": {name: hashlib.sha256(blob).hexdigest() for name, blob in blobs.items()}, "characters": characters, "vocabulary": vocabulary}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(output, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"{len(characters)} caractères dont {sum(1 for row in characters if row['writeLevel'])} à écrire, {len(vocabulary)} mots dont {sum(1 for row in vocabulary if not row['glossable'])} non glossables, {args.output.stat().st_size / 1_000_000:.1f} Mo")
+
+def merge_duplicates(vocabulary):
+    """Fond les mots que rien ne distingue : même écriture, même lecture, mêmes sens.
+
+    La liste officielle compte certains mots deux fois, à deux niveaux — 本 au HSK 1 comme
+    classificateur, au HSK 5 comme « origine » —, mais le dictionnaire leur donne la même entrée :
+    l'application en faisait deux cartes identiques, à apprendre deux fois. On garde celle du plus
+    bas niveau, la première à ce niveau. Rend le vocabulaire et, pour chaque mot retiré, celui qui
+    le remplace.
+    """
+    kept, merged = {}, {}
+    for row in vocabulary:
+        key = (row["hanzi"], row["pinyin"], json.dumps(row["meanings"], ensure_ascii=False))
+        first = kept.get(key)
+        if first is None or row["level"] < first["level"]:
+            if first is not None:
+                merged[first["id"]] = row["id"]
+            kept[key] = row
+        else:
+            merged[row["id"]] = first["id"]
+    survivors = {row["id"] for row in kept.values()}
+    merged = {gone: _final(merged, gone) for gone in merged}
+    return [row for row in vocabulary if row["id"] in survivors], merged
+
+
+def _final(merged, identifier):
+    while identifier in merged:
+        identifier = merged[identifier]
+    return identifier
 
 if __name__ == "__main__": main()

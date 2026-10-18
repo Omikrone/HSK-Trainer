@@ -1,5 +1,6 @@
 import json
 import pathlib
+import re
 import sys
 import unittest
 
@@ -16,6 +17,22 @@ class CatalogAssetTest(unittest.TestCase):
         self.assertGreaterEqual(len(self.catalog["characters"]), 1900)
         self.assertGreaterEqual(len(self.catalog["vocabulary"]), 5300)
         self.assertEqual(set(range(1, 7)), {row["level"] for row in self.catalog["vocabulary"]})
+
+    def test_no_two_words_are_the_same_card(self):
+        # Même écriture, même lecture, mêmes sens : deux cartes à apprendre deux fois.
+        keys = [(row["hanzi"], row["pinyin"], json.dumps(row["meanings"], ensure_ascii=False))
+                for row in self.catalog["vocabulary"]]
+        self.assertEqual(len(keys), len(set(keys)))
+
+    def test_the_merges_the_app_migrates_match_the_catalogue(self):
+        # La progression d'un mot fondu est reportée par l'application : la table qu'elle tient
+        # doit nommer des mots retirés, et les remplacer par des mots présents.
+        source = (ASSET.parents[1] / "app/src/main/java/fr/hanzicoach/data/VocabularyMerges.kt").read_text(encoding="utf-8")
+        merges = dict(re.findall(r'"(vocab-hsk-\d+)" to "(vocab-hsk-\d+)"', source))
+        present = {row["id"] for row in self.catalog["vocabulary"]}
+        self.assertTrue(merges)
+        self.assertFalse(set(merges) & present)
+        self.assertLessEqual(set(merges.values()), present)
 
     def test_the_handwriting_list_is_a_subset_of_the_reading_list(self):
         """Le standard ne demande jamais d'écrire ce qu'il n'a pas d'abord fait lire.

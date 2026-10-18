@@ -331,4 +331,29 @@ class BackupRepositoryTest {
         assertTrue(failure is IllegalArgumentException)
         assertEquals(1, dao.listStates().size)
     }
+
+    /** Une sauvegarde d'avant la fusion des doublons rend leur progression au mot conservé. */
+    @Test
+    fun `a word merged into another comes back under the kept one`() = runTest {
+        val dao = FakeProgressDao()
+        repository(dao, FakeSettingsRepository()).import(
+            legacy(
+                7,
+                """"states": [{"itemId": "vocab-hsk-2040", "itemType": "WORD", "skill": "RECOGNITION",
+                              "level": 5, "stabilityDays": 3.0, "difficulty": 5.0, "due": 100,
+                              "lapses": 0, "lastReview": null},
+                             {"itemId": "vocab-hsk-10", "itemType": "WORD", "skill": "RECOGNITION",
+                              "level": 1, "stabilityDays": 9.0, "difficulty": 5.0, "due": 100,
+                              "lapses": 0, "lastReview": null}],
+                    "events": [{"itemId": "vocab-hsk-2040", "itemType": "WORD", "skill": "RECOGNITION",
+                                "phase": "REVIEW", "rating": "GOOD", "success": true, "duration": 1000,
+                                "hints": 0, "reviewedAt": 50}]"""
+            )
+        )
+
+        val state = dao.listStates().single()
+        assertEquals("vocab-hsk-10", state.itemId)
+        assertEquals(9.0, state.stabilityDays, 1e-9)
+        assertEquals("vocab-hsk-10", dao.listEvents().single().itemId)
+    }
 }

@@ -87,6 +87,51 @@ class ProgressMigrationTest {
         }
     }
 
+    /**
+     * Un mot fondu dans un autre lui rend son travail : le journal en entier, et l'état quand le mot
+     * conservé n'en avait pas déjà un pour la même compétence.
+     */
+    @Test
+    fun a_merged_word_hands_its_progression_to_the_kept_one() {
+        helper.createDatabase(DB, 3).use { db ->
+            fun state(id: String, skill: String, stability: Double) = db.execSQL(
+                """INSERT INTO learning_states
+                   (itemId, itemType, skill, level, stabilityDays, difficulty,
+                    dueEpochMillis, lapses, lastReviewEpochMillis)
+                   VALUES ('$id', 'WORD', '$skill', 1, $stability, 5.0, 1800000000000, 0, 1700000000000)"""
+            )
+            // 本 du HSK 5, fondu dans celui du HSK 1 : seul en reconnaissance, en double en écriture.
+            state("vocab-hsk-2040", "RECOGNITION", 4.0)
+            state("vocab-hsk-2040", "WORD_PRODUCTION", 2.0)
+            state("vocab-hsk-10", "WORD_PRODUCTION", 9.0)
+            db.execSQL(
+                """INSERT INTO review_events
+                   (itemId, itemType, skill, phase, rating, success, durationMillis,
+                    hintsUsed, wrongStrokes, reviewedAt)
+                   VALUES ('vocab-hsk-2040', 'WORD', 'RECOGNITION', 'REVIEW', 'GOOD', 1, 4200, 0, 0, 1700000000000)"""
+            )
+        }
+
+        helper.runMigrationsAndValidate(DB, 4, true, AppContainer.MIGRATION_3_4).use { db ->
+            db.query("SELECT COUNT(*) FROM learning_states WHERE itemId = 'vocab-hsk-2040'").use {
+                it.moveToFirst()
+                assertEquals(0, it.getInt(0))
+            }
+            db.query("SELECT skill, stabilityDays FROM learning_states WHERE itemId = 'vocab-hsk-10' ORDER BY skill").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("RECOGNITION", it.getString(0))
+                assertEquals(4.0, it.getDouble(1), 1e-9)
+                assertTrue(it.moveToNext())
+                assertEquals("WORD_PRODUCTION", it.getString(0))
+                assertEquals(9.0, it.getDouble(1), 1e-9)
+            }
+            db.query("SELECT itemId FROM review_events").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("vocab-hsk-10", it.getString(0))
+            }
+        }
+    }
+
     private companion object {
         const val DB = "migration-progress.db"
     }
