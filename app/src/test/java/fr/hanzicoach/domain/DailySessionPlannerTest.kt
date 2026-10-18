@@ -518,4 +518,37 @@ class DailySessionPlannerTest : PlannerFixture() {
         val plan = planner.plan(input(states = (1..100).map { dueState(it) }))
         assertTrue(plan.estimatedSeconds > budget * 0.8)
     }
+
+    /**
+     * Une carte ratée revient en plus de ce qui était prévu : jouer son rattrapage ne doit pas
+     * retirer à la journée une révision qu'elle comptait faire.
+     */
+    @Test
+    fun `a played recovery does not evict a planned review`() {
+        val states = (1..40).map { dueState(it) }
+        val failed = PlayedCard("char-1", ItemType.CHARACTER, Skill.WRITING, Phase.REVIEW, failed = true)
+        val recovered = PlayedCard("char-1", ItemType.CHARACTER, Skill.WRITING, Phase.RECOVERY, failed = false)
+
+        val before = planner.plan(input(states = states, newCharsPerDay = 0, playedToday = listOf(failed)))
+        val after = planner.plan(input(states = states, newCharsPerDay = 0, playedToday = listOf(failed, recovered)))
+
+        assertEquals(
+            before.cards.filter { it.phase == Phase.REVIEW }.map { it.itemId },
+            after.cards.filter { it.phase == Phase.REVIEW }.map { it.itemId }
+        )
+    }
+
+    /** Le rattrapage d'une découverte coûte une découverte, qu'il reste à faire ou qu'il soit fait. */
+    @Test
+    fun `the day keeps its length once a discovery recovery is played`() {
+        val discovered = PlayedCard("char-1", ItemType.CHARACTER, Skill.WRITING, Phase.DISCOVERY, size = 6, failed = true)
+        val recovered = PlayedCard("char-1", ItemType.CHARACTER, Skill.WRITING, Phase.RECOVERY, size = 0)
+
+        val owed = planner.composeDay(input(newCharsPerDay = 1, introducedToday = 1, playedToday = listOf(discovered)), 1)
+        val done = planner.composeDay(
+            input(newCharsPerDay = 1, introducedToday = 1, playedToday = listOf(discovered, recovered)), 1
+        )
+
+        assertEquals(owed.spentSeconds + owed.plan.estimatedSeconds, done.spentSeconds + done.plan.estimatedSeconds)
+    }
 }

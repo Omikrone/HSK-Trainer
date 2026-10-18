@@ -243,8 +243,8 @@ class DailySessionPlanner(
         // suffisait à en changer l'ordre : les files de découverte et de vérification repartent
         // de leur premier tour, si bien qu'un caractère et un mot échangeaient leurs places, et
         // qu'une carte annoncée pour tout de suite se retrouvait dix cartes plus loin.
-        val played = input.playedToday.map {
-            Card(it.itemId, it.itemType, it.skill, it.phase, costOf(it))
+        val played = input.playedToday.zip(pricesOf(input.playedToday)) { it, price ->
+            Card(it.itemId, it.itemType, it.skill, it.phase, price)
         }
         val playedByPhase = played.groupBy { it.phase }
 
@@ -362,11 +362,14 @@ class DailySessionPlanner(
         // plan avant que le reste du budget ne soit distribué : ils l'ont dépensé, ils doivent le
         // retenir.
         cards += playedByPhase[Phase.REVIEW].orEmpty()
-        cards += playedByPhase[Phase.RECOVERY].orEmpty()
         val retaughtToday = playedByPhase[Phase.RELEARNING].orEmpty()
         cards += retaughtToday
 
+        // Les rattrapages joués, eux, n'entrent qu'après : avant le rattrapage, la journée n'en
+        // comptait aucun dans son budget, et le sien joué retirait au suivant une révision
+        // prévue. Une carte ratée revient en plus de ce qui était prévu (voir l'étape 6).
         var remaining = input.budgetSeconds - cards.sumOf { it.estimatedSeconds }
+        cards += playedByPhase[Phase.RECOVERY].orEmpty()
 
         // Un objet n'entre dans la journée que par une seule compétence.
         //
@@ -455,7 +458,7 @@ class DailySessionPlanner(
      * qu'il reste à faire, elle donne un avancement qui ne recule pas quand une carte ratée
      * revient — la carte de rattrapage s'ajoute aux deux côtés de la fraction.
      */
-    fun secondsSpentToday(played: List<PlayedCard>): Int = played.sumOf(::costOf)
+    fun secondsSpentToday(played: List<PlayedCard>): Int = pricesOf(played).sum()
 
     /**
      * La journée composée d'un seul geste : le plan entier, ce qu'il a déjà coûté, et le bloc à
@@ -708,6 +711,20 @@ class DailySessionPlanner(
     private fun costOf(played: PlayedCard): Int =
         if (played.phase.teaches) CardCost.teaching(played.itemType, played.skill, played.size)
         else CardCost.review(played.skill)
+
+    /**
+     * Le prix de chaque carte jouée, dans l'ordre. Un rattrapage joué coûte ce que coûtait la
+     * carte qu'il rejoue, comme celui qui reste dû (voir [owedRecovery]) : tarifé en révision une
+     * fois joué, celui d'une découverte faisait rétrécir la journée affichée.
+     */
+    private fun pricesOf(played: List<PlayedCard>): List<Int> {
+        val origin = HashMap<Pair<String, Skill>, PlayedCard>()
+        return played.map { card ->
+            val key = card.itemId to card.skill
+            if (card.phase != Phase.RECOVERY) origin.putIfAbsent(key, card)
+            costOf(if (card.phase == Phase.RECOVERY) origin[key] ?: card else card)
+        }
+    }
 
     companion object {
         /**
