@@ -125,8 +125,7 @@ class DurationViewModel(
     fun postpone() {
         val target = _state.value.earliestEpochDay
         viewModelScope.launch {
-            val settings = settingsRepository.settings.first()
-            settingsRepository.update(settings.copy(goalEpochDay = target))
+            settingsRepository.edit { it.copy(goalEpochDay = target) }
             load()
         }
     }
@@ -143,14 +142,9 @@ class DurationViewModel(
         if (current.saving) return
         _state.value = current.copy(saving = true)
         viewModelScope.launch {
-            val settings = settingsRepository.settings.first()
-            settingsRepository.update(
-                settings.copy(
-                    sessionMinutes = current.chosen,
-                    dailyBlocks = current.blocks,
-                    onboardingComplete = true
-                )
-            )
+            settingsRepository.edit {
+                it.copy(sessionMinutes = current.chosen, dailyBlocks = current.blocks, onboardingComplete = true)
+            }
             onSaved()
         }
     }

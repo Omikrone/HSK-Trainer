@@ -126,7 +126,19 @@ data class DayDiscovery(
 
 interface SettingsRepository {
     val settings: Flow<UserSettings>
-    suspend fun update(value: UserSettings)
+
+    /** Remplace tous les réglages : à réserver à qui les fournit en entier, la restauration. */
+    suspend fun update(value: UserSettings) = edit { value }
+
+    /**
+     * Modifie les réglages d'après leur valeur **au moment de l'écriture**.
+     *
+     * Lire, puis réécrire la copie entière, effaçait ce qu'une autre écriture avait posé entre
+     * les deux : un réglage changé pendant que la journée se calculait était annulé sans un mot
+     * quand elle enregistrait son rythme, et deux réglages changés coup sur coup pouvaient
+     * repartir de la même copie. Ici la lecture et l'écriture ne font qu'une.
+     */
+    suspend fun edit(transform: (UserSettings) -> UserSettings)
 }
 
 private val Context.userDataStore by preferencesDataStore("user_settings")
@@ -164,9 +176,11 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
     /** Les identifiants ne portent jamais de virgule : elle suffit à les séparer. */
     private fun ids(joined: String?): List<String> = joined?.split(',')?.filter { it.isNotEmpty() }.orEmpty()
 
-    override val settings = context.userDataStore.data.map {
+    override val settings = context.userDataStore.data.map(::read)
+
+    private fun read(it: Preferences): UserSettings {
         val storedSentencePace = it[Keys.sentencePace] ?: 6
-        UserSettings(
+        return UserSettings(
             targetLevel = it[Keys.level] ?: 1,
             sessionMinutes = it[Keys.minutes] ?: 15,
             dailyBlocks = it[Keys.dailyBlocks] ?: 1,
@@ -196,29 +210,31 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
         )
     }
 
-    override suspend fun update(value: UserSettings) {
-        context.userDataStore.edit {
-            it[Keys.level] = value.targetLevel
-            it[Keys.minutes] = value.sessionMinutes
-            it[Keys.dailyBlocks] = value.dailyBlocks
-            it[Keys.charPace] = value.charPace
-            it[Keys.sentencePace] = value.sentencePace
-            it[Keys.sentencesEnabled] = value.sentencesEnabled
-            it[Keys.intensity] = value.intensity.name
-            it[Keys.paceUpdated] = value.paceUpdatedEpochDay
-            it[Keys.retention] = value.retention
-            it[Keys.reminder] = value.reminderEnabled
-            it[Keys.hour] = value.reminderHour
-            it[Keys.dark] = value.darkTheme
-            it[Keys.onboarding] = value.onboardingComplete
-            it[Keys.triage] = value.triageComplete
-            it[Keys.goalLevel] = value.goalLevel
-            it[Keys.goalEpochDay] = value.goalEpochDay
-            it[Keys.discoveryDay] = value.dayDiscovery.epochDay
-            it[Keys.discoveryKey] = value.dayDiscovery.key
-            it[Keys.discoveryWords] = value.dayDiscovery.words.joinToString(",")
-            it[Keys.discoverySentences] = value.dayDiscovery.sentences.joinToString(",")
-        }
+    override suspend fun edit(transform: (UserSettings) -> UserSettings) {
+        context.userDataStore.edit { preferences -> write(preferences, transform(read(preferences))) }
+    }
+
+    private fun write(it: MutablePreferences, value: UserSettings) {
+        it[Keys.level] = value.targetLevel
+        it[Keys.minutes] = value.sessionMinutes
+        it[Keys.dailyBlocks] = value.dailyBlocks
+        it[Keys.charPace] = value.charPace
+        it[Keys.sentencePace] = value.sentencePace
+        it[Keys.sentencesEnabled] = value.sentencesEnabled
+        it[Keys.intensity] = value.intensity.name
+        it[Keys.paceUpdated] = value.paceUpdatedEpochDay
+        it[Keys.retention] = value.retention
+        it[Keys.reminder] = value.reminderEnabled
+        it[Keys.hour] = value.reminderHour
+        it[Keys.dark] = value.darkTheme
+        it[Keys.onboarding] = value.onboardingComplete
+        it[Keys.triage] = value.triageComplete
+        it[Keys.goalLevel] = value.goalLevel
+        it[Keys.goalEpochDay] = value.goalEpochDay
+        it[Keys.discoveryDay] = value.dayDiscovery.epochDay
+        it[Keys.discoveryKey] = value.dayDiscovery.key
+        it[Keys.discoveryWords] = value.dayDiscovery.words.joinToString(",")
+        it[Keys.discoverySentences] = value.dayDiscovery.sentences.joinToString(",")
     }
 }
 

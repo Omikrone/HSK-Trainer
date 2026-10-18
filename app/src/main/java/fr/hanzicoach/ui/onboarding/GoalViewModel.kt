@@ -81,14 +81,13 @@ class GoalViewModel(
         if (current.saving) return
         _state.value = current.copy(saving = true)
         viewModelScope.launch {
-            val settings = settingsRepository.settings.first()
-            settingsRepository.update(
+            settingsRepository.edit { settings ->
                 settings.copy(
                     targetLevel = settings.targetLevel.coerceAtLeast(LevelProgression.FIRST_LEVEL),
                     goalLevel = current.level,
                     goalEpochDay = current.epochDay
                 )
-            )
+            }
             onSaved()
         }
     }

@@ -344,7 +344,17 @@ class LearningRepository(
         val settled = if (!frozen && (firstToday || stored.epochDay == today)) day.settings.copy(
             dayDiscovery = DayDiscovery(today, discoveryKey, newWords.map { it.id }, newSentences.map { it.id })
         ) else day.settings
-        if (settled != settings) settingsRepository.update(settled)
+        // Seuls ces champs-là s'écrivent, sur la valeur du moment : réécrire la copie lue en début
+        // de passe annulait tout réglage changé pendant le calcul de la journée.
+        if (settled != settings) settingsRepository.edit {
+            it.copy(
+                targetLevel = settled.targetLevel,
+                charPace = settled.charPace,
+                sentencePace = settled.sentencePace,
+                paceUpdatedEpochDay = settled.paceUpdatedEpochDay,
+                dayDiscovery = settled.dayDiscovery
+            )
+        }
 
         DayPlan(pace = pace, goal = outlookOf(day.settings, pace.charPace, now), input = PlannerInput(
             now = now,

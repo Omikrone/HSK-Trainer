@@ -431,10 +431,11 @@ class LearningRepositoryTest {
             ),
             events = (1..3).map { event("char-$it", Skill.RECOGNITION, at = now.minusSeconds(200_000)) }
         )
-        val settings = FakeSettingsRepository()
+        val morningSettings = settings(paceUpdatedEpochDay = today.toEpochDay() - 1)
+        val settings = FakeSettingsRepository(morningSettings)
         val repository = repository(catalog, progress, settings)
 
-        val morning = repository.openDay(settings(paceUpdatedEpochDay = today.toEpochDay() - 1), now)
+        val morning = repository.openDay(morningSettings, now)
         assertEquals(listOf("vocab-1"), morning.input.neverSeenWords.map { it.id })
 
         progress.save(state("char-3", Skill.RECOGNITION, stability = 3.0, dueAt = now.plusSeconds(3 * 86_400)))
@@ -499,14 +500,14 @@ class LearningRepositoryTest {
     @Test
     fun `the pace is settled once a day, not once per opening`() = runTest {
         val catalog = FakeCatalogDao(characters = (1..30).map { char(it) })
-        val settings = FakeSettingsRepository()
+        val yesterday = settings(charPace = 5, paceUpdatedEpochDay = today.toEpochDay() - 1)
+        val settings = FakeSettingsRepository(yesterday)
         // Le retard écrase le budget : le rythme doit descendre, mais une fois seulement.
         val progress = FakeProgressDao(
             states = (1..30).map { state("char-$it", Skill.WRITING, dueAt = now.minusSeconds(86_400)) }
         )
         val repository = repository(catalog, progress, settings)
 
-        val yesterday = settings(charPace = 5, paceUpdatedEpochDay = today.toEpochDay() - 1)
         val first = repository.openDay(yesterday, now)
         assertEquals(4, first.pace.charPace)
         assertEquals(1, settings.writes)
@@ -587,5 +588,21 @@ class LearningRepositoryTest {
         val plan = repository(progress = progress).openDay(settings(), now)
 
         assertTrue(plan.input.dayEnd.isBefore(tomorrow))
+    }
+
+    /** Un réglage changé pendant que la journée se calculait n'est pas effacé quand elle s'enregistre. */
+    @Test
+    fun `settling the day keeps a setting written meanwhile`() = runTest {
+        val catalog = FakeCatalogDao(characters = (1..30).map { char(it) })
+        val opened = settings(charPace = 5, paceUpdatedEpochDay = today.toEpochDay() - 1)
+        val settings = FakeSettingsRepository(opened)
+        val repository = repository(catalog, FakeProgressDao(), settings)
+        // Écrit après la lecture que la journée a faite, avant qu'elle n'écrive son rythme.
+        settings.edit { it.copy(darkTheme = true) }
+
+        repository.openDay(opened, now)
+
+        assertTrue(settings.current.darkTheme)
+        assertEquals(today.toEpochDay(), settings.current.paceUpdatedEpochDay)
     }
 }

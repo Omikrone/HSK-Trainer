@@ -19,9 +19,9 @@ class FakeSettingsRepository(initial: UserSettings = UserSettings()) : SettingsR
 
     val current: UserSettings get() = state.value
 
-    override suspend fun update(value: UserSettings) {
+    override suspend fun edit(transform: (UserSettings) -> UserSettings) {
         writes++
-        state.value = value
+        state.value = transform(state.value)
     }
 }
 

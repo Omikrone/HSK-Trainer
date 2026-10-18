@@ -118,7 +118,7 @@ class TriageViewModel(
             // encore : reste l'écran de la durée, qui n'a de sens qu'ici, la charge restante
             // étant enfin connue. Le forcer à vrai — ce qu'il faisait, par prudence, du temps où
             // le triage était la dernière étape — sautait purement et simplement cet écran.
-            settingsRepository.update(settings.copy(triageComplete = true))
+            settingsRepository.edit { it.copy(triageComplete = true) }
             // Le modèle survit à l'écran : « Reprendre le triage » depuis les réglages retrouvait
             // l'instance restée sur « Enregistrement… », sans plus aucun moyen d'en sortir. Les
             // marques enregistrées sont vidées avec, pour ne pas être déclarées une seconde fois.

@@ -181,10 +181,7 @@ class ExamViewModel(
         val current = _state.value
         val level = current.nextLevel ?: return
         viewModelScope.launch {
-            val settings = settingsRepository.settings.first()
-            settingsRepository.update(
-                settings.copy(goalLevel = level, goalEpochDay = current.nextLevelEpochDay)
-            )
+            settingsRepository.edit { it.copy(goalLevel = level, goalEpochDay = current.nextLevelEpochDay) }
             _state.value = _state.value.copy(decided = true)
         }
     }

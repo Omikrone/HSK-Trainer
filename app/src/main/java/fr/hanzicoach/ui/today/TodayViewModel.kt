@@ -242,10 +242,7 @@ class TodayViewModel(
 
     private fun writeSettings(change: (fr.hanzicoach.data.UserSettings) -> fr.hanzicoach.data.UserSettings) {
         viewModelScope.launch {
-            // Relecture avant écriture : `update` prend un objet complet, et deux réglages
-            // changés coup sur coup partiraient sinon de la même copie.
-            val settings = settingsRepository.settings.first()
-            settingsRepository.update(change(settings))
+            settingsRepository.edit(change)
             refresh()
         }
     }

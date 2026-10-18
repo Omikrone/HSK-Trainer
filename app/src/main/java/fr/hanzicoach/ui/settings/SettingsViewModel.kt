@@ -16,7 +16,6 @@ import fr.hanzicoach.data.UserSettings
 import fr.hanzicoach.domain.GoalOutlook
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -51,11 +50,12 @@ class SettingsViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /**
-     * Relit avant d'écrire plutôt que de repartir de l'état affiché : deux réglages changés coup
-     * sur coup partiraient sinon de la même copie, et le second effacerait le premier.
+     * Part de la valeur enregistrée plutôt que de l'état affiché, et dans la même écriture : deux
+     * réglages changés coup sur coup partiraient sinon de la même copie, et le second effacerait
+     * le premier.
      */
     fun update(change: (UserSettings) -> UserSettings) {
-        viewModelScope.launch { repository.update(change(repository.settings.first())) }
+        viewModelScope.launch { repository.edit(change) }
     }
 
     companion object {
