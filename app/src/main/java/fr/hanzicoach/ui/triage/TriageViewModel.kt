@@ -18,6 +18,7 @@ import fr.hanzicoach.domain.Claim
 import fr.hanzicoach.domain.DailySessionPlanner
 import fr.hanzicoach.domain.Declaration
 import java.time.Instant
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,12 +49,29 @@ class TriageViewModel(
     private val _state = MutableStateFlow(TriageUiState())
     val state: StateFlow<TriageUiState> = _state.asStateFlow()
 
+    /**
+     * Les caractères de tous les niveaux visités. Les marques couvrent tous les niveaux, mais la
+     * grille n'en montre qu'un : chercher les caractères marqués dans la seule grille affichée
+     * perdait sans un mot tout ce qu'on avait marqué sur un autre onglet avant d'en changer.
+     */
+    private val visited = mutableMapOf<String, CharacterRef>()
+
+    private var loading: Job? = null
+
     init { selectLevel(1) }
 
     fun selectLevel(level: Int) {
-        viewModelScope.launch {
+        // Deux onglets touchés coup sur coup : seul le dernier compte, sans quoi le premier à
+        // finir de charger pouvait s'afficher sous l'onglet de l'autre.
+        loading?.cancel()
+        loading = viewModelScope.launch {
             val cells = catalog.cellsForLevelOnce(level)
             val refs = catalog.refsOfLevel(level).associate { it.id to it.strokeCount }
+            cells.forEach { cell ->
+                visited[cell.id] = CharacterRef(
+                    cell.id, cell.level, cell.writeLevel, cell.introOrder, refs[cell.id] ?: 8
+                )
+            }
             _state.update { it.copy(loading = false, level = level, cells = cells, strokeCounts = refs) }
         }
     }
@@ -78,18 +96,13 @@ class TriageViewModel(
 
     fun finish(onDone: () -> Unit) {
         val current = _state.value
+        if (current.saving) return
         _state.value = current.copy(saving = true)
         viewModelScope.launch {
             val declarations = current.marks.mapNotNull { (charId, mark) ->
                 if (mark == TriageMark.UNKNOWN) return@mapNotNull null
-                val cell = current.cells.firstOrNull { it.id == charId } ?: return@mapNotNull null
-                Declaration(
-                    CharacterRef(
-                        charId, cell.level, cell.writeLevel, cell.introOrder,
-                        current.strokeCounts[charId] ?: 8
-                    ),
-                    if (mark == TriageMark.WRITTEN) Claim.WRITTEN else Claim.RECOGNISED
-                )
+                val ref = visited[charId] ?: return@mapNotNull null
+                Declaration(ref, if (mark == TriageMark.WRITTEN) Claim.WRITTEN else Claim.RECOGNISED)
             }
             val settings = settingsRepository.settings.first()
             // L'étalement des déclarations se règle sur la séance que l'utilisateur a demandée,
@@ -106,6 +119,10 @@ class TriageViewModel(
             // étant enfin connue. Le forcer à vrai — ce qu'il faisait, par prudence, du temps où
             // le triage était la dernière étape — sautait purement et simplement cet écran.
             settingsRepository.update(settings.copy(triageComplete = true))
+            // Le modèle survit à l'écran : « Reprendre le triage » depuis les réglages retrouvait
+            // l'instance restée sur « Enregistrement… », sans plus aucun moyen d'en sortir. Les
+            // marques enregistrées sont vidées avec, pour ne pas être déclarées une seconde fois.
+            _state.update { it.copy(marks = emptyMap(), saving = false) }
             onDone()
         }
     }
