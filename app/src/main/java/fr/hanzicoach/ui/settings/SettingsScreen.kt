@@ -1,6 +1,11 @@
 package fr.hanzicoach.ui.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -13,7 +18,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.data.LearningRepository
@@ -140,6 +147,14 @@ fun SettingsScreen(
                 onChange = { value -> viewModel.update { it.copy(darkTheme = value) } }
             )
 
+            Group("Rappel")
+            ReminderSetting(
+                enabled = current.reminderEnabled,
+                hour = current.reminderHour,
+                onEnabled = { value -> viewModel.update { it.copy(reminderEnabled = value) } },
+                onHour = { value -> viewModel.update { it.copy(reminderHour = value) } }
+            )
+
             Group("Caractères déjà connus")
             SettingCard(
                 title = "Triage",
@@ -153,6 +168,50 @@ fun SettingsScreen(
         }
     }
 }
+
+/**
+ * Le rappel quotidien, et l'heure à laquelle il sonne.
+ *
+ * À partir d'Android 13, une notification demande une permission : sans elle le rappel serait
+ * perdu sans un mot. Elle se demande au moment où l'on active le rappel, et un refus le coupe,
+ * pour que l'interrupteur ne promette pas ce qui n'arrivera pas.
+ */
+@Composable
+private fun ReminderSetting(
+    enabled: Boolean,
+    hour: Int,
+    onEnabled: (Boolean) -> Unit,
+    onHour: (Int) -> Unit
+) {
+    val context = LocalContext.current
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        onEnabled(granted)
+    }
+    SwitchSetting(
+        title = "Rappel quotidien",
+        help = "Une notification par jour, pour ne pas laisser passer la séance. L'heure est " +
+            "approximative : Android regroupe les rappels pour économiser la batterie.",
+        checked = enabled,
+        onChange = { value ->
+            val needsPermission = value && Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            if (needsPermission) permission.launch(Manifest.permission.POST_NOTIFICATIONS) else onEnabled(value)
+        }
+    )
+    AnimatedVisibility(enabled) {
+        SliderSetting(
+            title = "Heure du rappel",
+            value = hour.coerceIn(REMINDER_HOURS),
+            range = REMINDER_HOURS,
+            format = { "$it h" },
+            help = "Choisissez un moment où vous avez le quart d'heure devant vous.",
+            onCommit = onHour
+        )
+    }
+}
+
+private val REMINDER_HOURS = 6..23
 
 /**
  * À quel point on accepte d'être bousculé — le seul réglage qui reste sur le rythme.

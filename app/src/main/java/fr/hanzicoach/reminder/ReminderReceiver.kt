@@ -15,16 +15,17 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Reçoit soit l'alarme quotidienne, soit le redémarrage de l'appareil.
+ * Reçoit soit l'alarme quotidienne, soit le redémarrage de l'appareil ou la mise à jour de
+ * l'application.
  *
- * Les alarmes répétitives ne survivent pas à un redémarrage : sans le second cas, le rappel
- * cesserait silencieusement au premier reboot — précisément quand l'utilisateur compte dessus.
+ * Les alarmes répétitives ne survivent ni à un redémarrage ni à une mise à jour : sans ces deux
+ * cas, le rappel cesserait silencieusement — précisément quand l'utilisateur compte dessus.
  */
 class ReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            Intent.ACTION_BOOT_COMPLETED -> rescheduleAfterBoot(context)
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> rescheduleAfterBoot(context)
             else -> notify(context)
         }
     }
