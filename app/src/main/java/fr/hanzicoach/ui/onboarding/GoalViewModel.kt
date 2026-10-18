@@ -21,7 +21,11 @@ import java.time.LocalDate
 
 data class GoalUiState(
     val level: Int = LevelProgression.FIRST_LEVEL,
-    val epochDay: Long = 0,
+    /**
+     * La date par défaut dès la première image : à zéro, l'écran affichait « 1 janvier 1970 » et
+     * « Dans -20 000 jours » le temps de relire les réglages.
+     */
+    val epochDay: Long = LocalDate.now().plusMonths(3).toEpochDay(),
     val remainingChars: Int = 0,
     val remainingWords: Int = 0,
     val measuring: Boolean = true,

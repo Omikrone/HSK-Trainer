@@ -399,6 +399,11 @@ private fun SliderSetting(
             onCommit(shown)
         }
     }
+    // Quitter l'écran dans ce délai annulait l'écriture avec l'effet : le réglage revenait à sa
+    // valeur d'avant sans que rien ne le dise. Ce qui reste à écrire l'est en partant.
+    val pending by rememberUpdatedState(shown.takeIf { it != value })
+    val commit by rememberUpdatedState(onCommit)
+    DisposableEffect(Unit) { onDispose { pending?.let { commit(it) } } }
 
     SettingCard(
         title = title,
