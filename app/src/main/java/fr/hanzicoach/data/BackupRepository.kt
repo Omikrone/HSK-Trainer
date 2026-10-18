@@ -5,7 +5,11 @@ import fr.hanzicoach.data.progress.KnowledgeClaimEntity
 import fr.hanzicoach.data.progress.LearningStateEntity
 import fr.hanzicoach.data.progress.ProgressDao
 import fr.hanzicoach.data.progress.ReviewEventEntity
+import fr.hanzicoach.domain.Claim
 import fr.hanzicoach.domain.ItemType
+import fr.hanzicoach.domain.Phase
+import fr.hanzicoach.domain.Rating
+import fr.hanzicoach.domain.Skill
 import fr.hanzicoach.domain.SessionSplit
 import kotlinx.coroutines.flow.first
 import org.json.JSONArray
@@ -124,7 +128,7 @@ class BackupRepository(
 
         val states = root.getJSONArray("states").objects().map { row ->
             LearningStateEntity(
-                itemId = row.itemId(), itemType = row.itemType(), skill = row.getString("skill"),
+                itemId = row.itemId(), itemType = row.itemType(), skill = row.named<Skill>("skill"),
                 level = row.getInt("level"), stabilityDays = row.getDouble("stabilityDays"),
                 difficulty = row.getDouble("difficulty"), dueEpochMillis = row.getLong("due"),
                 lapses = row.getInt("lapses"), lastReviewEpochMillis = row.optLongOrNull("lastReview")
@@ -132,8 +136,8 @@ class BackupRepository(
         }
         val events = root.getJSONArray("events").objects().map { row ->
             ReviewEventEntity(
-                itemId = row.itemId(), itemType = row.itemType(), skill = row.getString("skill"),
-                phase = row.getString("phase"), rating = row.getString("rating"),
+                itemId = row.itemId(), itemType = row.itemType(), skill = row.named<Skill>("skill"),
+                phase = row.named<Phase>("phase"), rating = row.named<Rating>("rating"),
                 success = row.getBoolean("success"), durationMillis = row.getLong("duration"),
                 hintsUsed = row.getInt("hints"), wrongStrokes = row.optInt("wrongStrokes"),
                 reviewedAt = row.getLong("reviewedAt")
@@ -141,7 +145,7 @@ class BackupRepository(
         }
         val claims = root.optJSONArray("claims").orEmptyArray().objects().map { row ->
             KnowledgeClaimEntity(
-                charId = row.getString("charId"), claim = row.getString("claim"),
+                charId = row.getString("charId"), claim = row.named<Claim>("claim"),
                 level = row.getInt("level"), claimedAt = row.getLong("claimedAt")
             )
         }
@@ -217,6 +221,17 @@ class BackupRepository(
 
     private fun JSONObject.itemType(): String =
         optString("itemType").ifEmpty { ItemType.CHARACTER.name }
+            .also { require(it in ItemType.entries.map(ItemType::name)) { "Sauvegarde illisible : $it" } }
+
+    /**
+     * Une colonne qui se relira par `valueOf` : une valeur inconnue — fichier retouché, ou venu
+     * d'une version plus récente — passait l'import, puis faisait planter l'application à chaque
+     * ouverture. Elle refuse désormais le fichier, avant que rien n'ait été remplacé.
+     */
+    private inline fun <reified E : Enum<E>> JSONObject.named(key: String): String =
+        getString(key).also { value ->
+            require(enumValues<E>().any { it.name == value }) { "Sauvegarde illisible : $value" }
+        }
 
     private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
     private fun JSONArray?.orEmptyArray() = this ?: JSONArray()

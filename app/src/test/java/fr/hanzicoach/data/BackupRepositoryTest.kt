@@ -308,4 +308,27 @@ class BackupRepositoryTest {
         assertEquals(1, dao.listStates().size)
         assertEquals(1, dao.listEvents().size)
     }
+
+    /**
+     * Une valeur que l'application ne sait pas relire passait l'import, puis faisait planter
+     * chaque ouverture : il ne restait qu'à effacer les données.
+     */
+    @Test
+    fun `a backup naming an unknown skill is refused before anything is replaced`() = runTest {
+        val dao = FakeProgressDao(states = listOf(state()))
+        val failure = runCatching {
+            repository(dao, FakeSettingsRepository()).import(
+                legacy(
+                    7,
+                    """"states": [{"itemId": "char-1", "itemType": "CHARACTER", "skill": "SPEAKING",
+                                  "level": 1, "stabilityDays": 3.0, "difficulty": 5.0, "due": 100,
+                                  "lapses": 0, "lastReview": null}],
+                        "events": []"""
+                )
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+        assertEquals(1, dao.listStates().size)
+    }
 }
