@@ -20,6 +20,7 @@ import java.time.ZoneId
  */
 class ReviewRecorder(
     private val progress: ProgressDao,
+    private val transactor: Transactor,
     private val scheduler: FsrsScheduler = FsrsScheduler()
 ) {
 
@@ -38,6 +39,16 @@ class ReviewRecorder(
      *   personne ne tiendra.
      */
     suspend fun record(
+        card: Card, rating: Rating, attempt: Attempt, level: Int, retention: Double, now: Instant
+    ): LearningState? {
+        // Tout ou rien : un état FSRS avancé sans sa ligne de journal faisait rejouer la carte le
+        // jour même et ne la validait jamais, puisque la validation exige une réussite journalisée.
+        var result: LearningState? = null
+        transactor.inTransaction { result = recordNow(card, rating, attempt, level, retention, now) }
+        return result
+    }
+
+    private suspend fun recordNow(
         card: Card, rating: Rating, attempt: Attempt, level: Int, retention: Double, now: Instant
     ): LearningState? {
         val states = progress.statesFor(card.itemId)
@@ -63,9 +74,15 @@ class ReviewRecorder(
         // Une déclaration infirmée est révoquée : le caractère repart en découverte complète
         // plutôt que de rester une révision ratée de plus.
         if (card.phase == Phase.VERIFICATION && rating == Rating.AGAIN) {
+            // Un « je sais l'écrire » infirmé avait aussi amorcé l'écriture : gardé, cet état
+            // suffisait à tenir le caractère hors de la découverte, et il revenait en écriture de
+            // mémoire d'un caractère qu'on venait de ne pas reconnaître.
+            val written = progress.activeClaimsOnce()
+                .any { it.charId == card.itemId && it.claim == Claim.WRITTEN.name }
             progress.revokeClaim(card.itemId, now.toEpochMilli())
             progress.deleteState(card.itemId, Skill.RECOGNITION.name)
             progress.deleteState(card.itemId, Skill.TONE.name)
+            if (written) progress.deleteState(card.itemId, Skill.WRITING.name)
             return null
         }
         return next
@@ -144,13 +161,15 @@ class ReviewRecorder(
     /** Enregistre les déclarations du triage sous forme d'états FSRS étalés. */
     suspend fun applyTriage(declarations: List<Declaration>, now: Instant, verificationsPerDay: Int = 30) {
         if (declarations.isEmpty()) return
-        progress.claimAll(declarations.map {
-            KnowledgeClaimEntity(
-                charId = it.ref.id, claim = it.claim.name, level = it.ref.level,
-                claimedAt = now.toEpochMilli()
-            )
-        })
-        progress.saveAll(KnowledgeSeeder.seed(declarations, now, verificationsPerDay).map { it.toEntity() })
+        transactor.inTransaction {
+            progress.claimAll(declarations.map {
+                KnowledgeClaimEntity(
+                    charId = it.ref.id, claim = it.claim.name, level = it.ref.level,
+                    claimedAt = now.toEpochMilli()
+                )
+            })
+            progress.saveAll(KnowledgeSeeder.seed(declarations, now, verificationsPerDay).map { it.toEntity() })
+        }
     }
 
     private fun startOfToday(now: Instant): Long =

@@ -12,6 +12,7 @@ import fr.hanzicoach.data.LearningRepository
 import fr.hanzicoach.data.DataStoreSettingsRepository
 import fr.hanzicoach.data.ProgressionRepository
 import fr.hanzicoach.data.ReviewRecorder
+import fr.hanzicoach.data.Transactor
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.data.catalog.CatalogDao
 import fr.hanzicoach.data.catalog.CatalogDatabase
@@ -60,13 +61,14 @@ class AppContainer(context: Context) {
 
     val catalog: CatalogDao by lazy { catalogDatabase.catalog() }
     val progress: ProgressDao by lazy { progressDatabase.progress() }
+    private val transactor = Transactor { block -> progressDatabase.withTransaction(block) }
     val settings: SettingsRepository by lazy { DataStoreSettingsRepository(appContext) }
     val reminders: ReminderScheduler by lazy { ReminderScheduler(appContext) }
     val backup: BackupRepository by lazy {
-        BackupRepository({ block -> progressDatabase.withTransaction(block) }, progress, settings)
+        BackupRepository(transactor, progress, settings)
     }
     val progression: ProgressionRepository by lazy { ProgressionRepository(catalog, progress) }
-    val recorder: ReviewRecorder by lazy { ReviewRecorder(progress) }
+    val recorder: ReviewRecorder by lazy { ReviewRecorder(progress, transactor) }
     val exams: ExamRepository by lazy { ExamRepository(catalog, progress) }
     val learning: LearningRepository by lazy {
         LearningRepository(catalog, progress, settings, progression)

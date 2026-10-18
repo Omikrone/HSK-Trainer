@@ -1,5 +1,6 @@
 package fr.hanzicoach.ui.session
 
+import fr.hanzicoach.data.DirectTransactor
 import fr.hanzicoach.data.FakeCatalogDao
 import fr.hanzicoach.data.FakeProgressDao
 import fr.hanzicoach.data.FakeSettingsRepository
@@ -82,7 +83,7 @@ class SessionViewModelTest {
         return SessionViewModel(
             catalog = catalog,
             learning = LearningRepository(catalog, progress, settings, progression, dispatcher),
-            recorder = ReviewRecorder(progress),
+            recorder = ReviewRecorder(progress, DirectTransactor),
             settingsRepository = settings,
             mode = mode
         ) to progress

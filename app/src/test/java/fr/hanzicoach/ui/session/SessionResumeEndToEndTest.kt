@@ -1,5 +1,6 @@
 package fr.hanzicoach.ui.session
 
+import fr.hanzicoach.data.DirectTransactor
 import fr.hanzicoach.data.FakeCatalogDao
 import fr.hanzicoach.data.FakeProgressDao
 import fr.hanzicoach.data.FakeSettingsRepository
@@ -164,7 +165,7 @@ class SessionResumeEndToEndTest {
             world.catalog, world.progress, world.settings,
             ProgressionRepository(world.catalog, world.progress), dispatcher
         ),
-        recorder = ReviewRecorder(world.progress),
+        recorder = ReviewRecorder(world.progress, DirectTransactor),
         settingsRepository = world.settings
     )
 

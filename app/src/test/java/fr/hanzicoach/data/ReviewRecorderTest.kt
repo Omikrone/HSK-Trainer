@@ -4,6 +4,7 @@ import fr.hanzicoach.data.catalog.CharacterEntity
 import fr.hanzicoach.data.catalog.CharacterWordEntity
 import fr.hanzicoach.data.progress.KnowledgeClaimEntity
 import fr.hanzicoach.data.progress.LearningStateEntity
+import fr.hanzicoach.data.progress.ProgressDao
 import fr.hanzicoach.data.progress.ReviewEventEntity
 import fr.hanzicoach.data.catalog.VocabularyEntity
 import fr.hanzicoach.domain.Attempt
@@ -91,7 +92,7 @@ class ReviewRecorderTest {
         hintsUsed = 0, wrongStrokes = 0, reviewedAt = at.toEpochMilli()
     )
 
-    private fun recorder(progress: FakeProgressDao = FakeProgressDao()) = ReviewRecorder(progress)
+    private fun recorder(progress: FakeProgressDao = FakeProgressDao()) = ReviewRecorder(progress, DirectTransactor)
 
     private fun settings(
         charPace: Int = 5,
@@ -149,6 +150,69 @@ class ReviewRecorderTest {
         assertNull(next)
         assertTrue(progress.activeClaimsOnce().isEmpty())
         assertTrue(progress.listStates().isEmpty())
+    }
+
+    @Test
+    fun `a disproved writing claim also clears the writing it had seeded`() = runTest {
+        // Gardé, l'état d'écriture tenait le caractère hors de la découverte, et il revenait en
+        // écriture de mémoire alors qu'on venait de ne pas le reconnaître.
+        val progress = FakeProgressDao(
+            states = listOf(
+                state("char-1", Skill.RECOGNITION),
+                state("char-1", Skill.TONE),
+                state("char-1", Skill.WRITING)
+            ),
+            claims = listOf(KnowledgeClaimEntity("char-1", "WRITTEN", 1, now.toEpochMilli()))
+        )
+
+        recorder(progress).record(
+            card(skill = Skill.RECOGNITION, phase = Phase.VERIFICATION),
+            Rating.AGAIN, attempt, level = 1, retention = .9, now = now
+        )
+
+        assertTrue(progress.listStates().isEmpty())
+    }
+
+    @Test
+    fun `a review is written in a single transaction`() = runTest {
+        // L'état FSRS, le journal et les effets d'une vérification ratée vont ensemble : écrits à
+        // part, une interruption entre deux laissait l'état avancé sans sa ligne de journal.
+        val fake = FakeProgressDao(
+            states = listOf(state("char-1", Skill.RECOGNITION), state("char-1", Skill.TONE)),
+            claims = listOf(KnowledgeClaimEntity("char-1", "RECOGNISED", 1, now.toEpochMilli()))
+        )
+        var inside = false
+        val outside = mutableListOf<String>()
+        val watched = object : ProgressDao by fake {
+            override suspend fun save(state: LearningStateEntity) {
+                if (!inside) outside += "save"
+                fake.save(state)
+            }
+
+            override suspend fun record(event: ReviewEventEntity) {
+                if (!inside) outside += "record"
+                fake.record(event)
+            }
+
+            override suspend fun revokeClaim(charId: String, now: Long) {
+                if (!inside) outside += "revokeClaim"
+                fake.revokeClaim(charId, now)
+            }
+
+            override suspend fun deleteState(itemId: String, skill: String) {
+                if (!inside) outside += "deleteState"
+                fake.deleteState(itemId, skill)
+            }
+        }
+        val transactor = Transactor { block -> inside = true; try { block() } finally { inside = false } }
+
+        ReviewRecorder(watched, transactor).record(
+            card(skill = Skill.RECOGNITION, phase = Phase.VERIFICATION),
+            Rating.AGAIN, attempt, level = 1, retention = .9, now = now
+        )
+
+        assertTrue("écritures hors transaction : $outside", outside.isEmpty())
+        assertEquals(1, fake.listEvents().size)
     }
 
     @Test
