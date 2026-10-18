@@ -124,4 +124,12 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.room.testing)
     androidTestImplementation(libs.compose.ui.test.junit4)
+
+    constraints {
+        // L'APK de test partage les classes de l'application, à leurs versions : `room-testing`
+        // lit les schémas exportés avec kotlinx.serialization 1.8, et l'application n'en tirait
+        // que la 1.7.3, si bien que chaque test de migration tombait sur une AbstractMethodError
+        // avant la première ligne.
+        implementation("org.jetbrains.kotlinx:kotlinx-serialization-core:1.8.1")
+    }
 }
