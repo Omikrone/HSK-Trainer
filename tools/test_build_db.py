@@ -213,6 +213,13 @@ class BuildDbTest(unittest.TestCase):
             ).fetchall()
         self.assertEqual([("vocab-1",), ("char-4eba",)], links)
 
+    def test_a_missing_sentence_file_fails_the_build(self):
+        catalog_path = pathlib.Path(self.directory.name) / "catalog.json"
+        catalog_path.write_text(json.dumps(tiny_catalog()), encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            build_db.build(catalog_path, SCHEMA, pathlib.Path(self.directory.name) / "x.db", None,
+                           pathlib.Path(self.directory.name) / "absent.json")
+
     def test_a_sentence_naming_an_unknown_item_fails_the_build(self):
         """Un lien pendant ne se verrait qu'à la séance, sur une phrase impossible à sélectionner."""
         broken = dict(tiny_sentences()[0], items=["vocab-1", "vocab-inconnu"])

@@ -242,19 +242,24 @@ def write_database(connection, schema, rows):
     connection.execute(f"PRAGMA user_version = {int(database['version'])}")
 
 
+def existing(path):
+    path = pathlib.Path(path)
+    if not path.exists():
+        raise SystemExit(f"fichier introuvable : {path}")
+    return path
+
+
 def build(catalog_path, schema_path, output_path, decompositions_path=None, sentences_path=None):
     catalog = json.loads(pathlib.Path(catalog_path).read_text(encoding="utf-8"))
     schema = json.loads(pathlib.Path(schema_path).read_text(encoding="utf-8"))
+    # Un chemin donné doit exister : ignoré sans bruit, un fichier mal nommé produisait une base
+    # sans décompositions ou sans une seule phrase, que rien ne distinguait d'une bonne.
     decompositions = {}
     if decompositions_path is not None:
-        path = pathlib.Path(decompositions_path)
-        if path.exists():
-            decompositions = json.loads(path.read_text(encoding="utf-8"))["entries"]
+        decompositions = json.loads(existing(decompositions_path).read_text(encoding="utf-8"))["entries"]
     sentences = []
     if sentences_path is not None:
-        path = pathlib.Path(sentences_path)
-        if path.exists():
-            sentences = json.loads(path.read_text(encoding="utf-8"))["sentences"]
+        sentences = json.loads(existing(sentences_path).read_text(encoding="utf-8"))["sentences"]
     rows = build_rows(catalog, decompositions, sentences)
 
     output = pathlib.Path(output_path)
