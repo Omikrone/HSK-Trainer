@@ -1,6 +1,7 @@
 package fr.hanzicoach.domain
 
 import java.time.Instant
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import kotlin.math.exp
 import kotlin.math.max
@@ -10,18 +11,35 @@ import kotlin.math.roundToLong
 
 /** FSRS-6 using the official 21 default parameters. State is isolated per item and skill. */
 class FsrsScheduler(private val parameters: DoubleArray = DEFAULT_PARAMETERS) {
-    fun review(state: LearningState, rating: Rating, now: Instant, retention: Double = .9): LearningState {
+    /**
+     * @param zone le fuseau qui découpe les jours. Une révision est « du jour même » quand elle
+     *   tombe le même jour civil que la précédente, comme dans Anki, et non quand moins de
+     *   vingt-quatre heures se sont écoulées : la séance sert dès le matin ce qui est dû avant le
+     *   soir, si bien qu'une carte réussie la veille à 20 h et revue à 8 h passait pour revue
+     *   deux fois le même jour. Une carte à un jour revue un peu plus tôt chaque matin ne
+     *   dépassait alors jamais un jour de stabilité, et ne se validait jamais.
+     */
+    fun review(
+        state: LearningState,
+        rating: Rating,
+        now: Instant,
+        retention: Double = .9,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): LearningState {
         require(retention in .7..0.99)
         val grade = when (rating) { Rating.AGAIN -> 1; Rating.HARD -> 2; Rating.GOOD -> 3; Rating.EASY -> 4 }
         val firstReview = state.lastReviewAt == null || state.stabilityDays <= 0.0
         val elapsedDays = state.lastReviewAt?.let { max(0.0, (now.epochSecond - it.epochSecond) / 86_400.0) } ?: 0.0
         val retrievability = if (firstReview) 0.0 else forgettingCurve(elapsedDays, state.stabilityDays)
+        val sameDay = state.lastReviewAt?.atZone(zone)?.toLocalDate() == now.atZone(zone).toLocalDate()
         val difficulty = if (firstReview) initialDifficulty(grade) else nextDifficulty(state.difficulty, grade)
+        // La nouvelle stabilité se calcule sur la difficulté d'avant la réponse, comme dans FSRS-6 :
+        // celle d'après, déjà relevée par un HARD ou un AGAIN, raccourcissait l'intervalle deux fois.
         val stability = when {
             firstReview -> parameters[grade - 1]
-            elapsedDays < 1.0 -> shortTermStability(state.stabilityDays, grade)
-            rating == Rating.AGAIN -> forgetStability(difficulty, state.stabilityDays, retrievability)
-            else -> recallStability(difficulty, state.stabilityDays, retrievability, grade)
+            sameDay -> shortTermStability(state.stabilityDays, grade)
+            rating == Rating.AGAIN -> forgetStability(state.difficulty, state.stabilityDays, retrievability)
+            else -> recallStability(state.difficulty, state.stabilityDays, retrievability, grade)
         }
         val interval = nextInterval(stability.coerceAtLeast(0.01), retention)
         return state.copy(stabilityDays = stability, difficulty = difficulty,
@@ -39,7 +57,9 @@ class FsrsScheduler(private val parameters: DoubleArray = DEFAULT_PARAMETERS) {
     }
     private fun shortTermStability(stability: Double, grade: Int): Double {
         var increase = exp(parameters[17] * (grade - 3 + parameters[18])) * stability.pow(-parameters[19])
-        if (grade >= 2) increase = max(increase, 1.0)
+        // Le plancher ne vaut que pour une réussite franche : un HARD le jour même peut, et doit,
+        // faire baisser la stabilité.
+        if (grade >= 3) increase = max(increase, 1.0)
         return max(0.01, stability * increase)
     }
     private fun forgetStability(difficulty: Double, stability: Double, retrievability: Double): Double {
@@ -49,7 +69,8 @@ class FsrsScheduler(private val parameters: DoubleArray = DEFAULT_PARAMETERS) {
     }
     private fun recallStability(difficulty: Double, stability: Double, retrievability: Double, grade: Int): Double {
         val hardPenalty = if (grade == 2) parameters[15] else 1.0
-        return max(0.01, stability * (1 + exp(parameters[8]) * (11 - difficulty) * stability.pow(-parameters[9]) * (exp((1 - retrievability) * parameters[10]) - 1) * hardPenalty))
+        val easyBonus = if (grade == 4) parameters[16] else 1.0
+        return max(0.01, stability * (1 + exp(parameters[8]) * (11 - difficulty) * stability.pow(-parameters[9]) * (exp((1 - retrievability) * parameters[10]) - 1) * hardPenalty * easyBonus))
     }
     private fun nextInterval(stability: Double, retention: Double) = ((stability / factor) * (retention.pow(1.0 / decay) - 1)).roundToLong().coerceIn(1, 36_500)
 
