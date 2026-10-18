@@ -102,6 +102,23 @@ class CharacterValidatorTest {
         assertTrue(validator.validate(cross, scribble) is CharacterVerdict.Rejected)
     }
 
+    /**
+     * Chaque trait arrêté à mi-course : le recalage, qui agrandit un tracé un peu petit, en faisait
+     * un caractère juste du premier coup.
+     */
+    @Test
+    fun `a character whose strokes all stop halfway is rejected`() {
+        val halfway = listOf(
+            sample(Point(.2f, .5f), Point(.5f, .5f)),
+            sample(Point(.5f, .2f), Point(.5f, .5f))
+        )
+        assertTrue(validator.validate(cross, halfway) is CharacterVerdict.Rejected)
+        // 一 seul, coupé de moitié : rien d'autre dans le carré pour trahir le recalage.
+        val yi = listOf(sample(Point(.2f, .5f), Point(.8f, .5f)))
+        assertTrue(validator.validate(yi, listOf(sample(Point(.2f, .5f), Point(.5f, .5f)))) is CharacterVerdict.Rejected)
+        assertTrue(validator.validate(yi, listOf(sample(Point(.25f, .5f), Point(.75f, .5f)))) is CharacterVerdict.Accepted)
+    }
+
     @Test
     fun `a dot tapped rather than dragged is not a crash`() {
         // 主 : un point se pose d'une tape, donc arrive comme un trait d'un seul point.

@@ -72,12 +72,16 @@ fun SessionScreen(
 
 @Composable
 internal fun CardContent(loaded: LoadedCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
-    when (loaded) {
-        is CharacterCard -> CharacterCardContent(loaded, index, mode, viewModel)
-        is RecognitionCard -> RecognitionCardContent(loaded, index, mode, viewModel)
-        is WordCard -> WordCardContent(loaded, index, mode, viewModel)
-        is ClozeCard -> ClozeCardContent(loaded, index, mode, viewModel)
-        is PinyinCard -> PinyinCardContent(loaded, index, mode, viewModel)
+    // Une composition par carte : sans clé, deux cartes de même nature se partageaient leur état
+    // d'écran, et la suivante s'ouvrait défilée là où l'on avait laissé la précédente.
+    key(index) {
+        when (loaded) {
+            is CharacterCard -> CharacterCardContent(loaded, index, mode, viewModel)
+            is RecognitionCard -> RecognitionCardContent(loaded, index, mode, viewModel)
+            is WordCard -> WordCardContent(loaded, index, mode, viewModel)
+            is ClozeCard -> ClozeCardContent(loaded, index, mode, viewModel)
+            is PinyinCard -> PinyinCardContent(loaded, index, mode, viewModel)
+        }
     }
 }
 

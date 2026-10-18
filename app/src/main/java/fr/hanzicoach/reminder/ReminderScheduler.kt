@@ -9,9 +9,12 @@ import java.time.ZonedDateTime
 /**
  * Programme le rappel quotidien via [AlarmManager].
  *
- * Volontairement inexact (`setInexactRepeating`) : un rappel d'étude n'a pas besoin d'être à la
- * minute près, et cela évite d'avoir à demander la permission `SCHEDULE_EXACT_ALARM`, que Google
- * réserve aux alarmes et minuteurs.
+ * Volontairement inexact : un rappel d'étude n'a pas besoin d'être à la minute près, et cela évite
+ * d'avoir à demander la permission `SCHEDULE_EXACT_ALARM`, que Google réserve aux alarmes et
+ * minuteurs. Mais inexact dans une fenêtre d'une heure, et non plus en répétition libre : avec
+ * `setInexactRepeating`, Android s'accordait jusqu'à dix-huit heures de marge, et un rappel réglé
+ * à 19 h pouvait sonner le lendemain vers 13 h. Une fenêtre ne vaut qu'une fois : le rappel se
+ * réarme pour le lendemain à chaque déclenchement (voir [ReminderReceiver]).
  */
 class ReminderScheduler(private val context: Context) {
 
@@ -25,16 +28,12 @@ class ReminderScheduler(private val context: Context) {
         val now = ZonedDateTime.now()
         var next = now.withHour(hour.coerceIn(0, 23)).withMinute(0).withSecond(0).withNano(0)
         if (!next.isAfter(now)) next = next.plusDays(1)
-        manager.setInexactRepeating(
-            AlarmManager.RTC_WAKEUP,
-            next.toInstant().toEpochMilli(),
-            AlarmManager.INTERVAL_DAY,
-            pending
-        )
+        manager.setWindow(AlarmManager.RTC_WAKEUP, next.toInstant().toEpochMilli(), WINDOW_MILLIS, pending)
     }
 
     companion object {
         private const val REQUEST_CODE = 301
+        private const val WINDOW_MILLIS = 60 * 60 * 1000L
 
         fun pendingIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
             context,

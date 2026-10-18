@@ -56,7 +56,7 @@ fun GoalScreen(
                 if (state.measuring) "…"
                 else "Il vous reste " +
                     formatWorkload(state.remainingChars, state.remainingWords) +
-                    " à savoir écrire pour ce niveau.",
+                    " à acquérir pour atteindre ce niveau.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

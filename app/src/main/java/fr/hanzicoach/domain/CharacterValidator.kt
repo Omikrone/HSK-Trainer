@@ -58,6 +58,12 @@ class CharacterValidator(
         if (expected.isEmpty()) return CharacterVerdict.WrongStrokeCount(strokes.size, 0)
         if (strokes.size != expected.size) return CharacterVerdict.WrongStrokeCount(strokes.size, expected.size)
 
+        // Un tracé qu'il faudrait agrandir au-delà de ce que le recalage s'autorise n'est pas une
+        // écriture un peu petite : c'est un caractère inachevé. L'agrandir quand même jusqu'à la
+        // borne faisait passer 人 et 一 aux traits arrêtés à mi-course — un demi-trait recalé de
+        // 40 % en couvre 70 % — pour justes du premier coup.
+        if (fitScale(strokes, expected) > MAX_FIT_SCALE) return CharacterVerdict.Rejected(0f, strokes.size)
+
         val fitted = fit(strokes, expected)
         val pairing = pair(expected, fitted)
 
@@ -123,6 +129,14 @@ class CharacterValidator(
      * sans aller jusqu'à faire passer un gribouillis de coin de carré pour un caractère : au-delà
      * de ces bornes, ce n'est plus une variation de main, c'est un autre geste.
      */
+    /** L'échelle qui donnerait au tracé l'envergure du modèle, avant toute borne. */
+    private fun fitScale(drawn: List<List<Point>>, expected: List<List<Point>>): Float {
+        val from = bounds(drawn.flatten()) ?: return 1f
+        val to = bounds(expected.flatten()) ?: return 1f
+        if (from.extent <= 0f || to.extent <= 0f) return 1f
+        return to.extent / from.extent
+    }
+
     private fun fit(drawn: List<List<Point>>, expected: List<List<Point>>): List<List<Point>> {
         val from = bounds(drawn.flatten()) ?: return drawn
         val to = bounds(expected.flatten()) ?: return drawn

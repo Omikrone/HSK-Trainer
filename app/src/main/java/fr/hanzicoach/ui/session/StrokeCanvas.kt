@@ -125,7 +125,9 @@ fun StrokeCanvas(
 
     // L'écran pilote la carte à partir de la progression : il faut donc qu'il apprenne le
     // retour à zéro, sinon un caractère déjà complet le resterait au début de l'essai suivant.
-    LaunchedEffect(mediansJson, attemptKey) { onProgress(StrokeProgress(0, medians.size)) }
+    // Le compte restauré, pas zéro : après une rotation, la carte repassait à « Trait 1 sur 3 »
+    // sur un canevas qui en avait gardé un d'encré. Un nouvel essai, lui, repart bien de zéro.
+    LaunchedEffect(mediansJson, attemptKey) { onProgress(StrokeProgress(completed, medians.size)) }
 
     val (gridColor, modelColor, inkColor, hintColor) = inkPalette()
 

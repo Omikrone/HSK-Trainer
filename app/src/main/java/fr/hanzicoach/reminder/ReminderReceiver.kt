@@ -25,8 +25,12 @@ class ReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> rescheduleAfterBoot(context)
-            else -> notify(context)
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> reschedule(context)
+            else -> {
+                notify(context)
+                // L'alarme ne vaut qu'une fois : c'est elle qui programme celle du lendemain.
+                reschedule(context)
+            }
         }
     }
 
@@ -54,7 +58,7 @@ class ReminderReceiver : BroadcastReceiver() {
         )
     }
 
-    private fun rescheduleAfterBoot(context: Context) {
+    private fun reschedule(context: Context) {
         val container = (context.applicationContext as? HanziCoachApp)?.container ?: return
         val pending = goAsync()
         CoroutineScope(Dispatchers.Default).launch {

@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.domain.GoalOutlook
@@ -36,7 +37,12 @@ fun TodayScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     // Recalculé à chaque retour sur l'onglet, comme celui des progrès : la séance du jour a pu
     // changer entre-temps — un import de sauvegarde, notamment, remplace tout ce qu'elle compte.
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    // Et à chaque retour au premier plan : rouverte le lendemain, l'application annonçait encore
+    // « Séance terminée, le programme reprend demain ».
+    LifecycleResumeEffect(Unit) {
+        viewModel.refresh()
+        onPauseOrDispose {}
+    }
 
     if (state.loading) {
         Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
