@@ -79,13 +79,22 @@ object PinyinCheck {
         val answer = canonical(typed)
         if (answer.letters.isEmpty()) return PinyinVerdict.Wrong
         val sandhi = if (hanzi.length > 1) SANDHI[hanzi.first()] else null
-        val forms = accepted.flatMap { spellings(reading(canonical(it))) }
+        val forms = accepted.flatMap { variants(it) }.flatMap { spellings(reading(canonical(it))) }
         return when {
             forms.any { it.matches(answer, sandhi) } -> PinyinVerdict.Correct
             forms.any { it.letters == answer.letters } -> PinyinVerdict.WrongTone
             else -> PinyinVerdict.Wrong
         }
     }
+
+    /**
+     * Les lectures qu'une entrée du catalogue réunit : 谁 y est `shéi/shuí`, 熟 `shú/shóu`. La
+     * barre sépare deux prononciations admises, pas deux syllabes : lue comme une frontière, elle
+     * faisait du modèle un mot de deux syllabes, `sheishui`, que seule la saisie littérale de la
+     * double lecture pouvait égaler.
+     */
+    private fun variants(reading: String): List<String> =
+        reading.split('/').map { it.trim() }.filter { it.isNotEmpty() }
 
     /**
      * Une lecture attendue : ses lettres, ses syllabes, et le ton de chacune.
@@ -219,7 +228,10 @@ object PinyinCheck {
         'ō' to ('o' to 1), 'ó' to ('o' to 2), 'ǒ' to ('o' to 3), 'ò' to ('o' to 4),
         'ū' to ('u' to 1), 'ú' to ('u' to 2), 'ǔ' to ('u' to 3), 'ù' to ('u' to 4),
         'ǖ' to ('v' to 1), 'ǘ' to ('v' to 2), 'ǚ' to ('v' to 3), 'ǜ' to ('v' to 4),
-        'ü' to ('v' to 0)
+        'ü' to ('v' to 0),
+        // La nasale syllabique de 嗯 `ǹg`, seule syllabe du programme sans voyelle. Ignorée, elle
+        // réduisait le modèle à la lettre `g` : `ng4` était refusé, `g` accepté.
+        'ń' to ('n' to 2), 'ň' to ('n' to 3), 'ǹ' to ('n' to 4)
     )
 
     private fun canonical(value: String): Canonical {
@@ -233,7 +245,11 @@ object PinyinCheck {
         //
         // « u: » est la façon d'écrire ü sur un clavier qui ne l'a pas ; « v » l'est aussi, et
         // c'est celle vers laquelle les deux se ramènent.
-        val composed = Normalizer.normalize(value, Normalizer.Form.NFC)
+        //
+        // La compatibilité aussi : un clavier chinois resté en pleine chasse écrit `ｎｉ３`, qui
+        // n'est pas une autre réponse que `ni3`. NFKC le ramène à l'ASCII et compose les accents
+        // comme NFC.
+        val composed = Normalizer.normalize(value, Normalizer.Form.NFKC)
         for (character in composed.lowercase().replace("u:", "v")) {
             val mark = TONE_MARKS[character]
             when {
@@ -249,6 +265,10 @@ object PinyinCheck {
                     breaks += letters.length
                 }
                 character in 'a'..'z' -> letters.append(character)
+                // Le macron combinant : `n̄` n'a pas de forme précomposée, et reste en deux points
+                // de code après normalisation.
+                character == '\u0304' && letters.endsWith("n") ->
+                    marks += Mark(1, letters.length - 1)
                 // Espaces, apostrophes, tirets : de la mise en forme, mais une mise en forme qui
                 // dit où une syllabe s'arrête, et c'est ce que le modèle a de plus sûr.
                 else -> if (letters.isNotEmpty()) breaks += letters.length

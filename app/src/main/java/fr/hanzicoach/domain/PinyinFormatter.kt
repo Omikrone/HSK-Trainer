@@ -18,11 +18,25 @@ object PinyinFormatter {
             "ou" in lower -> lower.indexOf('o')
             else -> lower.indexOfLast { it in "iouü" }
         }
-        if (index < 0) letters else letters.replaceRange(index, index + 1, marks[lower[index]]!![tone].toString())
+        when {
+            index >= 0 -> letters.replaceRange(index, index + 1, marks[lower[index]]!![tone].toString())
+            // 嗯 `ǹg` n'a pas de voyelle : le ton se pose sur la nasale, et faute de cette règle
+            // le pavé ne pouvait rien poser du tout.
+            lower.startsWith("n") -> NASAL[tone] + letters.drop(1)
+            else -> letters
+        }
     }
+
+    /**
+     * La nasale syllabique tonée. Le premier ton n'a pas de forme précomposée, et un accent
+     * combinant changerait la longueur du texte, dont le pavé a besoin pour placer le curseur :
+     * 嗯 ne se lit d'ailleurs qu'aux trois autres.
+     */
+    private val NASAL = listOf("n", "n", "ń", "ň", "ǹ")
 
     /** Le pinyin débarrassé de ses accents : `wài` redevient `wai`, `nǚ` redevient `nü`. */
     fun stripTones(value: String): String = value.map { character ->
+        if (character in "ńňǹ") return@map 'n'
         marks.entries.firstOrNull { (base, forms) -> character != base && character in forms }?.key ?: character
     }.joinToString("")
 
@@ -60,13 +74,45 @@ object PinyinFormatter {
         // La lettre qui précède le curseur désigne la syllabe : posé au milieu de `wai`, il vise
         // encore `wai` et non une syllabe `w`.
         val letter = (position - start - 1).coerceAtLeast(0)
-        val target = syllables.firstOrNull { letter in it } ?: syllables.last()
-        val toned = display(bare.substring(target.start, target.end) + tone)
+        val found = syllables.firstOrNull { letter in it } ?: syllables.last()
+        val target = afterToned(written, bare, found, letter) ?: found
+        // Une syllabe détachée de la précédente qui commence par une voyelle prend l'apostrophe
+        // que l'orthographe exige : `nǚ'ér`, `xī'ān`.
+        val apostrophe = if (target != found && bare[target.start].lowercaseChar() in "aoe") "'" else ""
+        val toned = apostrophe + display(bare.substring(target.start, target.end) + tone)
         return TonedInput(
             text = value.take(start) + written.take(target.start) + toned +
                 written.substring(target.end) + value.substring(end),
             cursor = if (toned.length == target.length) position else start + target.start + toned.length
         )
+    }
+
+    /**
+     * La syllabe tapée **après** une syllabe déjà tonée, quand les deux, collées, en forment une
+     * seule : `nǚ` suivi de `er` donne les lettres `nver`, que le découpage lit `nve` + finale
+     * rétroflexe ; `jī` suivi de `e` donne `jie`. La syllabe visée englobait alors la précédente,
+     * et la réaccentuer depuis les lettres nues effaçait le premier ton — 女儿, 饥饿, 图案 et 余额
+     * étaient impossibles au pavé sans taper d'apostrophe.
+     *
+     * Un accent déjà posé avant la lettre visée dit où la syllabe précédente s'arrête : on coupe
+     * au plus tôt après lui, là où le début forme une syllabe et la suite aussi. Rien ne change si
+     * l'on retouche la syllabe accentuée elle-même — `wài` devenant `wǎi` —, puisque rien ne s'y
+     * laisse alors couper en deux syllabes.
+     */
+    private fun afterToned(
+        written: String,
+        bare: String,
+        found: PinyinSyllables.Syllable,
+        letter: Int
+    ): PinyinSyllables.Syllable? {
+        val accent = (found.start until letter).firstOrNull { written[it] != bare[it] } ?: return null
+        val lower = bare.lowercase().replace('ü', 'v')
+        for (cut in accent + 1..letter) {
+            val head = PinyinSyllables.split(lower.substring(found.start, cut))
+            val tail = PinyinSyllables.split(lower.substring(cut, found.end))
+            if (head?.size == 1 && !tail.isNullOrEmpty()) return PinyinSyllables.Syllable(cut, found.end)
+        }
+        return null
     }
 }
 

@@ -189,4 +189,27 @@ class PinyinCheckTest {
         assertEquals(PinyinVerdict.WrongTone, check("hang4", "xíng", "háng"))
         assertEquals(PinyinVerdict.Wrong, check("heng2", "xíng", "háng"))
     }
+
+    /** 谁 et 熟 réunissent deux lectures dans une entrée : chacune vaut, aucune n'est un mot de deux syllabes. */
+    @Test
+    fun `either reading of a two-reading entry is the answer`() {
+        assertEquals(PinyinVerdict.Correct, checkOf("谁", "shéi", "shéi/shuí"))
+        assertEquals(PinyinVerdict.Correct, checkOf("谁", "shui2", "shéi/shuí"))
+        assertEquals(PinyinVerdict.Correct, checkOf("熟", "shou2", "shú/shóu"))
+        assertEquals(PinyinVerdict.WrongTone, checkOf("谁", "shei4", "shéi/shuí"))
+        assertEquals(PinyinVerdict.Wrong, checkOf("谁", "sheishui", "shéi/shuí"))
+    }
+
+    @Test
+    fun `the nasal of 嗯 carries its tone`() {
+        assertEquals(PinyinVerdict.Correct, checkOf("嗯", "ng4", "ǹg"))
+        assertEquals(PinyinVerdict.Correct, checkOf("嗯", "ǹg", "ǹg"))
+        assertEquals(PinyinVerdict.WrongTone, checkOf("嗯", "ńg", "ǹg"))
+        assertEquals(PinyinVerdict.Wrong, checkOf("嗯", "g", "ǹg"))
+    }
+
+    @Test
+    fun `pinyin typed in full width is the same answer`() {
+        assertEquals(PinyinVerdict.Correct, check("ｎｉ３ｈａｏ３", "nǐ hǎo"))
+    }
 }

@@ -101,4 +101,32 @@ class PinyinFormatterTest {
             listOf("dian3", "diǎn", "diǎn").distinctBy(PinyinFormatter::display).size
         )
     }
+
+    /** Les lettres d'une syllabe, puis son ton, comme on compose un mot au pavé. */
+    private fun pad(vararg steps: Pair<String, Int>): String =
+        steps.fold("") { text, (letters, tone) -> toned(text + letters, tone) }
+
+    /**
+     * `nǚ` puis `er` forment les lettres `nver`, qu'on lit `nve` + finale rétroflexe : le second
+     * ton réaccentuait le tout et effaçait le premier. Même chose pour `jī` + `e`, `tú` + `an`.
+     */
+    @Test
+    fun `a syllable typed after a toned one keeps the first tone`() {
+        assertEquals("nǚ'ér", pad("nv" to 3, "er" to 2))
+        assertEquals("jī'è", pad("ji" to 1, "e" to 4))
+        assertEquals("tú'àn", pad("tu" to 2, "an" to 4))
+        assertEquals(
+            PinyinVerdict.Correct,
+            PinyinCheck.check(listOf("nǚ’ér"), pad("nv" to 3, "er" to 2), "女儿")
+        )
+        // Retoucher la syllabe accentuée elle-même ne coupe rien.
+        assertEquals("wǎi", toned("wài", 3))
+        assertEquals("kànjiàn", pad("kan" to 4, "jian" to 4))
+    }
+
+    @Test
+    fun `the tone pad puts the tone of 嗯 on its nasal`() {
+        assertEquals("ǹg", toned("ng", 4))
+        assertEquals("ǹg", PinyinFormatter.display("ng4"))
+    }
 }
