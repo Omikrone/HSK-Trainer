@@ -132,6 +132,59 @@ class ProgressMigrationTest {
         }
     }
 
+    /**
+     * La toute première base, d'avant les mots et les phrases, arrive jusqu'au schéma actuel avec
+     * sa progression : jusqu'ici, le repli destructif l'effaçait.
+     */
+    @Test
+    fun the_first_schema_reaches_the_current_one_with_its_progression() {
+        helper.createDatabase(DB, 1).use { db ->
+            db.execSQL(
+                """
+                INSERT INTO learning_states (charId, skill, level, stabilityDays, difficulty,
+                    dueEpochMillis, lapses, lastReviewEpochMillis)
+                VALUES ('char-4f60', 'WRITING', 1, 12.5, 5.2, 1800000000000, 2, 1700000000000)
+                """
+            )
+            db.execSQL(
+                """
+                INSERT INTO review_events (id, charId, skill, phase, rating, success,
+                    durationMillis, hintsUsed, wrongStrokes, reviewedAt)
+                VALUES (7, 'char-4f60', 'WRITING', 'REVIEW', 'GOOD', 1, 4200, 0, 1, 1700000000000)
+                """
+            )
+            db.execSQL(
+                """
+                INSERT INTO knowledge_claims (charId, claim, level, claimedAt, revokedAt)
+                VALUES ('char-597d', 'RECOGNISED', 1, 1699000000000, NULL)
+                """
+            )
+        }
+
+        helper.runMigrationsAndValidate(
+            DB, 4, true,
+            AppContainer.MIGRATION_1_2, AppContainer.MIGRATION_2_3, AppContainer.MIGRATION_3_4
+        ).use { db ->
+            db.query("SELECT itemId, itemType, stabilityDays, lapses FROM learning_states").use {
+                assertTrue("l'état d'apprentissage a disparu", it.moveToFirst())
+                assertEquals("char-4f60", it.getString(0))
+                assertEquals("CHARACTER", it.getString(1))
+                assertEquals(12.5, it.getDouble(2), 1e-9)
+                assertEquals(2, it.getInt(3))
+            }
+            db.query("SELECT id, itemId, itemType FROM review_events").use {
+                assertTrue("le journal a disparu", it.moveToFirst())
+                assertEquals(7L, it.getLong(0))
+                assertEquals("char-4f60", it.getString(1))
+                assertEquals("CHARACTER", it.getString(2))
+            }
+            db.query("SELECT charId FROM knowledge_claims WHERE revokedAt IS NULL").use {
+                assertTrue("la déclaration de connaissance a disparu", it.moveToFirst())
+                assertEquals("char-597d", it.getString(0))
+            }
+        }
+    }
+
     private companion object {
         const val DB = "migration-progress.db"
     }
