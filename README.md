@@ -86,6 +86,8 @@ docs/           journal de conception
 
 L’APK de chaque version est disponible dans les [Releases](https://github.com/Omikrone/HSK-Trainer/releases). Android 8.0 (API 26) ou plus récent est requis. Il faut autoriser l’installation depuis une source inconnue.
 
+Android n’accepte une mise à jour que si elle est signée avec la même clé que la version installée. Sinon, il faut désinstaller l’application, ce qui efface la progression : avant toute désinstallation, l’exporter depuis l’onglet Progrès (section Sauvegarde, bouton « Exporter »), puis la réimporter après l’installation. N’installer que `app-release.apk` : l’APK de debug de la CI est signé avec une clé recréée à chaque exécution, comme la release tant qu’aucune clé stable n’est configurée.
+
 ## Compiler
 
 Prérequis : JDK 17, Android SDK 37 et Python 3.
@@ -96,6 +98,8 @@ Prérequis : JDK 17, Android SDK 37 et Python 3.
 ./gradlew connectedDebugAndroidTest          # tests instrumentés (appareil ou émulateur)
 python3 -m unittest discover -s tools -p 'test_*.py'
 ```
+
+Sans réglage, la release est signée avec la clé de debug. Pour une clé stable, définir les variables d’environnement `HANZI_KEYSTORE_PATH`, `HANZI_KEYSTORE_PASSWORD`, `HANZI_KEY_ALIAS` et `HANZI_KEY_PASSWORD` (toutes ou aucune). La CI les tire des secrets du dépôt `HANZI_KEYSTORE_BASE64` (le keystore encodé en base64), `HANZI_KEYSTORE_PASSWORD`, `HANZI_KEY_ALIAS` et `HANZI_KEY_PASSWORD`. Ni le keystore ni ses mots de passe ne vont dans le dépôt. En CI, le `versionCode` prend le numéro d’exécution, pour que chaque APK puisse remplacer le précédent.
 
 ## Pour aller plus loin
 

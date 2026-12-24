@@ -4,6 +4,16 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+/**
+ * Clé de signature stable de la release, facultative. Elle ne vient jamais du dépôt, seulement
+ * de l'environnement : secrets de la CI, ou variables posées à la main pour un build local.
+ * Android n'installe une version par-dessus la précédente que si les deux sont signées avec la
+ * même clé ; sinon il faut désinstaller, et la progression part avec l'application.
+ */
+val stableKey: Map<String, String?> = listOf(
+    "HANZI_KEYSTORE_PATH", "HANZI_KEYSTORE_PASSWORD", "HANZI_KEY_ALIAS", "HANZI_KEY_PASSWORD"
+).associateWith { name -> providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() } }
+
 android {
     namespace = "fr.hanzicoach"
     compileSdk = 37
@@ -11,18 +21,37 @@ android {
         applicationId = "fr.hanzicoach"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
+        // Android refuse une mise à jour dont le versionCode recule. Le numéro d'exécution de la CI
+        // ne fait que croître (tant que le fichier du workflow n'est pas renommé) : chaque APK de
+        // CI peut donc remplacer le précédent. Hors CI, le versionCode reste 1.
+        versionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull() ?: 1
         versionName = "0.1.0-prototype"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    signingConfigs {
+        val missing = stableKey.filterValues { it == null }.keys
+        // Une clé à moitié configurée est refusée plutôt qu'ignorée : la release serait signée en
+        // silence avec une clé jetable, et ne pourrait plus être mise à jour sans désinstallation.
+        if (missing.isNotEmpty() && missing.size < stableKey.size) {
+            throw GradleException("Clé de signature stable incomplète, il manque : ${missing.joinToString()}")
+        }
+        if (missing.isEmpty()) {
+            create("stable") {
+                storeFile = file(stableKey.getValue("HANZI_KEYSTORE_PATH")!!)
+                storePassword = stableKey.getValue("HANZI_KEYSTORE_PASSWORD")
+                keyAlias = stableKey.getValue("HANZI_KEY_ALIAS")
+                keyPassword = stableKey.getValue("HANZI_KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
-            // Application personnelle : la release est signée avec la configuration de debug
-            // par défaut d'AGP, pour que l'artefact de CI soit directement installable sans
-            // mettre de secret dans le dépôt. Il ne faut surtout pas redéfinir cette
-            // configuration avec un storeFile explicite : AGP cesse alors de générer le
-            // keystore de debug, et le build échoue sur toute machine neuve — CI comprise.
-            signingConfig = signingConfigs.getByName("debug")
+            // Sans clé stable, la release est signée avec la configuration de debug par défaut
+            // d'AGP, pour que l'artefact de CI reste directement installable. Il ne faut surtout
+            // pas redéfinir cette configuration de debug avec un storeFile explicite : AGP cesse
+            // alors de générer le keystore de debug, et le build échoue sur toute machine neuve —
+            // CI comprise. La clé stable est donc une configuration à part.
+            signingConfig = signingConfigs.findByName("stable") ?: signingConfigs.getByName("debug")
             // R8 en mode complet : sans minification, l'APK traîne tout Compose et Room
             // non utilisés. shrinkResources élague en plus les ressources orphelines.
             isMinifyEnabled = true

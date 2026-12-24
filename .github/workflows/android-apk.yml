@@ -71,7 +71,39 @@ jobs:
           print(f"catalogue cohérent : v{version} {schema['identityHash']}")
           PY
 
+      # Clé de signature stable, facultative. Sans les quatre secrets HANZI_*, la release reste
+      # signée avec le keystore de debug ci-dessus, recréé à chaque exécution : Android refuse
+      # alors de l'installer par-dessus la version précédente. Seul le chemin du keystore décodé
+      # passe dans l'environnement des étapes suivantes, jamais les mots de passe.
+      - name: Préparer la clé de signature stable (si configurée)
+        env:
+          HANZI_KEYSTORE_BASE64: ${{ secrets.HANZI_KEYSTORE_BASE64 }}
+          HANZI_KEYSTORE_PASSWORD: ${{ secrets.HANZI_KEYSTORE_PASSWORD }}
+          HANZI_KEY_ALIAS: ${{ secrets.HANZI_KEY_ALIAS }}
+          HANZI_KEY_PASSWORD: ${{ secrets.HANZI_KEY_PASSWORD }}
+        run: |
+          presents=0
+          for valeur in "$HANZI_KEYSTORE_BASE64" "$HANZI_KEYSTORE_PASSWORD" "$HANZI_KEY_ALIAS" "$HANZI_KEY_PASSWORD"; do
+            if [ -n "$valeur" ]; then presents=$((presents + 1)); fi
+          done
+          if [ "$presents" -eq 0 ]; then
+            echo "::notice::Pas de clé stable configurée : la release est signée avec la clé de debug jetable."
+            exit 0
+          fi
+          if [ "$presents" -ne 4 ]; then
+            echo "::error::Clé stable incomplète : il faut les quatre secrets HANZI_KEYSTORE_BASE64, HANZI_KEYSTORE_PASSWORD, HANZI_KEY_ALIAS et HANZI_KEY_PASSWORD."
+            exit 1
+          fi
+          printf '%s' "$HANZI_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/hanzi-coach-release.jks"
+          echo "HANZI_KEYSTORE_PATH=$RUNNER_TEMP/hanzi-coach-release.jks" >> "$GITHUB_ENV"
+
+      # Sans secrets (PR venue d'un fork comprise), ces variables sont vides et le build retombe
+      # sur la clé de debug ; voir signingConfigs dans app/build.gradle.kts.
       - name: APK de release minifié
+        env:
+          HANZI_KEYSTORE_PASSWORD: ${{ secrets.HANZI_KEYSTORE_PASSWORD }}
+          HANZI_KEY_ALIAS: ${{ secrets.HANZI_KEY_ALIAS }}
+          HANZI_KEY_PASSWORD: ${{ secrets.HANZI_KEY_PASSWORD }}
         run: ./gradlew assembleRelease
 
       - name: Publier les APK
