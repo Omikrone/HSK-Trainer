@@ -484,9 +484,15 @@ class LearningRepository(
         val taught = rows.filter { Phase.valueOf(it.phase).teaches }
         val charIds = taught.filter { it.itemType == ItemType.CHARACTER.name }.map { it.itemId }.distinct()
         val wordIds = taught.filter { it.itemType == ItemType.WORD.name }.map { it.itemId }.distinct()
-        val sizes = buildMap {
-            if (charIds.isNotEmpty()) catalog.refsFor(charIds).forEach { put(it.id, it.strokeCount) }
-            if (wordIds.isNotEmpty()) catalog.wordRefsFor(wordIds, horizon).forEach { put(it.id, it.charCount) }
+        // Par paquets, comme partout où une liste part au catalogue : une journée de rattrapage
+        // peut ré-enseigner beaucoup, et Android 11 et avant refusent plus de 999 paramètres.
+        val sizes = buildMap<String, Int> {
+            charIds.chunked(BOUND_VARIABLES).forEach { chunk ->
+                catalog.refsFor(chunk).forEach { put(it.id, it.strokeCount) }
+            }
+            wordIds.chunked(BOUND_VARIABLES).forEach { chunk ->
+                catalog.wordRefsFor(chunk, horizon).forEach { put(it.id, it.charCount) }
+            }
         }
         return rows.map {
             PlayedCard(
@@ -654,7 +660,11 @@ class LearningRepository(
                 val itemsBySentence = catalog.itemsOf(candidates.map { it.id })
                     .groupBy({ it.sentenceId }, { it.itemId })
                 val wordIds = itemsBySentence.values.flatten().filter { it.startsWith(VOCAB_PREFIX) }.distinct()
-                val charsByWord = catalog.componentsOf(wordIds).groupBy({ it.vocabId }, { it.charId })
+                // Cent phrases longues de HSK 6 mobilisent déjà près de sept cents mots distincts :
+                // par paquets, pour ne jamais approcher les 999 paramètres d'Android 11 et avant.
+                val charsByWord = wordIds.chunked(BOUND_VARIABLES)
+                    .flatMap { catalog.componentsOf(it) }
+                    .groupBy({ it.vocabId }, { it.charId })
                 fun known(itemId: String): Boolean =
                     if (itemId.startsWith(VOCAB_PREFIX)) charsByWord[itemId]?.all { it in acquiredChars } == true
                     else itemId in acquiredChars
