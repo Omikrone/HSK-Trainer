@@ -417,9 +417,9 @@ class SessionViewModel(
     /**
      * Repart de zéro pour chronométrer la carte courante.
      *
-     * La durée ne note plus rien — c'est le journal d'activité qui la garde, et lui seul —, mais
-     * elle doit rester juste : la découverte d'un caractère se joue en deux temps, on repasse
-     * d'abord sur le modèle, puis on l'écrit de mémoire, et seul le second est du rappel.
+     * Le journal d'activité garde la durée, et en révision elle décide d'un « facile » : elle doit
+     * donc rester juste. La découverte d'un caractère se joue en deux temps, on repasse d'abord
+     * sur le modèle, puis on l'écrit de mémoire, et seul le second est du rappel.
      */
     fun restartClock() {
         cardStartedAt = System.currentTimeMillis()
@@ -781,7 +781,9 @@ class SessionViewModel(
     /**
      * Note déduite de ce qui vient d'être constaté. L'utilisateur ne s'auto-évalue plus : la
      * séance a compté les essais ratés et les indices, ce qui répond à la question mieux qu'un
-     * jugement porté après coup sur son propre souvenir. Le temps, lui, n'y entre plus.
+     * jugement porté après coup sur son propre souvenir. Le temps ne fait jamais baisser la note ;
+     * en révision, il hisse une réponse juste, sans aide et rapide au rang de « facile » (voir
+     * [GradeEstimator.fastMillis]).
      */
     fun deducedRating(
         failedChecks: Int,
@@ -792,9 +794,18 @@ class SessionViewModel(
     ): Rating {
         val loaded = _state.value.loaded ?: return Rating.GOOD
         // La carte est jugée maintenant : l'heure est retenue ici, où la conclusion s'affiche,
-        // pour que le journal enregistre le temps de la résolution et non celui passé ensuite à
-        // lire la correction. La note, elle, ne la regarde pas.
+        // pour que la durée soit celle de la résolution et non celle passée ensuite à lire la
+        // correction. Le journal la garde, et elle décide d'un « facile » en révision.
         if (judgedAt == null) judgedAt = System.currentTimeMillis()
+        // « Facile » ne se mérite qu'en révision : une première note (vérification, découverte),
+        // une reprise ou un entraînement libre ne mesurent pas un souvenir installé.
+        val fast = if (loaded.card.phase == Phase.REVIEW && !_state.value.mode.isPractice) {
+            GradeEstimator.fastMillis(
+                skill = loaded.card.skill,
+                size = loaded.strokeCount,
+                parts = (loaded as? WordCard)?.boxes?.size ?: 1
+            )
+        } else null
         return GradeEstimator.estimate(
             Attempt(
                 strokeCount = loaded.strokeCount,
@@ -804,7 +815,8 @@ class SessionViewModel(
                 revealed = revealed,
                 failedChecks = failedChecks,
                 toneSlips = toneSlips,
-                readingFound = readingFound
+                readingFound = readingFound,
+                fastMillis = fast
             )
         )
     }

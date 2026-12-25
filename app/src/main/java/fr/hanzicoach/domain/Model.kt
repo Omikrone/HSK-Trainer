@@ -77,10 +77,9 @@ enum class Claim { RECOGNISED, WRITTEN }
 /**
  * Note FSRS d'une réponse.
  *
- * [EASY] n'est plus jamais déduit : il ne se méritait que par la vitesse, et la vitesse a cessé
- * d'être notée (voir [GradeEstimator]). Il reste ici parce que le moteur FSRS-6 est défini sur
- * quatre grades — une sauvegarde antérieure peut en porter, et le planificateur doit savoir les
- * relire.
+ * [EASY] se mérite en révision seulement : une réponse juste, sans aide et plus rapide que le
+ * seuil de son exercice (voir [GradeEstimator.fastMillis]). La lenteur, elle, ne fait jamais
+ * baisser la note : ce sont les erreurs et l'aide qui le font.
  */
 enum class Rating { AGAIN, HARD, GOOD, EASY }
 

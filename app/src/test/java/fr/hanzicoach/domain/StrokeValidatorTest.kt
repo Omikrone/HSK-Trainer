@@ -121,8 +121,8 @@ class GradeEstimatorTest {
 
     @Test
     fun `a clean answer is good, however long it took`() {
-        // Le temps ne note plus rien : trois secondes ou trois minutes, la carte a été retrouvée
-        // sans aide, et c'est tout ce que la note dit.
+        // Sans seuil (hors révision), le temps ne note rien : trois secondes ou trois minutes, la
+        // carte a été retrouvée sans aide, et c'est tout ce que la note dit.
         val quick = Attempt(strokeCount = 4, wrongStrokes = 0, hintsUsed = 0, elapsedMillis = 3_000)
         val slow = Attempt(strokeCount = 4, wrongStrokes = 0, hintsUsed = 0, elapsedMillis = 120_000)
         assertEquals(Rating.GOOD, GradeEstimator.estimate(quick))
@@ -221,5 +221,72 @@ class GradeEstimatorTest {
     fun `hints count against the grade even when every stroke lands`() {
         val attempt = Attempt(strokeCount = 10, wrongStrokes = 0, hintsUsed = 1, elapsedMillis = 5_000)
         assertEquals(Rating.HARD, GradeEstimator.estimate(attempt))
+    }
+
+    /**
+     * Juste, sans aide et sous le seuil de l'exercice : la carte est « facile ».
+     *
+     * Le seuil est compris. Une durée négative vient d'une horloge déréglée, pas d'une réponse
+     * éclair : elle ne compte pas comme rapide.
+     */
+    @Test
+    fun `a clean answer under the exercise threshold is easy`() {
+        fun clean(elapsed: Long, fast: Long? = 5_000L) = Attempt(
+            strokeCount = 4, wrongStrokes = 0, hintsUsed = 0, elapsedMillis = elapsed, fastMillis = fast
+        )
+        assertEquals(Rating.EASY, GradeEstimator.estimate(clean(3_000L)))
+        assertEquals(Rating.EASY, GradeEstimator.estimate(clean(5_000L)))
+        assertEquals(Rating.GOOD, GradeEstimator.estimate(clean(5_001L)))
+        // Sans seuil (première note, reprise, entraînement), la vitesse ne dit rien.
+        assertEquals(Rating.GOOD, GradeEstimator.estimate(clean(1_000L, fast = null)))
+        assertEquals(Rating.GOOD, GradeEstimator.estimate(clean(-1L)))
+    }
+
+    @Test
+    fun `speed never makes up for an error`() {
+        // Toutes ces réponses tombent largement sous le seuil : aucune ne devient « facile ».
+        fun quick(
+            strokes: Int = 10, wrong: Int = 0, hints: Int = 0, failed: Int = 0, slips: Int = 0,
+            revealed: Boolean = false, found: Boolean = false
+        ) = Attempt(
+            strokeCount = strokes, wrongStrokes = wrong, hintsUsed = hints, elapsedMillis = 1_000L,
+            revealed = revealed, failedChecks = failed, toneSlips = slips, readingFound = found,
+            fastMillis = 60_000L
+        )
+        assertEquals(Rating.HARD, GradeEstimator.estimate(quick(hints = 1)))
+        assertEquals(Rating.HARD, GradeEstimator.estimate(quick(strokes = 20, wrong = 1)))
+        assertEquals(Rating.AGAIN, GradeEstimator.estimate(quick(strokes = 2, wrong = 1)))
+        assertEquals(Rating.HARD, GradeEstimator.estimate(quick(failed = 1, wrong = 1)))
+        assertEquals(Rating.HARD, GradeEstimator.estimate(quick(slips = 1)))
+        assertEquals(Rating.AGAIN, GradeEstimator.estimate(quick(revealed = true)))
+        // Le plancher des syllabes trouvées tient, sans monter plus haut.
+        assertEquals(Rating.HARD, GradeEstimator.estimate(quick(revealed = true, found = true)))
+    }
+
+    @Test
+    fun `the threshold follows what the exercise asks to produce`() {
+        // Un choix parmi quatre se fait d'un toucher, quelle que soit la longueur du mot.
+        assertEquals(
+            GradeEstimator.fastMillis(Skill.RECOGNITION, 1),
+            GradeEstimator.fastMillis(Skill.RECOGNITION, 10)
+        )
+        // Le reste grandit avec ce qu'il y a à tracer ou à taper.
+        for (skill in listOf(Skill.TONE, Skill.WRITING, Skill.WORD_PRODUCTION, Skill.CLOZE)) {
+            assertTrue(skill.name, GradeEstimator.fastMillis(skill, 10) > GradeEstimator.fastMillis(skill, 2))
+        }
+        // Chaque case de plus d'un mot écrit se ferme par un « Continuer » : elle compte.
+        assertTrue(
+            GradeEstimator.fastMillis(Skill.WORD_PRODUCTION, 10, parts = 2) >
+                GradeEstimator.fastMillis(Skill.WORD_PRODUCTION, 10, parts = 1)
+        )
+        // Un caractère seul n'a pas de cases.
+        assertEquals(
+            GradeEstimator.fastMillis(Skill.WRITING, 10, parts = 2),
+            GradeEstimator.fastMillis(Skill.WRITING, 10, parts = 1)
+        )
+        // Une taille nulle ne rend pas le seuil plus sévère qu'un seul élément.
+        for (skill in Skill.values()) {
+            assertEquals(skill.name, GradeEstimator.fastMillis(skill, 1), GradeEstimator.fastMillis(skill, 0))
+        }
     }
 }

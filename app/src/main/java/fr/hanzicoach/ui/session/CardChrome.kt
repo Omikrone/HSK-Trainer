@@ -369,9 +369,9 @@ internal fun VerdictMessage(verdict: StrokeVerdict?, progress: StrokeProgress) {
  * Fin de carte : le panneau de correction, puis « Continuer ».
  *
  * Le panneau dit « ✓ Juste » ou « À revoir », redonne la réponse — caractères, pinyin et
- * (français) — puis, d'une ligne chacun, pourquoi la carte compte comme difficile et quand elle
- * revient. La note FSRS n'est pas demandée : elle est déduite de ce que la carte a mesuré
- * (essais ratés, indices, aide).
+ * (français) — puis, d'une ligne chacun, pourquoi la carte compte comme difficile ou facile et
+ * quand elle revient. La note FSRS n'est pas demandée : elle est déduite de ce que la carte a
+ * mesuré (essais ratés, indices, aide et, en révision, la vitesse d'une réponse sans faute).
  *
  * La carte est enregistrée dès que ce panneau paraît, et non au moment où « Continuer » est
  * pressé : ce bouton ne fait qu'avancer, et rien n'avance sans lui. Ce qui est fait est fait —
@@ -422,12 +422,16 @@ internal fun Conclusion(
         if (french.isNotBlank()) append("  ($french)")
     }
 
-    // Pourquoi « difficile » : la note ne se mérite plus que par de l'aide prise ou un essai
-    // manqué, la lenteur ne compte pas. Une lecture presque juste (syllabes trouvées) a son
-    // propre mot : parler d'aide devant elle serait faux. Une reprise n'est pas notée (seule la
-    // 1re réponse du jour compte) : lui annoncer une note serait faux aussi.
+    // Pourquoi « difficile » ou « facile ». « Difficile » ne se mérite que par de l'aide prise ou
+    // un essai manqué : la lenteur ne fait jamais baisser la note. « Facile » ne se mérite que
+    // par une réponse juste, sans aide et rapide, en révision seulement. Une lecture presque
+    // juste (syllabes trouvées) a son propre mot : parler d'aide devant elle serait faux. Une
+    // reprise n'est pas notée (seule la 1re réponse du jour compte) : lui annoncer une note
+    // serait faux aussi.
     val why = when {
-        rating != Rating.HARD || loaded.card.phase == Phase.RECOVERY -> null
+        loaded.card.phase == Phase.RECOVERY -> null
+        rating == Rating.EASY -> "Rapide → facile"
+        rating != Rating.HARD -> null
         toneSlips > 0 || readingFound -> "Presque → difficile"
         failedChecks == 1 -> "Après une erreur → difficile"
         failedChecks > 1 -> "Après $failedChecks erreurs → difficile"
