@@ -26,7 +26,6 @@ import fr.hanzicoach.domain.CharacterValidator
 import fr.hanzicoach.domain.CharacterVerdict
 import fr.hanzicoach.domain.ItemType
 import fr.hanzicoach.domain.Phase
-import fr.hanzicoach.domain.Meanings
 import fr.hanzicoach.domain.Rating
 import fr.hanzicoach.domain.Skill
 import fr.hanzicoach.domain.StrokeVerdict
@@ -378,7 +377,7 @@ internal fun Conclusion(
     val rating = remember(loaded, failedChecks, hintsUsed, revealed, toneSlips, readingFound) {
         viewModel.deducedRating(failedChecks, hintsUsed, revealed, toneSlips, readingFound)
     }
-    LaunchedEffect(index, loaded, rating) { viewModel.judge(rating, failedChecks, hintsUsed, toneSlips) }
+    LaunchedEffect(index, loaded, rating) { viewModel.judge(rating, failedChecks, hintsUsed, toneSlips, revealed) }
     val colors = LocalHanziColors.current
     // « À revoir » dès que la réponse a été donnée, même quand la carte garde la moitié du
     // point (syllabes trouvées) : l'utilisateur n'a pas trouvé seul.
@@ -387,13 +386,7 @@ internal fun Conclusion(
 
     // La réponse, pour toutes les cartes : caractères, pinyin, (français). Pour une phrase à
     // trous, c'est le mot masqué : son sens n'est montré qu'ici, il aurait donné la réponse.
-    val (hanzi, reading, french) = when (loaded) {
-        is CharacterCard -> Triple(loaded.detail.glyph, loaded.detail.pinyin, Meanings.first(loaded.detail.meanings))
-        is RecognitionCard -> Triple(loaded.glyph, loaded.pinyin, loaded.answer)
-        is WordCard -> Triple(loaded.hanzi, loaded.pinyin, Meanings.first(loaded.meanings))
-        is PinyinCard -> Triple(loaded.hanzi, loaded.readings.joinToString(" / "), Meanings.first(loaded.meanings))
-        is ClozeCard -> Triple(loaded.answer, loaded.answerPinyin, loaded.answerMeaning)
-    }
+    val (hanzi, reading, french) = loaded.shownAnswer()
     val tonedReading = tonedPinyin(reading)
     val answerLine = buildAnnotatedString {
         withStyle(SpanStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold)) { append(hanzi) }

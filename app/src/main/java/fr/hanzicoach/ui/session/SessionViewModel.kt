@@ -161,6 +161,21 @@ data class ClozeCard(
     val after: String get() = hanzi.substring(blankStart + blankLength)
 }
 
+/** La réponse d'une carte telle que la correction la montre : caractères, pinyin, français. */
+data class ShownAnswer(val hanzi: String, val pinyin: String, val french: String)
+
+/**
+ * Réponse à montrer pour cette carte. Une seule définition pour la correction et pour la liste
+ * « À revoir » de l'écran de fin : les deux disent la même chose du même objet.
+ */
+fun LoadedCard.shownAnswer(): ShownAnswer = when (this) {
+    is CharacterCard -> ShownAnswer(detail.glyph, detail.pinyin, Meanings.first(detail.meanings))
+    is RecognitionCard -> ShownAnswer(glyph, pinyin, answer)
+    is WordCard -> ShownAnswer(hanzi, pinyin, Meanings.first(meanings))
+    is PinyinCard -> ShownAnswer(hanzi, readings.joinToString(" / "), Meanings.first(meanings))
+    is ClozeCard -> ShownAnswer(answer, answerPinyin, answerMeaning)
+}
+
 /**
  * Ce qu'on est venu faire. La séance du jour construit l'acquisition et l'enregistre ; la
  * révision libre ne fait que rejouer, sans écrire un seul état FSRS.
@@ -209,11 +224,31 @@ data class SessionUiState(
      * et annonçait donc « dans 2 j » à un caractère qui repartait à trois semaines : le seul
      * chiffre juste est celui que le planificateur vient d'écrire.
      */
-    val nextDueAt: Instant? = null
+    val nextDueAt: Instant? = null,
+    /** Cartes vues pour la première fois dans la séance (les reprises d'une erreur à part). */
+    val firstAnswers: Int = 0,
+    /** Parmi elles, celles qui étaient justes : c'est le « % justes » de l'écran de fin. */
+    val firstRight: Int = 0,
+    /** Cartes ratées reprises plus loin dans la séance, une fois rejouées. */
+    val retries: Int = 0,
+    /** Objets découverts pendant la séance. */
+    val discovered: Set<String> = emptySet(),
+    /** Réponses des cartes ratées, sans doublon : la liste « À revoir » de l'écran de fin. */
+    val missed: List<ShownAnswer> = emptyList(),
+    /** La séance a été arrêtée avant la fin de son plan (voir [SessionViewModel.stop]). */
+    val stopped: Boolean = false
 ) {
     private val done: Int get() = index + if (judged) 1 else 0
     val remaining: Int get() = (plan.cards.size - done).coerceAtLeast(0)
     val progress: Float get() = if (plan.cards.isEmpty()) 0f else done.toFloat() / plan.cards.size
+
+    /** Minutes qu'il reste à jouer, d'après le coût estimé des cartes, une au moins. */
+    val remainingMinutes: Int
+        get() = ((plan.cards.drop(done).sumOf { it.estimatedSeconds } + 59) / 60).coerceAtLeast(1)
+
+    /** Part des premières réponses justes, en pour cent arrondi. */
+    val rightPercent: Int
+        get() = if (firstAnswers == 0) 0 else (firstRight * 100 + firstAnswers / 2) / firstAnswers
 }
 
 class SessionViewModel(
@@ -286,7 +321,22 @@ class SessionViewModel(
      */
     fun continueToNextBlock() = compose()
 
-    private fun compose() {
+    /**
+     * « Encore 5 min » : la suite de la journée là où on l'a laissée, bornée à cinq minutes ; et
+     * si la journée est faite, cinq minutes de révision libre, qui ne touchent pas au calendrier.
+     */
+    fun more() = compose(extra = true)
+
+    /**
+     * Arrête la séance là où elle en est et montre son bilan. Rien n'est perdu : chaque carte
+     * jugée est déjà enregistrée (voir [judge]), et celles qui n'ont pas été jouées restent dues.
+     */
+    fun stop() {
+        loading?.cancel()
+        _state.update { it.copy(loading = false, loaded = null, finished = true, stopped = true) }
+    }
+
+    private fun compose(extra: Boolean = false) {
         judgedIndex = null
         loading?.cancel()
         // Remise à zéro immédiate : la composition suivante ne doit pas voir un instant le
@@ -299,22 +349,28 @@ class SessionViewModel(
             recording?.join()
             val settings = settingsRepository.settings.first()
             val input = learning.openDay(settings, Instant.now()).input
-            if (mode.isPractice) {
-                val plan = planner.freeReview(input)
-                _state.value = SessionUiState(
-                    mode = mode, loading = false, plan = plan, finished = plan.cards.isEmpty()
-                )
-            } else {
-                // La même composition que celle qu'annonce l'accueil : c'est ce qui garantit que
-                // le bloc ouvert ici est bien celui que le bouton promettait (voir
-                // [DailySessionPlanner.composeDay]).
-                val block = planner.composeDay(input, settings.sessionBlocks).block
-                _state.value = SessionUiState(
+            // La même composition que celle qu'annonce l'accueil : c'est ce qui garantit que le
+            // bloc ouvert ici est bien celui que le bouton promettait (voir
+            // [DailySessionPlanner.composeDay]).
+            val block = if (mode.isPractice) null else planner.composeDay(input, settings.sessionBlocks).block
+            _state.value = if (block != null && (block.plan.cards.isNotEmpty() || !extra)) {
+                val plan = if (extra) block.plan.capped(MORE_SECONDS) else block.plan
+                SessionUiState(
                     mode = mode,
                     loading = false,
-                    plan = block.plan,
-                    finished = block.plan.cards.isEmpty(),
+                    plan = plan,
+                    finished = plan.cards.isEmpty(),
                     block = block
+                )
+            } else {
+                // Révision libre : demandée comme telle, ou parce que la journée n'a plus rien à
+                // proposer. Son mode est celui de la séance, quel que soit l'écran qui l'a lancée.
+                val plan = planner.freeReview(if (extra) input.copy(budgetSeconds = MORE_SECONDS) else input)
+                SessionUiState(
+                    mode = SessionMode.PRACTICE,
+                    loading = false,
+                    plan = plan,
+                    finished = plan.cards.isEmpty()
                 )
             }
             loadCurrent()
@@ -501,16 +557,42 @@ class SessionViewModel(
      * sur « Continuer » — ne change plus ni la note ni la mesure, et attendre ce geste pour écrire
      * revenait à perdre la carte de qui quitte la séance une fois sa réponse corrigée.
      */
-    fun judge(rating: Rating, failedChecks: Int, hintsUsed: Int, toneSlips: Int = 0) {
+    fun judge(
+        rating: Rating,
+        failedChecks: Int,
+        hintsUsed: Int,
+        toneSlips: Int = 0,
+        /** La réponse a été montrée : la carte est « à revoir » même si elle garde la moitié du point. */
+        revealed: Boolean = false
+    ) {
         val current = _state.value
         val loaded = current.loaded ?: return
         if (judgedIndex == current.index) return
         judgedIndex = current.index
         val elapsed = (judgedAt ?: System.currentTimeMillis()) - cardStartedAt
+        // Une reprise rejoue une carte déjà ratée dans la séance : elle ne compte ni dans le
+        // « % justes » ni deux fois dans « À revoir ».
+        val retry = loaded.card.phase == Phase.RECOVERY
+        // Le même critère que le bandeau de la carte (voir [Conclusion]) : ce que l'écran de fin
+        // liste « à revoir » est exactement ce qui a été montré comme tel.
+        val missedNow = rating == Rating.AGAIN || revealed
         // Ce que la séance sait d'elle-même change tout de suite, sans attendre l'écriture en
         // base : la carte est faite dès maintenant, et le compte des cartes restantes doit le
         // dire pendant qu'on lit la correction, pas seulement une fois « Continuer » pressé.
         _state.value = current.copy(
+            firstAnswers = current.firstAnswers + if (retry) 0 else 1,
+            firstRight = current.firstRight + if (!retry && !missedNow) 1 else 0,
+            retries = current.retries + if (retry) 1 else 0,
+            discovered = if (loaded.card.phase == Phase.DISCOVERY) {
+                current.discovered + loaded.card.itemId
+            } else {
+                current.discovered
+            },
+            missed = if (missedNow) {
+                (current.missed + loaded.shownAnswer()).distinctBy { it.hanzi }
+            } else {
+                current.missed
+            },
             // Une carte oubliée revient à la fin du bloc en cours plutôt que d'être perdue pour la
             // journée — et c'est là que la journée recomposée la replace si l'on quitte avant de
             // l'avoir reprise (voir [SessionSplit.blockOf]).
@@ -536,7 +618,9 @@ class SessionViewModel(
                 failedChecks = failedChecks,
                 toneSlips = toneSlips
             )
-            if (mode.isPractice) {
+            // Le mode de la séance en cours, pas celui de l'écran : « Encore 5 min » peut lancer
+            // une révision libre depuis la séance du jour, et elle ne doit toucher à aucun état.
+            if (current.mode.isPractice) {
                 recorder.recordPractice(loaded.card, rating, attempt, Instant.now())
             } else {
                 val next = recorder.record(
@@ -616,6 +700,9 @@ class SessionViewModel(
          */
         private const val RECOGNITION_OPTIONS = 4
 
+        /** Budget d'« Encore 5 min », en secondes. */
+        private const val MORE_SECONDS = 300
+
         fun factory(mode: SessionMode): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as HanziCoachApp).container
@@ -623,4 +710,14 @@ class SessionViewModel(
             }
         }
     }
+}
+
+/** Les premières cartes du plan qui tiennent dans [seconds] secondes, une au moins. */
+private fun SessionPlan.capped(seconds: Int): SessionPlan {
+    var total = 0
+    val kept = cards.takeWhile { card ->
+        total += card.estimatedSeconds
+        total <= seconds
+    }
+    return SessionPlan(kept.ifEmpty { cards.take(1) })
 }
