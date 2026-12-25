@@ -27,6 +27,8 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
   même au ton près (`PinyinDistractor`). Tests : `PinyinDistractorTest`.
 - `14a168b` Reprise, forme plus simple pour « Phrase à trou » : deux mots à toucher, le bon et
   un leurre de même longueur (`rivalBlankWords`), plus de clavier à changer.
+- `89d1d9b` Reprise, forme plus simple pour « Écris » (caractère ou mot) : repasser le modèle,
+  case par case pour un mot ; le tracé complet compte comme juste.
 
 ## Reste à faire
 
@@ -36,7 +38,7 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [x] Supprimer toute description des tons.
 - [x] Traduction française entre parenthèses après chaque mot en caractères (après la réponse quand elle la donnerait).
 - [x] File en vagues : mélange, jamais deux fois le même exercice d'affilée, au plus 2 difficiles d'affilée, fin facile.
-- [ ] Erreur reprise 3 à 5 cartes plus loin, 2 fois au plus, forme plus simple. (Logique faite ; forme plus simple faite pour Sens, Son et Phrase à trou ; restent Écrire caractère et Écrire mot : modèle à repasser.)
+- [x] Erreur reprise 3 à 5 cartes plus loin, 2 fois au plus, forme plus simple. (Attention : une reprise est encore notée dans FSRS comme une 1re réponse ; corrigé avec la ligne FSRS ci-dessous.)
 - [ ] Nouveauté vue 3 fois (Découvrir, Repasser, Retrouver).
 - [ ] Nouveaux exercices : Retrouver, Son (choix), Paires, Phrase en étiquettes.
 - [ ] Choix proches (radical, décomposition, homophones).
@@ -137,3 +139,8 @@ Détails tranchés pendant l'implémentation :
   la phrase, et il est glossable (une particule irait souvent dans la phrase elle aussi). Tiré au
   hasard ; la traduction française départage un leurre qui irait aussi. Un appui faux arrête la
   carte sur « À revoir », sans « C'était juste ». Sans leurre, la carte garde le clavier.
+- Reprise « Écris » (caractère ou mot) : on repasse le modèle, sans réécrire de mémoire ensuite
+  (ce sera pour demain). Le tracé complet compte comme juste, la carte ne revient donc pas une
+  3e fois. La correction s'affiche sous le tracé réussi, toujours encadré, avec son propre
+  « Continuer ». Pas de « Je ne sais pas » pendant le repassage. Pour un mot, toutes les cases
+  sont repassées (la reprise ne sait pas lesquelles étaient fausses).
