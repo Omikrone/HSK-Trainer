@@ -90,6 +90,11 @@ fun StrokeCanvas(
      * rôle : il change aussi quand un indice apparaît, en plein milieu d'un essai.
      */
     attemptKey: Any = Unit,
+    /**
+     * Couleur du caractère une fois repassé en entier, à la place de l'encre : la réussite se
+     * voit sur le caractère lui-même. Nulle, il garde la couleur de l'encre.
+     */
+    doneColor: Color? = null,
     validator: StrokeValidator = remember { StrokeValidator() }
 ) {
     val medians = remember(mediansJson) { parseMedians(mediansJson) }
@@ -192,8 +197,11 @@ fun StrokeCanvas(
                 }
             }
             // Modèle complet en filigrane, les traits déjà réussis passés à l'encre.
-            GuideMode.TRACE -> drawOutlines(outlines, scale) { index ->
-                settlingAlpha(index) ?: if (index < completed) inkColor else modelColor
+            GuideMode.TRACE -> {
+                val done = doneColor?.takeIf { medians.isNotEmpty() && completed >= medians.size }
+                drawOutlines(outlines, scale) { index ->
+                    settlingAlpha(index) ?: if (index < completed) done ?: inkColor else modelColor
+                }
             }
         }
 

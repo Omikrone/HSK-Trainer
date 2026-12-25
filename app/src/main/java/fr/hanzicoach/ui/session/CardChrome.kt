@@ -1,13 +1,18 @@
 package fr.hanzicoach.ui.session
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -29,15 +34,101 @@ import fr.hanzicoach.ui.LocalHanziColors
 import fr.hanzicoach.ui.tonedPinyin
 
 /**
- * Les deux temps d'une carte de découverte, enchaînés sans intervention : on repasse sur le
- * modèle, puis on écrit de mémoire. Un mot neuf suit le même chemin qu'un caractère neuf, case
- * après case.
+ * Les deux temps d'une carte de découverte : on repasse sur le modèle, puis on écrit de mémoire.
+ * Un mot neuf suit le même chemin qu'un caractère neuf, case après case.
+ *
+ * On passe de l'un à l'autre par « Continuer », jamais tout seul : le canevas qui se vidait sept
+ * dixièmes de seconde après le dernier trait ne laissait pas le temps de voir qu'on avait réussi.
  *
  * La V1 en faisait trois onglets à choisir soi-même — « Regarder », « Repasser », « Seul » —, si
  * bien qu'on pouvait valider un nouveau caractère sans jamais l'avoir écrit, et que rien
  * n'indiquait quand passer à la suite.
  */
 internal enum class DiscoveryStage { TRACE, FREE }
+
+/**
+ * Le canevas de repassage (maquette : « pad »). Une fois le caractère repassé en entier
+ * ([won]), la réussite se voit sur lui et reste affichée : caractère en jade, cadre jade sur
+ * fond jade pâle, pastille ✓ dans le coin — jusqu'à ce que l'appelant passe à la suite.
+ */
+@Composable
+internal fun TracePad(
+    strokesJson: String,
+    mediansJson: String,
+    attemptKey: Any,
+    won: Boolean,
+    onProgress: (StrokeProgress) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    WonFrame(won = won, modifier = modifier, description = "Tracé réussi") {
+        StrokeCanvas(
+            strokesJson = strokesJson,
+            mediansJson = mediansJson,
+            mode = GuideMode.TRACE,
+            showHint = true,
+            onProgress = onProgress,
+            attemptKey = attemptKey,
+            doneColor = LocalHanziColors.current.jade
+        )
+    }
+}
+
+/**
+ * Le cadre d'un canevas d'écriture (largeur bornée à 360 dp). Quand [won], la réussite se voit sur
+ * le canevas lui-même et y reste : cadre jade sur fond jade pâle, pastille ✓ dans le coin.
+ */
+@Composable
+internal fun WonFrame(
+    won: Boolean,
+    modifier: Modifier = Modifier,
+    description: String = "Réussi",
+    content: @Composable () -> Unit
+) {
+    val colors = LocalHanziColors.current
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        modifier
+            .widthIn(max = 360.dp)
+            .then(
+                if (won) Modifier.border(2.dp, colors.jade, shape).clip(shape).background(colors.jadeSoft)
+                else Modifier
+            )
+    ) {
+        content()
+        if (won) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .size(36.dp)
+                    .background(colors.jade, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Outlined.Check,
+                    contentDescription = description,
+                    tint = colors.paper,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+    }
+}
+
+/** Sous un tracé réussi : le mot de la réussite, et le bouton qui seul fait passer à la suite. */
+@Composable
+internal fun TraceWon(label: String = "✓ Bien tracé", onContinue: () -> Unit) {
+    Text(
+        label,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        color = LocalHanziColors.current.jade
+    )
+    Button(
+        onClick = onContinue,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+    ) { Text("Continuer") }
+}
 
 /**
  * Le nécessaire d'une écriture de mémoire : ce que l'essai a donné, de quoi l'effacer, de quoi le
@@ -99,7 +190,10 @@ internal fun FreeWriteControls(
 /** Vérifications ratées au bout desquelles le modèle revient en filigrane. */
 internal const val MODEL_AFTER_FAILED_CHECKS = 2
 
-/** Le temps de voir le caractère se terminer avant que le canevas ne se vide. */
+/**
+ * Le temps de voir le caractère se terminer avant que le canevas ne se vide. Ne sert plus qu'au
+ * cahier d'entraînement libre ([ModelPractice]) : une carte, elle, attend « Continuer ».
+ */
 internal const val TRACE_HANDOVER_MILLIS = 700L
 
 @Composable
