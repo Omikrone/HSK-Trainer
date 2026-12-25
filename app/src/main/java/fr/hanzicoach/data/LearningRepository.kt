@@ -12,7 +12,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
-import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /**
@@ -154,7 +153,7 @@ class LearningRepository(
         pendingVerification: Set<String>
     ): DayResolution {
         val level = currentLevel(settings)
-        val today = now.atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+        val today = today(now)
         val firstResolutionToday = today > settings.paceUpdatedEpochDay
 
         val outcomes = progress.outcomesSince(now.minus(PACE_WINDOW_DAYS, ChronoUnit.DAYS).toEpochMilli())
@@ -688,23 +687,21 @@ class LearningRepository(
         return found
     }
 
-    private fun startOfToday(now: Instant): Long =
-        now.atZone(ZoneId.systemDefault()).toLocalDate().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    /** Le premier instant de la journée d'étude en cours, à 4 h (voir [StudyDay]). */
+    private fun startOfToday(now: Instant): Long = StudyDay.startOf(now).toEpochMilli()
 
     /**
-     * Le dernier instant de la journée en cours, dans le fuseau de l'appareil.
+     * Le dernier instant de la journée d'étude en cours, dans le fuseau de l'appareil : elle
+     * finit à 4 h le lendemain, et non à minuit (voir [StudyDay]).
      *
      * C'est l'horizon de la séance du jour (voir [PlannerInput.dayEnd]) : tout ce qui est dû
      * aujourd'hui en fait partie dès la première ouverture, y compris ce qui n'échoit qu'à
      * 21 heures.
      */
-    private fun endOfToday(now: Instant): Instant =
-        now.atZone(ZoneId.systemDefault()).toLocalDate().plusDays(1)
-            .atStartOfDay(ZoneId.systemDefault()).toInstant().minusMillis(1)
+    private fun endOfToday(now: Instant): Instant = StudyDay.endOf(now).minusMillis(1)
 
-    /** Le jour courant en jours depuis l'époque, dans le fuseau de l'appareil. */
-    private fun today(now: Instant): Long =
-        now.atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+    /** La journée d'étude en cours en jours depuis l'époque, dans le fuseau de l'appareil. */
+    private fun today(now: Instant): Long = StudyDay.of(now).toEpochDay()
 
     private companion object {
         const val PAGE = 100

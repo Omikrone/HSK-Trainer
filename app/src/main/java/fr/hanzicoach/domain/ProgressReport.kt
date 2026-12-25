@@ -70,7 +70,9 @@ data class ProgressReport(
             now: Instant,
             zone: ZoneId = ZoneId.systemDefault()
         ): ProgressReport {
-            val today = now.atZone(zone).toLocalDate()
+            // Les jours sont des journées d'étude, de 4 h à 4 h (voir [StudyDay]) : une séance
+            // finie après minuit compte pour la soirée qu'elle prolonge, et n'allonge pas la série.
+            val today = StudyDay.of(now, zone)
 
             // Ce que le standard exige de chaque caractère : les états de progression ne le
             // portent pas, et juger sur l'écriture seule laissait à jamais « en cours » les
@@ -98,12 +100,12 @@ data class ProgressReport(
             val inTrouble = states.filter { it.struggling(missed[it.itemId to it.skill] == true) }
 
             // Série : on remonte les jours consécutifs d'activité depuis aujourd'hui.
-            val activeDays = journal.mapTo(mutableSetOf()) { it.reviewedAt.atZone(zone).toLocalDate() }
+            val activeDays = journal.mapTo(mutableSetOf()) { StudyDay.of(it.reviewedAt, zone) }
             var streak = 0
             while (today.minusDays(streak.toLong()) in activeDays) streak++
 
             val answeredOn = journal
-                .groupingBy { it.reviewedAt.atZone(zone).toLocalDate() }
+                .groupingBy { StudyDay.of(it.reviewedAt, zone) }
                 .eachCount()
             val activity = (ACTIVITY_DAYS - 1 downTo 0).map { offset ->
                 val day = today.minusDays(offset.toLong())
@@ -113,7 +115,7 @@ data class ProgressReport(
             // Une carte en retard est due aujourd'hui : comptée à sa date d'échéance, elle tombait
             // avant le premier jour de la prévision et n'apparaissait nulle part.
             val dueOn = states
-                .groupingBy { maxOf(it.dueAt.atZone(zone).toLocalDate(), today) }
+                .groupingBy { maxOf(StudyDay.of(it.dueAt, zone), today) }
                 .eachCount()
             val forecast = (0 until FORECAST_DAYS).map { offset ->
                 val day = today.plusDays(offset.toLong())

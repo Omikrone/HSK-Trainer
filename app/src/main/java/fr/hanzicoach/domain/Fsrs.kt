@@ -13,11 +13,13 @@ import kotlin.math.roundToLong
 class FsrsScheduler(private val parameters: DoubleArray = DEFAULT_PARAMETERS) {
     /**
      * @param zone le fuseau qui découpe les jours. Une révision est « du jour même » quand elle
-     *   tombe le même jour civil que la précédente, comme dans Anki, et non quand moins de
-     *   vingt-quatre heures se sont écoulées : la séance sert dès le matin ce qui est dû avant le
-     *   soir, si bien qu'une carte réussie la veille à 20 h et revue à 8 h passait pour revue
-     *   deux fois le même jour. Une carte à un jour revue un peu plus tôt chaque matin ne
-     *   dépassait alors jamais un jour de stabilité, et ne se validait jamais.
+     *   tombe dans la même journée d'étude que la précédente (de 4 h à 4 h, voir [StudyDay]),
+     *   comme dans Anki, et non quand moins de vingt-quatre heures se sont écoulées : la séance
+     *   sert dès le matin ce qui est dû avant le soir, si bien qu'une carte réussie la veille à
+     *   20 h et revue à 8 h passait pour revue deux fois le même jour. Une carte à un jour revue
+     *   un peu plus tôt chaque matin ne dépassait alors jamais un jour de stabilité, et ne se
+     *   validait jamais. À l'inverse, une carte revue à 23 h puis à 0 h 30 l'est bien le même
+     *   soir.
      */
     fun review(
         state: LearningState,
@@ -31,7 +33,7 @@ class FsrsScheduler(private val parameters: DoubleArray = DEFAULT_PARAMETERS) {
         val firstReview = state.lastReviewAt == null || state.stabilityDays <= 0.0
         val elapsedDays = state.lastReviewAt?.let { max(0.0, (now.epochSecond - it.epochSecond) / 86_400.0) } ?: 0.0
         val retrievability = if (firstReview) 0.0 else forgettingCurve(elapsedDays, state.stabilityDays)
-        val sameDay = state.lastReviewAt?.atZone(zone)?.toLocalDate() == now.atZone(zone).toLocalDate()
+        val sameDay = state.lastReviewAt?.let { StudyDay.of(it, zone) } == StudyDay.of(now, zone)
         val difficulty = if (firstReview) initialDifficulty(grade) else nextDifficulty(state.difficulty, grade)
         // La nouvelle stabilité se calcule sur la difficulté d'avant la réponse, comme dans FSRS-6 :
         // celle d'après, déjà relevée par un HARD ou un AGAIN, raccourcissait l'intervalle deux fois.

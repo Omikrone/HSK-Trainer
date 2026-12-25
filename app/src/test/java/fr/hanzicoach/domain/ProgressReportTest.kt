@@ -223,6 +223,16 @@ class ProgressReportTest {
         assertEquals(1, report.streakDays)
     }
 
+    /** La journée d'étude finit à 4 h (voir [StudyDay]) : une réponse à 0 h 30 compte pour la veille. */
+    @Test
+    fun `an answer after midnight belongs to the evening before`() {
+        val afterMidnight = today.atTime(LocalTime.of(0, 30)).atZone(zone).toInstant()
+        val report = report(journal = listOf(log("char-1").copy(reviewedAt = afterMidnight)))
+        assertEquals(0, report.streakDays)
+        assertEquals(0, report.activity.last().count)
+        assertEquals(1, report.activity[ProgressReport.ACTIVITY_DAYS - 2].count)
+    }
+
     // --- Activité et prévision ---------------------------------------------------------------
 
     @Test

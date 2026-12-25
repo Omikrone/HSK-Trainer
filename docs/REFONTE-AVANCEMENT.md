@@ -38,6 +38,9 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
   (`loadWordRecall`) n'a pas de test.
 - FSRS, seule la 1re réponse du jour compte : une reprise est journalisée sans toucher à l'état
   (`ReviewRecorder`). Tests : `ReviewRecorderTest`, non compilés.
+- Journée d'étude de 4 h à 4 h (`StudyDay`) : calendrier FSRS, plan et compte du jour, série,
+  activité, prévision, fiche d'un caractère. Tests : `StudyDayTest`, `FsrsSchedulerTest`,
+  `ReviewRecorderTest`, `LearningRepositoryTest`, `ProgressReportTest`, non compilés.
 
 ## Reste à faire
 
@@ -51,7 +54,7 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [x] Nouveauté vue 3 fois (Découvrir, Repasser, Retrouver). Tests écrits, non compilés.
 - [ ] Nouveaux exercices : ~~Retrouver~~ (fait), Son (choix), Paires, Phrase en étiquettes.
 - [ ] Choix proches (radical, décomposition, homophones).
-- [ ] FSRS : ~~1re réponse du jour seulement~~ (fait) ; juste et rapide = facile ; étalement ~5 % ; journée à 4 h.
+- [ ] FSRS : ~~1re réponse du jour seulement~~ (fait) ; juste et rapide = facile ; étalement ~5 % ; ~~journée à 4 h~~ (fait).
 - [x] Quitter : « Arrêter la séance ? Rien n'est perdu. »
 - [x] Écran de fin : durée, cartes, à revoir.
 
@@ -187,3 +190,10 @@ Détails tranchés pendant l'implémentation :
   compétence d'un objet dans la journée, hors reprise et « Retrouver ». Effet de bord corrigé :
   la reprise d'une vérification ratée recréait un état de reconnaissance pour une déclaration
   infirmée, ce qui tenait le caractère hors de la découverte.
+- Journée d'étude de 4 h à 4 h, comme Anki : une séance qui déborde après minuit compte pour la
+  soirée qu'elle prolonge (1re réponse du jour, reprises, compte du jour, série, activité). Heure
+  murale : les jours de changement d'heure durent 23 h ou 25 h. Les dates d'objectif (examen,
+  date visée) restent des jours du calendrier : entre minuit et 4 h, le compte à rebours peut
+  avoir un jour d'écart. Seul raté, une fois : si l'ancienne version a ouvert la journée entre
+  minuit et 4 h, la nouvelle, ouverte avant 4 h la même nuit, recalcule les nouveautés sans les
+  retenir et laisse le rythme tel quel ; tout rentre dans l'ordre à 4 h.

@@ -590,6 +590,17 @@ class LearningRepositoryTest {
         assertTrue(plan.input.dayEnd.isBefore(tomorrow))
     }
 
+    /** La journée d'étude finit à 4 h et non à minuit (voir [fr.hanzicoach.domain.StudyDay]). */
+    @Test
+    fun `a card falling due after midnight still belongs to tonight`() = runTest {
+        val afterMidnight = today.plusDays(1).atTime(LocalTime.of(1, 0)).atZone(zone).toInstant()
+        val progress = FakeProgressDao(states = listOf(state("char-1", Skill.WRITING, dueAt = afterMidnight)))
+
+        val plan = repository(progress = progress).openDay(settings(), now)
+
+        assertTrue(plan.input.dayEnd.isAfter(afterMidnight))
+    }
+
     /** Un réglage changé pendant que la journée se calculait n'est pas effacé quand elle s'enregistre. */
     @Test
     fun `settling the day keeps a setting written meanwhile`() = runTest {

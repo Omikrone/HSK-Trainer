@@ -17,6 +17,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import fr.hanzicoach.domain.DayLoad
+import fr.hanzicoach.domain.StudyDay
+import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -44,7 +46,9 @@ internal fun DayChart(
 ) {
     if (days.isEmpty()) return
     val measurer = rememberTextMeasurer()
-    val today = remember { LocalDate.now() }
+    // La journée d'étude, comme les barres (voir [fr.hanzicoach.domain.ProgressReport]) : à 1 h,
+    // la barre du jour est encore celle de la veille.
+    val today = remember { StudyDay.of(Instant.now()) }
     val axis = remember(days) { Axis.covering(days.maxOf { it.count }) }
     val mean = days.sumOf { it.count }.toFloat() / days.size
 

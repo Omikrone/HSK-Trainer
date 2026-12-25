@@ -6,7 +6,6 @@ import fr.hanzicoach.data.progress.ProgressDao
 import fr.hanzicoach.data.progress.ReviewEventEntity
 import fr.hanzicoach.domain.*
 import java.time.Instant
-import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /**
@@ -212,6 +211,6 @@ class ReviewRecorder(
         }
     }
 
-    private fun startOfToday(now: Instant): Long =
-        now.atZone(ZoneId.systemDefault()).toLocalDate().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    /** Le début de la journée d'étude, à 4 h et non à minuit (voir [StudyDay]). */
+    private fun startOfToday(now: Instant): Long = StudyDay.startOf(now).toEpochMilli()
 }

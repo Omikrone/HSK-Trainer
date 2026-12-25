@@ -19,7 +19,6 @@ import fr.hanzicoach.ui.session.GuideMode
 import fr.hanzicoach.ui.session.StrokeCanvas
 import fr.hanzicoach.ui.tonedPinyin
 import java.time.Instant
-import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -129,9 +128,9 @@ private fun SrsStatus(states: List<LearningState>) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("État d'apprentissage", style = MaterialTheme.typography.labelLarge)
         states.sortedBy { it.skill.ordinal }.forEach { state ->
-            // En jours civils : une échéance à vingt heures d'ici, mais demain, n'est pas « maintenant ».
-            val zone = ZoneId.systemDefault()
-            val days = ChronoUnit.DAYS.between(now.atZone(zone).toLocalDate(), state.dueAt.atZone(zone).toLocalDate())
+            // En journées d'étude (de 4 h à 4 h, voir [StudyDay]), celles de la séance : une
+            // échéance à vingt heures d'ici, mais demain, n'est pas « maintenant ».
+            val days = ChronoUnit.DAYS.between(StudyDay.of(now), StudyDay.of(state.dueAt))
             val due = when {
                 !state.dueAt.isAfter(now) -> "à revoir maintenant"
                 days <= 0L -> "à revoir aujourd'hui"

@@ -15,6 +15,7 @@ import fr.hanzicoach.domain.LearningState
 import fr.hanzicoach.domain.Phase
 import fr.hanzicoach.domain.Rating
 import fr.hanzicoach.domain.Skill
+import fr.hanzicoach.domain.StudyDay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -38,8 +39,9 @@ class ReviewRecorderTest {
     private val today: LocalDate = LocalDate.of(2026, 4, 20)
     private val now: Instant = today.atTime(LocalTime.of(10, 0)).atZone(zone).toInstant()
 
+    /** Le début de la journée d'étude, à 4 h et non à minuit (voir [StudyDay]). */
     private fun startOfDay(day: LocalDate = today): Long =
-        day.atStartOfDay(zone).toInstant().toEpochMilli()
+        day.atTime(StudyDay.START_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
 
     // --- Un petit catalogue -------------------------------------------------------------------
 
@@ -418,13 +420,15 @@ class ReviewRecorderTest {
         assertEquals(1, recorder(progress).answeredToday(now))
     }
 
+    /** Une réponse donnée entre minuit et 4 h compte pour la soirée qu'elle prolonge, pas pour ce jour. */
     @Test
-    fun `the day starts at midnight in the device's own zone`() = runTest {
-        val justAfterMidnight = today.atTime(LocalTime.of(0, 5)).atZone(zone).toInstant()
+    fun `the day starts at 4 am in the device's own zone`() = runTest {
+        val justAfterFour = today.atTime(LocalTime.of(4, 5)).atZone(zone).toInstant()
         val progress = FakeProgressDao(
             events = listOf(
-                event("char-1", Skill.WRITING, at = justAfterMidnight),
-                event("char-2", Skill.WRITING, at = Instant.ofEpochMilli(startOfDay() - 1))
+                event("char-1", Skill.WRITING, at = justAfterFour),
+                event("char-2", Skill.WRITING, at = Instant.ofEpochMilli(startOfDay() - 1)),
+                event("char-3", Skill.WRITING, at = today.atTime(LocalTime.of(0, 30)).atZone(zone).toInstant())
             )
         )
         assertEquals(1, recorder(progress).answeredToday(now))

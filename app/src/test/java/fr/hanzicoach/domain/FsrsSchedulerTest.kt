@@ -75,4 +75,20 @@ class FsrsSchedulerTest {
         assertEquals(5.0 * exp(w[17] * (2 - 3 + w[18])) * 5.0.pow(-w[19]), reviewed.stabilityDays, 1e-6)
         assertTrue(reviewed.stabilityDays < 5.0)
     }
+
+    /**
+     * La journée d'étude finit à 4 h (voir [StudyDay]) : une carte revue à 23 h puis à 0 h 30 l'a
+     * été deux fois le même soir, et la seconde réponse suit le court terme.
+     */
+    @Test
+    fun `a review after midnight belongs to the evening before`() {
+        val state = LearningState(
+            "char-1", Skill.WRITING, stabilityDays = 5.0, difficulty = 5.0,
+            lastReviewAt = Instant.parse("2027-03-01T23:00:00Z")
+        )
+
+        val reviewed = fsrs.review(state, Rating.HARD, Instant.parse("2027-03-02T00:30:00Z"), zone = zone)
+
+        assertEquals(5.0 * exp(w[17] * (2 - 3 + w[18])) * 5.0.pow(-w[19]), reviewed.stabilityDays, 1e-6)
+    }
 }
