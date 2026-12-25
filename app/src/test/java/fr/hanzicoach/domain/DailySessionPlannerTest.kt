@@ -93,14 +93,17 @@ class DailySessionPlannerTest : PlannerFixture() {
     }
 
     /**
-     * Et c'était ce doublon qui faisait disparaître une carte à la reprise : la reconnaissance
-     * jouée, le caractère est travaillé pour la journée, et la séance recomposée retirait sa
-     * prononciation — en redonnant sa place à une autre révision, rangée ailleurs.
+     * Et c'était ce doublon qui faisait disparaître une carte à la reprise : le tracé joué, le
+     * caractère est travaillé pour la journée, et la séance recomposée retirait sa prononciation
+     * — en redonnant sa place à une autre révision, rangée ailleurs.
+     *
+     * Le caractère s'y révise par son tracé, pour qu'il ouvre la séance : une reconnaissance,
+     * seule carte facile, serait gardée pour la finir (voir [SessionWaves]).
      */
     @Test
     fun `the rest of the session survives a character played by one of its skills`() {
         val states = listOf(
-            dueState(1, skill = Skill.RECOGNITION, stability = .5),
+            dueState(1, skill = Skill.WRITING, stability = .5),
             dueState(1, skill = Skill.TONE, stability = 9.0),
             dueState(2, stability = 3.0),
             dueState(3, stability = 4.0)
@@ -473,13 +476,18 @@ class DailySessionPlannerTest : PlannerFixture() {
     }
 
     @Test
-    fun `discovery comes first while attention is intact`() {
+    fun `the session opens on a new character, then mixes discovery and reviews`() {
         val plan = planner.plan(
             input(states = (1..10).map { dueState(it) }, neverSeen = (100..110).map { ref(it) })
         )
+        assertEquals(Phase.DISCOVERY, plan.cards.first().phase)
         val firstReview = plan.cards.indexOfFirst { it.phase == Phase.REVIEW }
         val lastDiscovery = plan.cards.indexOfLast { it.phase == Phase.DISCOVERY }
-        assertTrue(lastDiscovery < firstReview)
+        assertTrue("la découverte doit se mêler aux révisions", firstReview < lastDiscovery)
+        assertTrue(
+            "deux nouveautés ne doivent pas se suivre",
+            plan.cards.zipWithNext().none { (a, b) -> a.phase == Phase.DISCOVERY && b.phase == Phase.DISCOVERY }
+        )
     }
 
     @Test

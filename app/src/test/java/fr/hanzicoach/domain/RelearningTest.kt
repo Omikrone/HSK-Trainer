@@ -190,9 +190,12 @@ class RelearningTest : PlannerFixture() {
         )
     }
 
-    /** Reprendre depuis le début est la carte la plus exigeante : elle suit la découverte. */
+    /**
+     * Reprendre depuis le début est une leçon, comme la découverte : elle prend les places que
+     * les vagues donnent aux leçons, après les nouveaux caractères du jour (voir [SessionWaves]).
+     */
     @Test
-    fun `re-teaching comes early, right after the new characters`() {
+    fun `re-teaching follows the new characters`() {
         val plan = planner.plan(
             input(
                 states = (1..3).map { resistingState(it) } + (10..20).map { dueState(it) },
@@ -200,10 +203,10 @@ class RelearningTest : PlannerFixture() {
                 neverSeen = (30..50).map { ref(it) }
             )
         )
-        val phases = plan.cards.map { it.phase }
+        assertEquals(Phase.DISCOVERY, plan.cards.first().phase)
         assertEquals(
             List(plan.countIn(Phase.DISCOVERY)) { Phase.DISCOVERY } + List(3) { Phase.RELEARNING },
-            phases.take(plan.countIn(Phase.DISCOVERY) + 3)
+            plan.cards.filter { it.phase.teaches }.map { it.phase }
         )
     }
 }

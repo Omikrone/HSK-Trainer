@@ -48,11 +48,10 @@ data class SessionBlock(
  *
  * **Ce que le découpage ne fait pas.** Il ne recompose rien : le bloc est un **préfixe** de ce
  * qu'il reste de la journée, pris dans l'ordre décidé par `DailySessionPlanner.orderForLearning`.
- * Rééquilibrer les blocs — un peu de découverte dans chacun — était tentant et a été écarté :
- * cet ordre est un ordre pédagogique, la découverte d'abord tant que l'attention est intacte, et
- * le mélanger pour faire trois blocs qui se ressemblent aurait défait ce qu'il cherche. Le prix à
- * payer est assumé : le premier bloc porte les nouveautés, les derniers sont surtout des
- * révisions.
+ * Cet ordre mêle déjà nouveautés et révisions en vagues sur toute la journée (voir
+ * [SessionWaves]) : chaque bloc reçoit donc sa part de découverte sans qu'il faille rien
+ * rééquilibrer. Seule la fin facile appartient à la journée et non à chaque bloc : c'est le
+ * dernier bloc qui la porte, les autres s'arrêtent où le budget les coupe.
  *
  * **Le budget n'est pas touché.** Les blocs se partagent le budget du jour, ils ne s'ajoutent pas
  * les uns aux autres : trois blocs d'une séance de trente minutes font trente minutes, pas

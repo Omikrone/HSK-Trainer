@@ -445,10 +445,9 @@ class DailySessionPlanner(
         // ce qui était prévu, jamais à la place de quelque chose (voir [requeueFailed]).
         cards += owedRecovery(input.playedToday)
 
-        // La journée est ordonnée en entier, puis débarrassée de ce qui est fait : ce qui reste
-        // garde donc exactement les places que la séance lui avait données ce matin.
-        val done = IdentityHashMap<Card, Boolean>().apply { played.forEach { put(it, true) } }
-        return SessionPlan(orderForLearning(cards, statesByKey, played).filterNot { done.containsKey(it) })
+        // La journée est ordonnée en entier, ce qui est fait compris, et seul le reste est rendu :
+        // il garde donc exactement les places que la séance lui avait données ce matin.
+        return SessionPlan(orderForLearning(cards, statesByKey, played))
     }
 
     /**
@@ -647,57 +646,37 @@ class DailySessionPlanner(
             }
 
     /**
-     * Ordonne les cartes pour l'apprentissage : découverte d'abord, tant que l'attention est
-     * intacte, puis vérification et révision entremêlées, rattrapage à la fin.
+     * Ordonne la journée pour l'apprentissage et rend ce qu'il en reste : les cartes tracées ou
+     * reconnues en vagues, nouveautés et révisions mêlées (voir [SessionWaves]), puis les phrases à
+     * trou, une carte facile pour finir, et le rattrapage en toute fin.
      */
     private fun orderForLearning(
         cards: List<Card>,
         states: Map<Pair<String, Skill>, LearningState>,
         played: List<Card> = emptyList()
     ): List<Card> {
-        // Les cartes déjà jouées gardent le rang où la journée les a vues passer, devant celles
-        // qui restent : elles ont été faites dans cet ordre, et les trier de nouveau sur leur
-        // stabilité — qui vient justement de changer parce qu'on les a révisées — décalerait
-        // tout ce qui les suit.
-        val rank = IdentityHashMap<Card, Int>().apply { played.forEachIndexed { index, card -> put(card, index) } }
+        // Les cartes déjà jouées ne sont pas rangées de nouveau : elles ont occupé les premières
+        // places de la journée, dans l'ordre où elles ont été faites, et les trier encore sur leur
+        // stabilité — qui vient justement de changer parce qu'on les a révisées — décalerait tout
+        // ce qui les suit. Elles comptent pourtant dans les vagues, qui leur gardent leurs places.
+        val isPlayed = IdentityHashMap<Card, Unit>().apply { played.forEach { put(it, Unit) } }
+        val pending = cards.filterNot { isPlayed.containsKey(it) }
         // Le rattrapage se met de côté avant tout le monde, la nature de sa carte comprise : une
         // phrase à trou ratée est d'abord un rattrapage, et sa place est celle des rattrapages —
         // la toute fin. Rangée avec les autres phrases, elle passait devant eux, si bien que les
         // cartes ratées ne revenaient plus dans l'ordre où on les avait ratées.
-        val (recovery, pending) = cards.partition { it.phase == Phase.RECOVERY }
-        // Les phrases à trou sortent du tri général : elles se répondent au clavier chinois quand
-        // tout le reste se trace au doigt, et Android ne permet pas de changer d'IME par
-        // programme. Les grouper en fin de séance impose un seul changement de clavier, à un
-        // moment prévisible, au lieu d'un toutes les trois cartes.
-        val (cloze, handwritten) = pending.partition { it.skill == Skill.CLOZE }
-        val discovery = handwritten.filter { it.phase == Phase.DISCOVERY }
-        // Le ré-enseignement suit immédiatement la découverte : c'est la même carte, et c'est la
-        // plus coûteuse en attention. La placer parmi les révisions l'aurait renvoyée en fin de
-        // séance, au moment précis où l'on a le moins de patience pour reprendre depuis le début.
-        val relearning = handwritten.filter { it.phase == Phase.RELEARNING }
-        val verification = handwritten.filter { it.phase == Phase.VERIFICATION }
-        // Les cartes les plus fragiles d'abord : c'est là que la révision rapporte le plus.
-        val review = handwritten.filter { it.phase == Phase.REVIEW }
-            .sortedWith(
-                compareBy<Card> { rank[it] ?: Int.MAX_VALUE }
-                    .thenBy { states[it.itemId to it.skill]?.stabilityDays ?: 0.0 }
-            )
+        val (recovery, planned) = pending.partition { it.phase == Phase.RECOVERY }
+        // Les phrases à trou sortent des vagues : elles se répondent au clavier chinois quand tout
+        // le reste se trace au doigt, et Android ne permet pas de changer d'IME par programme. Les
+        // grouper en fin de séance impose un seul changement de clavier, à un moment prévisible,
+        // au lieu d'un toutes les trois cartes.
+        val (cloze, waved) = planned.partition { it.skill == Skill.CLOZE }
+        val history = played.filter { it.phase != Phase.RECOVERY && it.skill != Skill.CLOZE }
         // Le rattrapage reste en toute fin : une carte ratée revient après le bloc au clavier,
         // quitte à redemander un changement d'IME, plutôt que d'être perdue pour la journée.
-        return discovery + relearning + interleave(verification, review) + cloze + recovery
-    }
-
-    /** Alterne deux files pour éviter de longues séries d'un même type de carte. */
-    private fun interleave(first: List<Card>, second: List<Card>): List<Card> {
-        val result = mutableListOf<Card>()
-        var i = 0
-        var j = 0
-        while (i < first.size || j < second.size) {
-            if (i < first.size) result += first[i++]
-            if (j < second.size) result += second[j++]
-            if (j < second.size) result += second[j++]
-        }
-        return result
+        return SessionWaves.order(history, waved, beforeEnd = cloze) {
+            states[it.itemId to it.skill]?.stabilityDays ?: 0.0
+        } + recovery
     }
 
     /**

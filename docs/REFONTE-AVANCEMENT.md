@@ -16,6 +16,9 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
   « Continuer », bouton « Indice », tutoiement, plus aucun passage automatique.
 - `3ad1f49` Séance : « Arrêter la séance ? Rien n'est perdu. », écran de fin (durée, cartes,
   % justes, nouveaux, reprises, « À revoir »), « Encore 5 min », minutes restantes en haut.
+- File en vagues (`SessionWaves`) : nouveautés et révisions mêlées, ouverture sur une nouveauté,
+  cartes faciles (Sens, Son) qui coupent les séries de tracés, une carte sûre sur trois, fin sur
+  une carte facile ; une séance reprise garde l'ordre du matin. Tests : `SessionWavesTest`.
 
 ## Reste à faire
 
@@ -24,7 +27,7 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [x] Tracé réussi : caractère complet + coche, visibles jusqu'à « Continuer ».
 - [x] Supprimer toute description des tons.
 - [x] Traduction française entre parenthèses après chaque mot en caractères (après la réponse quand elle la donnerait).
-- [ ] File en vagues : mélange, jamais deux fois le même exercice d'affilée, au plus 2 difficiles d'affilée, fin facile.
+- [x] File en vagues : mélange, jamais deux fois le même exercice d'affilée, au plus 2 difficiles d'affilée, fin facile.
 - [ ] Erreur reprise 3 à 5 cartes plus loin, 2 fois au plus, forme plus simple.
 - [ ] Nouveauté vue 3 fois (Découvrir, Repasser, Retrouver).
 - [ ] Nouveaux exercices : Retrouver, Son (choix), Paires, Phrase en étiquettes.
@@ -88,3 +91,18 @@ Détails tranchés pendant l'implémentation :
   chiffres du bilan repartent de zéro. Caché quand une révision libre n'a rien trouvé.
 - Blocs (encore réglables jusqu'à l'étape 2) : bilan minimal « Bloc N sur M fait », « Reste ≈ X
   min aujourd'hui. » et « Bloc suivant » à la place de « Encore 5 min ».
+- File en vagues : quatre familles qui alternent, Leçon (découverte, ré-enseignement), Écrire
+  (caractère ou mot), Sens, Son. Les vagues sont un mélange continu, sans groupes explicites de
+  6 à 8 cartes. Les règles sont tenues au mieux : une journée faite surtout de tracés ne peut pas
+  éviter deux « Écris » d'affilée.
+- La séance s'ouvre sur une nouveauté quand il y en a ; les leçons sont placées le plus tôt
+  possible, les cartes faciles le plus tard possible (c'est ce qui coupe le mieux les tracés).
+- Le ré-enseignement prend les places des leçons, après les découvertes du jour : il vient donc
+  plus tard qu'avant (il suivait directement la découverte).
+- « Déjà sûre » = stabilité FSRS d'au moins 7 jours ; dans chaque famille, une carte sur trois
+  est prise parmi les sûres (s'il y en a), les autres de la plus fragile à la plus sûre.
+- Fin facile : la carte Sens ou Son la plus sûre du jour, placée après le bloc des phrases à trou
+  (qui reste groupé à la fin pour un seul changement de clavier). Le rattrapage des erreurs reste
+  après elle jusqu'à l'item « Erreur reprise 3 à 5 cartes plus loin ».
+- Blocs : la fin facile appartient à la journée, donc au dernier bloc seulement ; en contrepartie
+  chaque bloc reçoit maintenant sa part de nouveautés (avant, le premier bloc les avait toutes).

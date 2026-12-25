@@ -10,7 +10,8 @@ import java.time.temporal.ChronoUnit
  *
  * Elles se répondent au clavier chinois quand tout le reste se trace au doigt, et Android ne
  * permet pas de changer d'IME par programme : elles sont donc groupées en fin de séance, pour
- * n'imposer qu'un seul changement de clavier, à un moment prévisible.
+ * n'imposer qu'un seul changement de clavier, à un moment prévisible. Seule la carte facile qui
+ * clôt la séance vient après elles.
  */
 class SessionSentencesTest : PlannerFixture() {
 
@@ -34,7 +35,8 @@ class SessionSentencesTest : PlannerFixture() {
     @Test
     fun `every cloze card lands after everything that is handwritten`() {
         // Android ne permet pas de changer d'IME par programme : un seul basculement de clavier
-        // par séance, à un moment prévisible.
+        // par séance, à un moment prévisible. Seule la carte facile qui clôt la séance vient
+        // après le bloc : la vérification de char-1, une reconnaissance, qui se répond d'un geste.
         val plan = planner.plan(
             input(
                 states = (1..5).map { dueState(it) } + (1..5).map { dueSentenceState(it) },
@@ -44,10 +46,13 @@ class SessionSentencesTest : PlannerFixture() {
                 newCharsPerDay = 2, newSentencesPerDay = 2, budgetSeconds = 45 * 60
             )
         )
-        val kinds = plan.cards.map { it.skill == Skill.CLOZE }
+        val ending = plan.cards.last()
+        assertEquals(Phase.VERIFICATION, ending.phase)
+        assertTrue("la séance finit sur une carte facile", SessionWaves.Kind.of(ending).light)
+        val kinds = plan.cards.dropLast(1).map { it.skill == Skill.CLOZE }
         assertTrue("il y a des cartes des deux sortes", kinds.contains(true) && kinds.contains(false))
         assertEquals(
-            "les cartes au clavier doivent former un seul bloc, à la fin",
+            "les cartes au clavier doivent former un seul bloc, juste avant la fin",
             kinds.sortedBy { it }, kinds
         )
     }
