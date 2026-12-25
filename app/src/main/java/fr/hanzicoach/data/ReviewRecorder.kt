@@ -28,6 +28,9 @@ class ReviewRecorder(
     /**
      * Applique une note FSRS et journalise la réponse.
      *
+     * Sauf pour la découverte d'un caractère ou d'un mot : journalisée, elle n'est pas notée et ne
+     * laisse qu'un état provisoire, dû tout de suite, que « Retrouver » notera ([Phase.RECALL]).
+     *
      * @return l'état obtenu, dont la séance tire l'échéance qu'elle annonce. Elle la recalculait
      *   jusque-là de son côté, à partir d'un état **vierge** : l'aperçu de fin de carte promettait
      *   donc toujours la première échéance venue — un ou deux jours —, quand la carte repartait en
@@ -54,24 +57,23 @@ class ReviewRecorder(
     ): LearningState? {
         val states = progress.statesFor(card.itemId)
         val existing = states.firstOrNull { it.skill == card.skill.name }
+        // Une découverte n'est pas notée : le modèle vient d'être montré et repassé, rien n'a
+        // encore été demandé de mémoire. Elle laisse un état provisoire — vierge, dû tout de
+        // suite — qui retire l'objet des nouveautés (et compte son écriture comme couverte) ;
+        // « Retrouver », quelques cartes plus loin, lui donne sa première note (voir [Phase]).
+        // Une phrase, elle, se découvre en répondant : sa découverte reste notée.
+        if (card.phase == Phase.DISCOVERY && card.itemType != ItemType.SENTENCE) {
+            val provisional = existing?.toDomain()
+                ?: LearningState(card.itemId, card.skill, card.itemType, level, dueAt = now)
+                    .also { progress.save(it.toEntity()) }
+            progress.record(eventOf(card, card.phase, rating, attempt, now))
+            return provisional
+        }
         val current = existing?.toDomain() ?: LearningState(card.itemId, card.skill, card.itemType, level)
         val next = scheduler.review(current, rating, now, retention)
         progress.save(next.toEntity())
         openPinyin(card, next, level, states)
-        progress.record(
-            ReviewEventEntity(
-                itemId = card.itemId,
-                itemType = card.itemType.name,
-                skill = card.skill.name,
-                phase = card.phase.name,
-                rating = rating.name,
-                success = rating != Rating.AGAIN,
-                durationMillis = attempt.elapsedMillis,
-                hintsUsed = attempt.hintsUsed,
-                wrongStrokes = attempt.wrongStrokes,
-                reviewedAt = now.toEpochMilli()
-            )
-        )
+        progress.record(eventOf(card, card.phase, rating, attempt, now))
         // Une déclaration infirmée est révoquée : le caractère repart en découverte complète
         // plutôt que de rester une révision ratée de plus.
         if (card.phase == Phase.VERIFICATION && rating == Rating.AGAIN) {
@@ -137,21 +139,22 @@ class ReviewRecorder(
      * promet. Seul l'événement est conservé, pour que le journal d'activité reste fidèle.
      */
     suspend fun recordPractice(card: Card, rating: Rating, attempt: Attempt, now: Instant) {
-        progress.record(
-            ReviewEventEntity(
-                itemId = card.itemId,
-                itemType = card.itemType.name,
-                skill = card.skill.name,
-                phase = Phase.PRACTICE.name,
-                rating = rating.name,
-                success = rating != Rating.AGAIN,
-                durationMillis = attempt.elapsedMillis,
-                hintsUsed = attempt.hintsUsed,
-                wrongStrokes = attempt.wrongStrokes,
-                reviewedAt = now.toEpochMilli()
-            )
-        )
+        progress.record(eventOf(card, Phase.PRACTICE, rating, attempt, now))
     }
+
+    private fun eventOf(card: Card, phase: Phase, rating: Rating, attempt: Attempt, now: Instant) =
+        ReviewEventEntity(
+            itemId = card.itemId,
+            itemType = card.itemType.name,
+            skill = card.skill.name,
+            phase = phase.name,
+            rating = rating.name,
+            success = rating != Rating.AGAIN,
+            durationMillis = attempt.elapsedMillis,
+            hintsUsed = attempt.hintsUsed,
+            wrongStrokes = attempt.wrongStrokes,
+            reviewedAt = now.toEpochMilli()
+        )
 
     /** Cartes de la séance du jour déjà répondues : c'est ce qui distingue « terminée » de « rien à faire ». */
     suspend fun answeredToday(now: Instant): Int = progress.answeredSince(startOfToday(now))

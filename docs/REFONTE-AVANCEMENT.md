@@ -40,9 +40,10 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [x] File en vagues : mélange, jamais deux fois le même exercice d'affilée, au plus 2 difficiles d'affilée, fin facile.
 - [x] Erreur reprise 3 à 5 cartes plus loin, 2 fois au plus, forme plus simple. (Attention : une reprise est encore notée dans FSRS comme une 1re réponse ; corrigé avec la ligne FSRS ci-dessous.)
 - [ ] Nouveauté vue 3 fois (Découvrir, Repasser, Retrouver). En cours (choix plus bas) : fait,
-  leurres (`799f2da`), `Phase.RECALL`, `Card.recall` ; reste l'état provisoire de la découverte
-  (`ReviewRecorder`), l'insertion des « Retrouver » (planificateur, `SessionSplit`), la carte
-  (`RecallCard`, `CardRecall.kt`), la découverte sans écriture de mémoire, les tests.
+  leurres (`799f2da`), `Phase.RECALL`, `Card.recall` (`f6b54a4`), état provisoire de la
+  découverte (`ReviewRecorder`, testé) ; reste l'insertion des « Retrouver » (planificateur,
+  `SessionSplit`), la carte (`RecallCard`, `CardRecall.kt`), la découverte sans écriture de
+  mémoire, les tests de séance.
 - [ ] Nouveaux exercices : Retrouver, Son (choix), Paires, Phrase en étiquettes.
 - [ ] Choix proches (radical, décomposition, homophones).
 - [ ] FSRS : 1re réponse du jour seulement ; juste et rapide = facile ; étalement ~5 % ; journée à 4 h.

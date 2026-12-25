@@ -9,7 +9,9 @@ import fr.hanzicoach.data.progress.ReviewEventEntity
 import fr.hanzicoach.data.catalog.VocabularyEntity
 import fr.hanzicoach.domain.Attempt
 import fr.hanzicoach.domain.Card
+import fr.hanzicoach.domain.FsrsScheduler
 import fr.hanzicoach.domain.ItemType
+import fr.hanzicoach.domain.LearningState
 import fr.hanzicoach.domain.Phase
 import fr.hanzicoach.domain.Rating
 import fr.hanzicoach.domain.Skill
@@ -128,6 +130,54 @@ class ReviewRecorderTest {
             .single { it.skill == Skill.WRITING.name }.stabilityDays, 1e-9)
         assertEquals(1, progress.listEvents().size)
         assertEquals("REVIEW", progress.listEvents().single().phase)
+    }
+
+    @Test
+    fun `a discovery is journaled but only leaves a provisional state, due at once`() = runTest {
+        // Le modèle vient d'être montré et repassé : rien n'a encore été demandé de mémoire. L'état
+        // retire le caractère des nouveautés ; « Retrouver » lui donnera sa première note.
+        val progress = FakeProgressDao()
+        val next = recorder(progress).record(
+            card(phase = Phase.DISCOVERY), Rating.GOOD, attempt, level = 1, retention = .9, now = now
+        )
+
+        val saved = progress.listStates().single { it.skill == Skill.WRITING.name }
+        assertEquals(0.0, saved.stabilityDays, 1e-9)
+        assertNull(saved.lastReviewEpochMillis)
+        assertEquals(now.toEpochMilli(), saved.dueEpochMillis)
+        assertEquals(now, next!!.dueAt)
+        assertEquals("DISCOVERY", progress.listEvents().single().phase)
+    }
+
+    @Test
+    fun `recall gives the discovery its first grade`() = runTest {
+        val progress = FakeProgressDao()
+        val recorder = recorder(progress)
+        val later = now.plusSeconds(90)
+        recorder.record(card(phase = Phase.DISCOVERY), Rating.GOOD, attempt, level = 1, retention = .9, now = now)
+        val graded = recorder.record(
+            card(phase = Phase.RECALL), Rating.GOOD, attempt, level = 1, retention = .9, now = later
+        )
+
+        // Une vraie première note — quelques jours —, pas une révision du jour même.
+        val first = FsrsScheduler().review(
+            LearningState("char-1", Skill.WRITING, ItemType.CHARACTER, 1), Rating.GOOD, later, .9
+        )
+        assertEquals(first.stabilityDays, graded!!.stabilityDays, 1e-9)
+        assertTrue(graded.stabilityDays > 1.0)
+        assertEquals(listOf("DISCOVERY", "RECALL"), progress.listEvents().map { it.phase })
+    }
+
+    @Test
+    fun `a sentence is discovered by answering, so its discovery stays graded`() = runTest {
+        val progress = FakeProgressDao()
+        val next = recorder(progress).record(
+            card(id = "sent-1", skill = Skill.CLOZE, phase = Phase.DISCOVERY, itemType = ItemType.SENTENCE),
+            Rating.GOOD, attempt, level = 1, retention = .9, now = now
+        )
+
+        assertTrue(next!!.stabilityDays > 0.0)
+        assertNotNull(progress.listStates().single().lastReviewEpochMillis)
     }
 
     @Test
