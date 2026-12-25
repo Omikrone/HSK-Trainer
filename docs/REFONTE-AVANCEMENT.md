@@ -41,9 +41,10 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [x] Erreur reprise 3 à 5 cartes plus loin, 2 fois au plus, forme plus simple. (Attention : une reprise est encore notée dans FSRS comme une 1re réponse ; corrigé avec la ligne FSRS ci-dessous.)
 - [ ] Nouveauté vue 3 fois (Découvrir, Repasser, Retrouver). En cours (choix plus bas) : fait,
   leurres (`799f2da`), `Phase.RECALL`, `Card.recall` (`f6b54a4`), état provisoire de la
-  découverte (`ReviewRecorder`, testé) ; reste l'insertion des « Retrouver » (planificateur,
-  `SessionSplit`), la carte (`RecallCard`, `CardRecall.kt`), la découverte sans écriture de
-  mémoire, les tests de séance.
+  découverte (`ReviewRecorder`, testé), insertion des « Retrouver » (planificateur, budget,
+  reprise de séance, écran du jour, tests) ; reste le chargement (`RecallCard` dans
+  `SessionViewModel`), la carte (`CardRecall.kt`) et la découverte sans écriture de mémoire
+  (cartes caractère, mot, reconnaissance).
 - [ ] Nouveaux exercices : Retrouver, Son (choix), Paires, Phrase en étiquettes.
 - [ ] Choix proches (radical, décomposition, homophones).
 - [ ] FSRS : 1re réponse du jour seulement ; juste et rapide = facile ; étalement ~5 % ; journée à 4 h.
@@ -151,7 +152,13 @@ Détails tranchés pendant l'implémentation :
 - Nouveauté vue 3 fois : « Découvrir » montre le caractère (ou le mot) et le fait repasser,
   sans réécriture de mémoire ce jour-là (la grille la place aux étapes suivantes). Le tracé
   complet affiche « ✓ Bien tracé » puis « Continuer », sans note. « Retrouver » arrive 3 cartes
-  plus loin, hors temps prévu (comme une reprise).
+  plus loin (ou en fin de séance s'il reste moins de 3 cartes), dans la compétence découverte.
+- Les « Retrouver » sont du temps prévu : 12 s chacun, pris sur la part des révisions. Le nombre
+  de nouveautés ne change pas. Un « Retrouver » peut tomber dans le bloc suivant.
+- Un « Retrouver » reste dû tant qu'il n'est pas joué : le rattrapage d'une ancienne découverte
+  ratée ne le remplace pas. Il n'entre jamais dans le bloc phrases/clavier : il passe avant, quitte
+  à venir moins de 3 cartes après sa découverte. Raté, il revient sous forme de « Retrouver »
+  (12 s, 2 choix). L'état provisoire d'une découverte ne devient jamais une révision le même jour.
 - Une découverte n'est plus notée : elle crée un état provisoire, dû tout de suite (l'objet
   compte comme vu, il ne revient pas en découverte), et c'est « Retrouver » qui donne la 1re
   note FSRS (juste → revu dans ~3 jours, faux → reprise puis demain). Le ré-enseignement ne
@@ -162,5 +169,6 @@ Détails tranchés pendant l'implémentation :
   Leurres : caractères du même niveau au sens différent ; pour un mot, mots de même longueur,
   de niveau au plus égal, glossables.
 - Séance reprise après une fermeture : un « Retrouver » encore dû (découverte faite, pas encore
-  retrouvée) est remis à sa place. L'écran du jour ne compte pas les « Retrouver » (ils ne
-  s'ajoutent qu'à des nouveautés déjà annoncées).
+  retrouvée) est remis à sa place. Sur l'écran du jour, « Nouveaux » compte une nouveauté
+  jusqu'à son « Retrouver » (une seule fois par objet), et la durée affichée inclut les
+  « Retrouver ».

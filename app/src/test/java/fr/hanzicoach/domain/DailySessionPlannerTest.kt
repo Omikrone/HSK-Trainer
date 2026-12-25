@@ -365,7 +365,12 @@ class DailySessionPlannerTest : PlannerFixture() {
         val tracing = planner.plan(
             input(neverSeen = listOf(ref(1, strokes = 12, writeLevel = 1)), newCharsPerDay = 1)
         )
-        assertEquals(CardCost.RECOGNITION_DISCOVERY, reading.estimatedSeconds)
+        assertEquals(
+            CardCost.RECOGNITION_DISCOVERY,
+            reading.cards.single { it.phase == Phase.DISCOVERY }.estimatedSeconds
+        )
+        // Chacune garde son « Retrouver », au même prix : seule la découverte diffère.
+        assertEquals(CardCost.RECOGNITION_DISCOVERY + CardCost.RECOGNITION, reading.estimatedSeconds)
         assertTrue(tracing.estimatedSeconds > reading.estimatedSeconds)
     }
 
@@ -630,5 +635,185 @@ class DailySessionPlannerTest : PlannerFixture() {
         )
 
         assertEquals(owed.spentSeconds + owed.plan.estimatedSeconds, done.spentSeconds + done.plan.estimatedSeconds)
+    }
+
+    /** Une nouveauté se retrouve trois cartes après sa découverte, dans la compétence découverte. */
+    @Test
+    fun `a new character is retrieved three cards after its discovery`() {
+        val plan = planner.plan(input(states = (1..8).map { dueState(it) }, neverSeen = listOf(ref(100)), newCharsPerDay = 1))
+
+        val discovery = plan.cards.indexOfFirst { it.phase == Phase.DISCOVERY }
+        val recall = plan.cards.indexOfFirst { it.phase == Phase.RECALL }
+        assertTrue(discovery >= 0 && recall >= 0)
+        assertEquals(minOf(discovery + DailySessionPlanner.RECALL_GAP, plan.cards.lastIndex), recall)
+        assertEquals("char-100", plan.cards[recall].itemId)
+        assertEquals(plan.cards[discovery].skill, plan.cards[recall].skill)
+        assertEquals(CardCost.RECOGNITION, plan.cards[recall].estimatedSeconds)
+        assertEquals(1, plan.countIn(Phase.RECALL))
+    }
+
+    /** Caractères et mots se retrouvent ; une phrase non, elle a déjà ses propres exercices. */
+    @Test
+    fun `sentences are not retrieved, characters and words are`() {
+        val plan = planner.plan(
+            input(
+                neverSeen = (1..50).map { ref(it) },
+                neverSeenWords = (1..50).map { word(it) },
+                neverSeenSentences = (1..50).map { sentence(it) },
+                newCharsPerDay = 2, newWordsPerDay = 2, newSentencesPerDay = 2,
+                budgetSeconds = 45 * 60
+            )
+        )
+        val discovered = plan.cards.filter { it.phase == Phase.DISCOVERY }
+        val recalls = plan.cards.filter { it.phase == Phase.RECALL }
+
+        assertTrue(discovered.any { it.itemType == ItemType.SENTENCE })
+        assertTrue(recalls.none { it.itemType == ItemType.SENTENCE })
+        assertEquals(4, recalls.size)
+        assertEquals(
+            discovered.filter { it.itemType != ItemType.SENTENCE }.map { it.itemId to it.skill }.toSet(),
+            recalls.map { it.itemId to it.skill }.toSet()
+        )
+    }
+
+    /** Reprendre après la découverte retrouve le « Retrouver » à la place qu'il avait le matin. */
+    @Test
+    fun `resuming after a discovery keeps its recall in place`() {
+        fun sessionAfter(done: List<Card>) = planner.plan(
+            input(
+                states = (1..8).map { dueState(it) },
+                neverSeen = listOf(ref(100)).filterNot { candidate -> done.any { it.itemId == candidate.id } },
+                newCharsPerDay = 1,
+                introducedToday = done.count { it.phase == Phase.DISCOVERY },
+                playedToday = done.map { played(it.itemId, skill = it.skill, phase = it.phase, itemType = it.itemType) }
+            )
+        )
+        val full = sessionAfter(emptyList())
+        val discovery = full.cards.indexOfFirst { it.phase == Phase.DISCOVERY }
+        assertTrue(discovery >= 0)
+        assertEquals(1, full.countIn(Phase.RECALL))
+
+        for (stop in discovery + 1..full.cards.lastIndex) {
+            assertEquals("reprise après $stop carte(s)", full.cards.drop(stop), sessionAfter(full.cards.take(stop)).cards)
+        }
+    }
+
+    /** Un « Retrouver » joué ne revient pas. */
+    @Test
+    fun `a recall already played is not asked again`() {
+        val plan = planner.plan(
+            input(
+                states = (1..8).map { dueState(it) },
+                newCharsPerDay = 1,
+                introducedToday = 1,
+                playedToday = listOf(played("char-100", phase = Phase.DISCOVERY), played("char-100", phase = Phase.RECALL))
+            )
+        )
+
+        assertEquals(0, plan.countIn(Phase.RECALL))
+    }
+
+    /** L'état provisoire laissé par une découverte n'en fait pas une révision le jour même. */
+    @Test
+    fun `a discovered item is not reviewed the same day`() {
+        val plan = planner.plan(
+            input(
+                states = (1..8).map { dueState(it) } + LearningState("char-100", Skill.WRITING, dueAt = now),
+                newCharsPerDay = 1,
+                introducedToday = 1,
+                playedToday = listOf(played("char-100", phase = Phase.DISCOVERY))
+            )
+        )
+
+        assertEquals(listOf(Phase.RECALL), plan.cards.filter { it.itemId == "char-100" }.map { it.phase })
+    }
+
+    /** Le rattrapage d'une découverte ratée, d'avant la refonte, ne tient pas lieu de « Retrouver ». */
+    @Test
+    fun `a recall stays owed after a recovery of its discovery`() {
+        val plan = planner.plan(
+            input(
+                states = (1..8).map { dueState(it) },
+                newCharsPerDay = 1,
+                introducedToday = 1,
+                playedToday = listOf(
+                    PlayedCard("char-100", ItemType.CHARACTER, Skill.WRITING, Phase.DISCOVERY, size = 6, failed = true),
+                    played("char-100", phase = Phase.RECOVERY, size = 0)
+                )
+            )
+        )
+
+        assertEquals(listOf("char-100"), plan.cards.filter { it.phase == Phase.RECALL }.map { it.itemId })
+        assertEquals(0, plan.countIn(Phase.RECOVERY))
+    }
+
+    /** Un « Retrouver » raté revient sous la même forme et au même prix, en séance comme à la reprise. */
+    @Test
+    fun `a failed recall comes back as a recall`() {
+        val recall = Card("char-100", ItemType.CHARACTER, Skill.WRITING, Phase.RECALL, CardCost.RECOGNITION)
+        val requeued = planner.requeueFailed(SessionPlan(listOf(recall) + tenReviews().cards), recall, at = 0)
+            .cards.single { it.phase == Phase.RECOVERY }
+        assertTrue(requeued.asksRecall)
+        assertEquals(CardCost.RECOGNITION, requeued.estimatedSeconds)
+        assertEquals(1, requeued.retry)
+
+        val resumed = planner.plan(
+            input(
+                states = (1..8).map { dueState(it) },
+                newCharsPerDay = 1,
+                introducedToday = 1,
+                playedToday = listOf(
+                    played("char-100", phase = Phase.DISCOVERY),
+                    PlayedCard("char-100", ItemType.CHARACTER, Skill.WRITING, Phase.RECALL, size = 6, failed = true)
+                )
+            )
+        )
+        val recovery = resumed.cards.single { it.phase == Phase.RECOVERY }
+        assertTrue(recovery.asksRecall)
+        assertEquals(CardCost.RECOGNITION, recovery.estimatedSeconds)
+        assertEquals(0, resumed.countIn(Phase.RECALL))
+    }
+
+    /** Les « Retrouver » sont du temps prévu : ils se prennent sur les révisions, pas en plus. */
+    @Test
+    fun `the recalls of the day fit in its budget`() {
+        val plan = planner.plan(input(states = (1..30).map { dueState(it) }, neverSeen = (100..120).map { ref(it) }))
+
+        val discovered = plan.cards.count { it.phase == Phase.DISCOVERY && it.itemType != ItemType.SENTENCE }
+        assertTrue(discovered > 0)
+        assertEquals(discovered, plan.countIn(Phase.RECALL))
+        assertTrue("${plan.estimatedSeconds} s pour $budget s", plan.estimatedSeconds <= budget)
+    }
+
+    /** Une nouveauté compte une fois, découverte ou non, tant qu'elle n'est pas retrouvée. */
+    @Test
+    fun `a new item counts once until it is retrieved`() {
+        val discovery = Card("char-100", ItemType.CHARACTER, Skill.WRITING, Phase.DISCOVERY, 38)
+        val recall = Card("char-100", ItemType.CHARACTER, Skill.WRITING, Phase.RECALL, CardCost.RECOGNITION)
+
+        assertEquals(1, SessionPlan(listOf(discovery, recall)).newItemCount)
+        assertEquals(1, SessionPlan(listOf(recall)).newItemCount)
+        assertEquals(0, tenReviews().newItemCount)
+    }
+
+    /** Un « Retrouver » ne rejoint jamais le bloc au clavier : il passe avant, quitte à venir plus tôt. */
+    @Test
+    fun `a recall comes before the keyboard block`() {
+        val plan = planner.plan(
+            input(
+                states = (1..5).map { dueState(it) } + (1..5).map { dueSentenceState(it) },
+                neverSeen = (1..10).map { ref(it) },
+                neverSeenSentences = (1..10).map { sentence(it) },
+                claims = listOf(ClaimedCharacter(ref(1), Claim.RECOGNISED, now.minus(1, ChronoUnit.HOURS))),
+                newCharsPerDay = 2, newSentencesPerDay = 2,
+                budgetSeconds = 45 * 60
+            )
+        )
+        val firstCloze = plan.cards.indexOfFirst { it.skill == Skill.CLOZE }
+        val discovered = plan.cards.count { it.phase == Phase.DISCOVERY && it.itemType != ItemType.SENTENCE }
+
+        assertTrue(firstCloze >= 0 && discovered > 0)
+        assertEquals(discovered, plan.countIn(Phase.RECALL))
+        assertTrue(plan.cards.indexOfLast { it.phase == Phase.RECALL } < firstCloze)
     }
 }

@@ -32,7 +32,8 @@ class SessionResumeTest {
     /**
      * Une journée rejouée d'un bout à l'autre, avec une reprise tentée avant chaque carte.
      *
-     * @param fail décide, au rang donné, si la réponse est fausse.
+     * @param fail décide si la réponse est fausse, au rang donné parmi les cartes qui peuvent
+     *   l'être : une découverte ne se rate pas, on la regarde et on la repasse.
      * @return le nombre de cartes jouées, de quoi vérifier que la journée n'était pas vide.
      */
     private fun playDay(seed: Int, fail: (Int) -> Boolean): Int {
@@ -117,15 +118,16 @@ class SessionResumeTest {
 
         var queue = compose()
         // Un objet ne se présente qu'une fois par séance : une seconde compétence du même
-        // caractère, c'est le même caractère deux fois. Seul le rattrapage y revient, et c'est
-        // précisément son rôle.
-        val firstPass = queue.filterNot { it.phase == Phase.RECOVERY }
+        // caractère, c'est le même caractère deux fois. Seuls le rattrapage et le « Retrouver »
+        // d'une nouveauté y reviennent, et c'est précisément leur rôle.
+        val firstPass = queue.filterNot { it.phase == Phase.RECOVERY || it.phase == Phase.RECALL }
         assertEquals(
             "graine $seed : un objet présenté deux fois",
             firstPass.map { it.itemId }.distinct(),
             firstPass.map { it.itemId }
         )
         var index = 0
+        var failable = 0
         while (index < queue.size) {
             val card = queue[index]
             // On quitte ici, la carte à l'écran et rien d'enregistré pour elle. Au retour, c'est
@@ -135,11 +137,18 @@ class SessionResumeTest {
                 card,
                 compose().firstOrNull()
             )
-            val rating = if (fail(index)) Rating.AGAIN else Rating.GOOD
+            // Comme le journal : la découverte d'un caractère ou d'un mot n'est pas notée, elle
+            // laisse un état provisoire ; c'est son « Retrouver » qui donne la première note.
+            val discovers = card.phase == Phase.DISCOVERY && card.itemType != ItemType.SENTENCE
+            val rating = if (!discovers && fail(failable++)) Rating.AGAIN else Rating.GOOD
             val key = card.itemId to card.skill
-            states[key] = scheduler.review(
-                states[key] ?: LearningState(card.itemId, card.skill, card.itemType, 1), rating, now
-            )
+            states[key] = if (discovers) {
+                states[key] ?: LearningState(card.itemId, card.skill, card.itemType, 1, dueAt = now)
+            } else {
+                scheduler.review(
+                    states[key] ?: LearningState(card.itemId, card.skill, card.itemType, 1), rating, now
+                )
+            }
             playedToday += PlayedCard(
                 card.itemId, card.itemType, card.skill, card.phase,
                 sizes[card.itemId] ?: 1, failed = rating == Rating.AGAIN
@@ -148,12 +157,23 @@ class SessionResumeTest {
             if (rating == Rating.AGAIN) queue = planner.requeueFailed(SessionPlan(queue), card, index).cards
             index++
         }
+        // Chaque nouveauté découverte s'est fait retrouver plus loin dans la journée.
+        playedToday.withIndex()
+            .filter { (_, played) -> played.phase == Phase.DISCOVERY && played.itemType != ItemType.SENTENCE }
+            .forEach { (at, played) ->
+                assertTrue(
+                    "graine $seed : ${played.itemId} découvert sans être retrouvé",
+                    playedToday.drop(at + 1).any {
+                        it.itemId == played.itemId && it.skill == played.skill && it.phase == Phase.RECALL
+                    }
+                )
+            }
         return index
     }
 
     /**
-     * Le cas nu : la carte ratée est la première de la séance, on la quitte au moment même où le
-     * rattrapage devrait l'attendre. C'est exactement ce que décrit l'utilisateur.
+     * Le cas nu : la carte ratée est la première qui pouvait l'être, on la quitte au moment même où
+     * le rattrapage devrait l'attendre. C'est exactement ce que décrit l'utilisateur.
      */
     @Test
     fun `a failed card is still waiting after leaving the session`() {

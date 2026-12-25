@@ -87,4 +87,44 @@ class TodayViewModelTest {
         assertTrue(today.state.value.hasWork)
         assertFalse(today.state.value.doneForToday)
     }
+
+    /**
+     * La nouveauté est découverte, et l'on quitte avant son « Retrouver » : la journée le doit
+     * encore. L'accueil le compte parmi les nouveautés, une seule fois, et propose de reprendre.
+     */
+    @Test
+    fun `a day left with only its Retrouver still offers to resume`() = runTest(dispatcher) {
+        val catalog = FakeCatalogDao(
+            characters = listOf(
+                CharacterEntity(
+                    id = "char-1", glyph = "字", level = 1, writeLevel = 1, pinyin = "zi",
+                    meanings = "sens", strokeCount = 5, radical = null, decomposition = null, introOrder = 1
+                )
+            ),
+            graphics = listOf(CharacterGraphicsEntity("char-1", "[]", "[]"))
+        )
+        val progress = FakeProgressDao()
+        val settings = FakeSettingsRepository(UserSettings(charPace = 1, sentencesEnabled = false, goalLevel = 1))
+        val progression = ProgressionRepository(catalog, progress)
+        fun learning() = LearningRepository(catalog, progress, settings, progression, dispatcher)
+        val recorder = ReviewRecorder(progress, DirectTransactor)
+
+        val session = SessionViewModel(catalog, learning(), recorder, settings)
+        session.start(0)
+        advanceUntilIdle()
+        assertEquals(listOf(Phase.DISCOVERY, Phase.RECALL), session.state.value.plan.cards.map { it.phase })
+        session.judge(Rating.GOOD, failedChecks = 0, hintsUsed = 0)
+        advanceUntilIdle()
+        val reopened = SessionViewModel(catalog, learning(), recorder, settings)
+        reopened.start(0)
+        advanceUntilIdle()
+        assertEquals(listOf(Phase.RECALL), reopened.state.value.plan.cards.map { it.phase })
+
+        val today = TodayViewModel(learning(), progression, recorder, settings)
+        advanceUntilIdle()
+
+        assertEquals(1, today.state.value.newCount)
+        assertTrue(today.state.value.hasWork)
+        assertFalse(today.state.value.doneForToday)
+    }
 }

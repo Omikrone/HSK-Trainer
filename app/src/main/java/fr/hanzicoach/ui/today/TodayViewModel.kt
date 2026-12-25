@@ -184,7 +184,8 @@ class TodayViewModel(
             val plan = composed.plan
             _state.value = TodayUiState(
                 loading = false,
-                newCount = plan.countIn(Phase.DISCOVERY),
+                // Une nouveauté découverte mais pas encore retrouvée est toujours à faire.
+                newCount = plan.newItemCount,
                 // Les rattrapages et les ré-enseignements sont des révisions comme les autres pour
                 // qui lit l'accueil. Ignorés, une journée où il ne restait qu'eux se disait
                 // terminée, sans bouton pour les faire.

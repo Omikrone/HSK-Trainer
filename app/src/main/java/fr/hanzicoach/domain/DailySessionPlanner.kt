@@ -59,6 +59,16 @@ data class Card(
 data class SessionPlan(val cards: List<Card>) {
     val estimatedSeconds: Int get() = cards.sumOf { it.estimatedSeconds }
     fun countIn(phase: Phase) = cards.count { it.phase == phase }
+
+    /**
+     * Les nouveautés que la journée aborde encore. Une nouveauté se découvre puis se retrouve, et ne
+     * compte qu'une fois ; celle dont il ne reste que le « Retrouver » compte encore, sans quoi une
+     * journée où il ne restait qu'eux se dirait terminée, sans bouton pour les faire.
+     */
+    val newItemCount: Int
+        get() = cards.filter { it.phase == Phase.DISCOVERY || it.phase == Phase.RECALL }
+            .distinctBy { it.itemId to it.skill }
+            .size
 }
 
 /**
@@ -382,7 +392,13 @@ class DailySessionPlanner(
         // Les rattrapages joués, eux, n'entrent qu'après : avant le rattrapage, la journée n'en
         // comptait aucun dans son budget, et le sien joué retirait au suivant une révision
         // prévue. Une carte ratée revient en plus de ce qui était prévu (voir l'étape 6).
-        var remaining = input.budgetSeconds - cards.sumOf { it.estimatedSeconds }
+        //
+        // Les « Retrouver », eux, font partie du travail prévu : chaque nouveauté de la journée,
+        // jouée ou non, retient ici le prix du sien. Le compte ne bouge pas d'une reprise à
+        // l'autre, si bien que la part des révisions reste celle du matin.
+        val recallReserve = cards.count { it.phase == Phase.DISCOVERY && it.itemType != ItemType.SENTENCE } *
+            CardCost.RECOGNITION
+        var remaining = input.budgetSeconds - cards.sumOf { it.estimatedSeconds } - recallReserve
         cards += playedByPhase[Phase.RECOVERY].orEmpty()
 
         // Un objet n'entre dans la journée que par une seule compétence.
@@ -454,8 +470,12 @@ class DailySessionPlanner(
         }
 
         // La journée est ordonnée en entier, ce qui est fait compris, et seul le reste est rendu :
-        // il garde donc exactement les places que la séance lui avait données ce matin.
-        val ordered = orderForLearning(cards, statesByKey, played).toMutableList()
+        // il garde donc exactement les places que la séance lui avait données ce matin. Chaque
+        // nouveauté y reçoit ensuite son « Retrouver », quelques cartes après sa découverte.
+        val ordered = withRecalls(
+            orderForLearning(cards, statesByKey, played),
+            owedRecalls(input.playedToday)
+        )
 
         // 6. Rattrapage — ce que la journée a manqué et n'a pas encore repris.
         //
@@ -641,12 +661,19 @@ class DailySessionPlanner(
      *
      * `at` est la place de la carte ratée dans [plan]. Une carte déjà reprise
      * [MAX_RECOVERIES] fois ne revient plus : le plan est rendu tel quel, et elle attend demain.
+     *
+     * Un « Retrouver » raté revient sous la même forme : la carte garde [Card.recall], si bien
+     * que la nouveauté se cherche encore parmi ses voisines au lieu de passer à un exercice
+     * qu'elle n'a pas encore abordé.
      */
     fun requeueFailed(plan: SessionPlan, failed: Card, at: Int): SessionPlan {
         if (failed.retry >= MAX_RECOVERIES) return plan
         val place = (at + RECOVERY_GAP).coerceIn(0, plan.cards.size)
         val cards = plan.cards.toMutableList()
-        cards.add(place, failed.copy(phase = Phase.RECOVERY, retry = failed.retry + 1))
+        cards.add(
+            place,
+            failed.copy(phase = Phase.RECOVERY, retry = failed.retry + 1, recall = failed.asksRecall)
+        )
         return SessionPlan(cards)
     }
 
@@ -675,23 +702,93 @@ class DailySessionPlanner(
      * Le prix est celui de la carte d'origine et non celui d'une révision : un rattrapage est la
      * copie de la carte qu'il rejoue, découverte comprise. C'est ce que fait [requeueFailed], qui
      * copie la carte sans toucher à son coût.
+     *
+     * La carte d'origine est la dernière réponse qui n'était pas un rattrapage, et les reprises se
+     * comptent depuis elle : une nouveauté se découvre puis se retrouve, et seul le « Retrouver »
+     * peut se rater. Son rattrapage en garde la forme ([Card.recall]) et le prix.
      */
     private fun owedRecovery(playedToday: List<PlayedCard>): List<Pair<Card, Int>> =
         playedToday.withIndex()
             .groupBy { it.value.itemId to it.value.skill }
             .values
             .filter { it.last().value.failed }
-            .map { answers -> answers to answers.count { it.value.phase == Phase.RECOVERY } }
-            .filter { (_, retries) -> retries < MAX_RECOVERIES }
-            .sortedBy { (answers, _) -> answers.last().index }
-            .map { (answers, retries) ->
-                val first = answers.first().value
+            .mapNotNull { answers ->
+                val start = answers.indexOfLast { it.value.phase != Phase.RECOVERY }
+                if (start < 0) return@mapNotNull null
+                val retries = answers.size - 1 - start
+                if (retries >= MAX_RECOVERIES) return@mapNotNull null
+                val origin = answers[start].value
                 val card = Card(
-                    first.itemId, first.itemType, first.skill, Phase.RECOVERY, costOf(first),
-                    retry = retries + 1
+                    origin.itemId, origin.itemType, origin.skill, Phase.RECOVERY, costOf(origin),
+                    retry = retries + 1, recall = origin.phase == Phase.RECALL
                 )
-                card to answers.last().index + RECOVERY_GAP - playedToday.size
+                answers.last().index to card
             }
+            .sortedBy { (last, _) -> last }
+            .map { (last, card) -> card to last + RECOVERY_GAP - playedToday.size }
+
+    /**
+     * Glisse dans le reste de la journée le « Retrouver » de chaque nouveauté, [RECALL_GAP] places
+     * après sa découverte. Une phrase n'en a pas : sa découverte la demande déjà.
+     *
+     * Ceux que des découvertes déjà jouées attendent encore ([owed], voir [owedRecalls]) passent
+     * d'abord, à la place qui leur restait. Les places se comptent avant les rattrapages, qui se
+     * glissent ensuite par-dessus comme ils l'ont fait pendant la séance : c'est ce qui garde la
+     * file recomposée identique à celle qu'on avait quittée.
+     *
+     * Aucun n'entre dans le bloc des phrases à trou, qui doit rester d'un seul tenant pour un seul
+     * changement de clavier : ceux qui y tomberaient passent juste avant, quitte à venir plus tôt.
+     * La règle ne dépend que de la suite des cartes, si bien qu'une reprise la retrouve telle quelle.
+     */
+    private fun withRecalls(ordered: List<Card>, owed: List<Pair<Card, Int>>): MutableList<Card> {
+        val out = ArrayList<Card>(ordered.size + owed.size)
+        val waiting = ArrayDeque(owed)
+        for (card in ordered) {
+            val keyboard = card.skill == Skill.CLOZE
+            while (waiting.isNotEmpty() && (keyboard || waiting.first().second <= out.size)) {
+                out += waiting.removeFirst().first
+            }
+            out += card
+            if (card.phase == Phase.DISCOVERY && card.itemType != ItemType.SENTENCE) {
+                waiting.addLast(recallOf(card.itemId, card.itemType, card.skill) to out.size - 1 + RECALL_GAP)
+            }
+        }
+        waiting.forEach { out += it.first }
+        return out
+    }
+
+    /**
+     * Les « Retrouver » que des découvertes déjà jouées attendent encore, chacun avec sa place dans
+     * le reste de la journée.
+     *
+     * Une découverte qu'aucune réponse sur le même objet n'a suivie n'a pas encore eu le sien. Il
+     * tombait [RECALL_GAP] places après elle, et chaque carte jouée depuis l'a rapproché d'une
+     * place ; les rattrapages ne comptent pas, puisqu'ils se sont glissés après coup. Une place
+     * déjà dépassée — la journée a changé entre-temps — le ramène en tête du reste.
+     *
+     * Un rattrapage de la découverte elle-même — une découverte ratée, d'avant la refonte — ne
+     * remplace pas non plus le « Retrouver » : il reste dû tant qu'il n'a pas été joué.
+     */
+    private fun owedRecalls(playedToday: List<PlayedCard>): List<Pair<Card, Int>> =
+        playedToday.withIndex()
+            .filter { (index, played) ->
+                played.phase == Phase.DISCOVERY && played.itemType != ItemType.SENTENCE &&
+                    playedToday.drop(index + 1).none {
+                        it.itemId == played.itemId && it.skill == played.skill && it.phase != Phase.RECOVERY
+                    }
+            }
+            .map { (index, played) ->
+                val since = playedToday.drop(index + 1).count { it.phase != Phase.RECOVERY }
+                recallOf(played.itemId, played.itemType, played.skill) to
+                    (RECALL_GAP - 1 - since).coerceAtLeast(0)
+            }
+
+    /**
+     * Le « Retrouver » d'une nouveauté : il porte la compétence qu'elle a découverte, puisque c'est
+     * la première réponse notée de cette compétence, mais se répond d'un geste.
+     */
+    private fun recallOf(itemId: String, itemType: ItemType, skill: Skill) =
+        Card(itemId, itemType, skill, Phase.RECALL, CardCost.RECOGNITION)
 
     /**
      * Ordonne la journée pour l'apprentissage et rend ce qu'il en reste : les cartes tracées ou
@@ -716,8 +813,11 @@ class DailySessionPlanner(
         // au lieu d'un toutes les trois cartes.
         val (cloze, waved) = pending.partition { it.skill == Skill.CLOZE }
         // Les rattrapages joués ne comptent pas dans les vagues : ils se sont glissés après coup
-        // entre des cartes dont l'ordre était déjà fixé, et les compter le changerait.
-        val history = played.filter { it.phase != Phase.RECOVERY && it.skill != Skill.CLOZE }
+        // entre des cartes dont l'ordre était déjà fixé, et les compter le changerait. Les
+        // « Retrouver » non plus, pour la même raison : ils sont placés après l'ordonnancement.
+        val history = played.filter {
+            it.phase != Phase.RECOVERY && it.phase != Phase.RECALL && it.skill != Skill.CLOZE
+        }
         return SessionWaves.order(history, waved, beforeEnd = cloze) {
             states[it.itemId to it.skill]?.stabilityDays ?: 0.0
         }
@@ -731,20 +831,25 @@ class DailySessionPlanner(
      * — et seulement ici — que les deux doivent rester d'accord, sans quoi la séance du jour se
      * rallongerait ou se raccourcirait à chaque interruption.
      */
-    private fun costOf(played: PlayedCard): Int =
-        if (played.phase.teaches) CardCost.teaching(played.itemType, played.skill, played.size)
-        else CardCost.review(played.skill)
+    private fun costOf(played: PlayedCard): Int = when {
+        // Un « Retrouver » se répond d'un geste, quelle que soit la compétence qu'il prépare.
+        played.phase == Phase.RECALL -> CardCost.RECOGNITION
+        played.phase.teaches -> CardCost.teaching(played.itemType, played.skill, played.size)
+        else -> CardCost.review(played.skill)
+    }
 
     /**
      * Le prix de chaque carte jouée, dans l'ordre. Un rattrapage joué coûte ce que coûtait la
      * carte qu'il rejoue, comme celui qui reste dû (voir [owedRecovery]) : tarifé en révision une
-     * fois joué, celui d'une découverte faisait rétrécir la journée affichée.
+     * fois joué, celui d'une découverte faisait rétrécir la journée affichée. La carte qu'il rejoue
+     * est la dernière réponse qui n'était pas un rattrapage : après une découverte, c'est le
+     * « Retrouver » qui se rate, et c'est lui qui revient.
      */
     private fun pricesOf(played: List<PlayedCard>): List<Int> {
         val origin = HashMap<Pair<String, Skill>, PlayedCard>()
         return played.map { card ->
             val key = card.itemId to card.skill
-            if (card.phase != Phase.RECOVERY) origin.putIfAbsent(key, card)
+            if (card.phase != Phase.RECOVERY) origin[key] = card
             costOf(if (card.phase == Phase.RECOVERY) origin[key] ?: card else card)
         }
     }
@@ -801,5 +906,13 @@ class DailySessionPlanner(
          * dans la séance au lieu de la laisser au calendrier.
          */
         const val MAX_RECOVERIES = 2
+
+        /**
+         * Où revient une nouveauté pour être retrouvée : à cette distance de sa découverte, soit
+         * deux autres cartes entre les deux. C'est la troisième fois qu'on la voit (découvrir,
+         * repasser, retrouver), et la seule où on la cherche sans modèle sous les yeux. Les
+         * rattrapages glissés entre-temps ne comptent pas dans la distance.
+         */
+        const val RECALL_GAP = 3
     }
 }

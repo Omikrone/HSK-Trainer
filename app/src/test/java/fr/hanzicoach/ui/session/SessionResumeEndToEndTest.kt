@@ -196,7 +196,10 @@ class SessionResumeEndToEndTest {
                 card,
                 back.state.value.loaded?.card
             )
-            val failed = rng.nextInt(5) == 0
+            // La découverte d'un caractère ou d'un mot ne se rate pas : on la regarde, on la
+            // repasse, et l'écran la valide. Le tirage a lieu quand même, pour garder la suite.
+            val failed = rng.nextInt(5) == 0 &&
+                !(card.phase == Phase.DISCOVERY && card.itemType != ItemType.SENTENCE)
             vm.judge(if (failed) Rating.AGAIN else Rating.GOOD, failedChecks = if (failed) 3 else 0, hintsUsed = 0)
             advanceUntilIdle()
             vm.next(); advanceUntilIdle()
@@ -221,14 +224,18 @@ class SessionResumeEndToEndTest {
         for (seed in 1..20) assertTrue(playDay(seed, minutes = 45, blocks = 3) > 0)
     }
 
-    /** Et le doublon signalé ne revient par aucun chemin : un objet, une carte, hors rattrapage. */
+    /**
+     * Et le doublon signalé ne revient par aucun chemin : un objet, une carte, hors rattrapage et
+     * hors « Retrouver » d'une nouveauté.
+     */
     @Test
-    fun `no item shows up twice in a day, recovery aside`() = runTest(dispatcher) {
+    fun `no item shows up twice in a day, recovery and recall aside`() = runTest(dispatcher) {
         for (seed in 1..30) {
             val world = world(seed, minutes = 30, blocks = 1)
             val vm = session(world)
             vm.start(0); advanceUntilIdle()
-            val firstPass = vm.state.value.plan.cards.filterNot { it.phase == Phase.RECOVERY }
+            val firstPass = vm.state.value.plan.cards
+                .filterNot { it.phase == Phase.RECOVERY || it.phase == Phase.RECALL }
             assertEquals("graine $seed", firstPass.map { it.itemId }.distinct(), firstPass.map { it.itemId })
         }
     }
