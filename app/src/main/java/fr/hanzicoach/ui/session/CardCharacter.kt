@@ -13,6 +13,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import fr.hanzicoach.domain.CharacterVerdict
 import fr.hanzicoach.domain.Meanings
+import fr.hanzicoach.domain.Phase
 import fr.hanzicoach.domain.teaches
 import fr.hanzicoach.ui.tonedPinyin
 
@@ -22,6 +23,10 @@ import fr.hanzicoach.ui.tonedPinyin
  * Quand la carte enseigne, on repasse d'abord sur le modèle ; la réussite reste affichée jusqu'à
  * « Continuer », puis on écrit le caractère de mémoire. Sinon, on l'écrit de mémoire tout de
  * suite, avec « Indice » (modèle en filigrane) et « Je ne sais pas » pour sortir.
+ *
+ * En reprise (la même carte, ratée un peu plus tôt dans la séance), on ne fait que repasser sur
+ * le modèle : c'est la forme simple de la maquette. La correction s'affiche sous le tracé réussi,
+ * toujours encadré, et n'avance qu'avec son propre « Continuer ».
  */
 @Composable
 internal fun CharacterCardContent(loaded: CharacterCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
@@ -32,8 +37,12 @@ internal fun CharacterCardContent(loaded: CharacterCard, index: Int, mode: Sessi
     // Ce qui décide du premier temps, ce n'est pas « c'est une nouveauté » mais « on enseigne
     // avant de demander » : un ré-enseignement remontre lui aussi le modèle avant de le réclamer.
     val teaches = loaded.card.phase.teaches
+    // Une reprise se contente du repassage : la réécriture de mémoire vient demain.
+    val traceOnly = loaded.card.phase == Phase.RECOVERY
 
-    var stage by rememberSaveable(key) { mutableStateOf(if (teaches) DiscoveryStage.TRACE else DiscoveryStage.FREE) }
+    var stage by rememberSaveable(key) {
+        mutableStateOf(if (teaches || traceOnly) DiscoveryStage.TRACE else DiscoveryStage.FREE)
+    }
     // Au moins un trait attendu tant que le canevas n'a pas donné le vrai compte : un total nul
     // passerait pour un tracé déjà réussi.
     var progress by rememberSaveable(key) { mutableStateOf(StrokeProgress(0, maxOf(1, loaded.detail.strokeCount))) }
@@ -98,7 +107,19 @@ internal fun CharacterCardContent(loaded: CharacterCard, index: Int, mode: Sessi
                 won = won,
                 onProgress = { progress = it }
             )
-            if (won) {
+            if (won && traceOnly) {
+                // Reprise : le modèle repassé jusqu'au bout compte comme réussi. Les hésitations
+                // du tracé guidé ne pèsent pas sur la note, comme en découverte.
+                Conclusion(
+                    loaded = loaded,
+                    index = index,
+                    viewModel = viewModel,
+                    practice = mode.isPractice,
+                    failedChecks = 0,
+                    hintsUsed = 0,
+                    revealed = false
+                )
+            } else if (won) {
                 // La réussite reste à l'écran jusqu'à ce bouton : rien ne passe tout seul.
                 TraceWon {
                     stage = DiscoveryStage.FREE

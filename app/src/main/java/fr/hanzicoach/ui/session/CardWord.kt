@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.domain.CharacterVerdict
 import fr.hanzicoach.domain.Meanings
+import fr.hanzicoach.domain.Phase
 import fr.hanzicoach.domain.teaches
 import fr.hanzicoach.ui.LocalHanziColors
 import fr.hanzicoach.ui.tonedPinyin
@@ -36,6 +37,10 @@ import fr.hanzicoach.ui.tonedPinyin
  * Rien ne passe tout seul : une case repassée ou écrite juste reste affichée en vert, avec sa
  * coche, jusqu'à « Continuer ». La case suivante ne s'ouvre qu'à ce moment-là.
  *
+ * En reprise (le même mot, raté un peu plus tôt dans la séance), on ne fait que repasser le mot
+ * case par case : c'est la forme simple de la maquette. La correction s'affiche sous la dernière
+ * case repassée et n'avance qu'avec son propre « Continuer ».
+ *
  * Chaque case se valide séparément, avec le même canevas et le même validateur que l'écriture
  * d'un caractère isolé. Les échecs de toutes les cases s'additionnent en un seul compteur, qui
  * est ce que la note déduite regarde — se tromper deux fois sur la première case et une fois sur
@@ -50,8 +55,10 @@ internal fun WordCardContent(loaded: WordCard, index: Int, mode: SessionMode, vi
     // la case comme déjà faite le temps de cette première mesure.
     fun traceStart(box: Int) = StrokeProgress(0, maxOf(1, loaded.boxes.getOrNull(box)?.detail?.strokeCount ?: 0))
 
+    // Une reprise se contente du repassage : la réécriture de mémoire vient demain.
+    val traceOnly = loaded.card.phase == Phase.RECOVERY
     var stage by rememberSaveable(key) {
-        mutableStateOf(if (loaded.card.phase.teaches) DiscoveryStage.TRACE else DiscoveryStage.FREE)
+        mutableStateOf(if (loaded.card.phase.teaches || traceOnly) DiscoveryStage.TRACE else DiscoveryStage.FREE)
     }
     var boxIndex by rememberSaveable(key) { mutableIntStateOf(0) }
     var failedChecks by rememberSaveable(key) { mutableIntStateOf(0) }
@@ -139,7 +146,19 @@ internal fun WordCardContent(loaded: WordCard, index: Int, mode: SessionMode, vi
                 won = won,
                 onProgress = { progress = it }
             )
-            if (won) {
+            if (won && traceOnly && boxIndex + 1 >= size) {
+                // Reprise : le mot repassé jusqu'au bout compte comme réussi. Les hésitations du
+                // tracé guidé ne pèsent pas sur la note, comme en découverte.
+                Conclusion(
+                    loaded = loaded,
+                    index = index,
+                    viewModel = viewModel,
+                    practice = mode.isPractice,
+                    failedChecks = 0,
+                    hintsUsed = 0,
+                    revealed = false
+                )
+            } else if (won) {
                 TraceWon {
                     if (boxIndex + 1 < size) {
                         progress = traceStart(boxIndex + 1)
