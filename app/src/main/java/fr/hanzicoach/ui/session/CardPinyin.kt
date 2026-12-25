@@ -2,6 +2,7 @@ package fr.hanzicoach.ui.session
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,6 +31,10 @@ import fr.hanzicoach.ui.toneColor
  * Un accent manqué reçoit son propre message (« Presque »). C'est l'erreur la plus fréquente et la
  * plus corrigeable : dire « pas encore » à qui a écrit `wai3` pour `wài` cacherait qu'il n'y avait
  * qu'un chiffre à changer. Aucun message ne décrit les tons : l'accent et la couleur suffisent.
+ *
+ * En reprise, la lecture ne se tape plus : deux lectures sont proposées, la bonne et la même au ton
+ * près (voir [PinyinCard.choices]). Un appui suffit, comme sur la carte « Sens » à deux choix, et un
+ * appui faux est un échec. Les lectures restent sans couleur : c'est l'accent qu'on regarde.
  */
 @Composable
 internal fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
@@ -83,6 +88,37 @@ internal fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode
                 toneSlips = toneSlips,
                 readingFound = readingFound
             )
+        } else if (loaded.choices.isNotEmpty()) {
+            // Les deux lectures ont les mêmes lettres : côte à côte si elles tiennent sur une
+            // demi-largeur, l'une sous l'autre sinon. Une syllabe coupée en deux se lirait mal.
+            val perRow = if (loaded.choices.all { PinyinFormatter.display(it).length <= CHOICES_SIDE_BY_SIDE_MAX_LENGTH }) 2 else 1
+            loaded.choices.chunked(perRow).forEach { row ->
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    row.forEach { choice ->
+                        OutlinedButton(
+                            onClick = {
+                                if (PinyinCheck.check(loaded.readings, choice, loaded.hanzi) == PinyinVerdict.Correct) {
+                                    verdict = PinyinVerdict.Correct
+                                    readingFound = true
+                                } else {
+                                    // Il ne reste que la bonne réponse : l'appui suivant ne
+                                    // mesurerait plus rien, la carte s'arrête sur « À revoir ».
+                                    attempts++
+                                    revealed = true
+                                }
+                            },
+                            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 54.dp),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text(PinyinFormatter.display(choice), fontSize = 22.sp, textAlign = TextAlign.Center)
+                        }
+                    }
+                }
+            }
+            TextButton({ revealed = true }) { Text("Je ne sais pas") }
         } else {
             OutlinedTextField(
                 value = typed,
@@ -165,3 +201,9 @@ private fun TonePad(onTone: (Int) -> Unit) = Row(
 
 /** Les cinq accents dans l'ordre des chiffres 1 à 5, portés par un `a` (le dernier : sans accent). */
 private val TONE_KEYS = listOf("ā", "á", "ǎ", "à", "a")
+
+/**
+ * Longueur au-delà de laquelle deux lectures en reprise passent l'une sous l'autre : à 22 sp,
+ * une demi-largeur de téléphone tient environ huit lettres (« báitiān » oui, « zhōngguórén » non).
+ */
+private const val CHOICES_SIDE_BY_SIDE_MAX_LENGTH = 8

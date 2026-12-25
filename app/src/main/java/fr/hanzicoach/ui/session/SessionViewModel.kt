@@ -125,13 +125,17 @@ data class WordCard(
  * aussi bien `xíng` que `háng`, et n'en accepter qu'une reviendrait à sanctionner une réponse
  * juste. `strokeCount` vaut le nombre de caractères montrés : la note déduite y rapporte les
  * erreurs, une réponse tapée n'ayant pas de traits à compter.
+ *
+ * `choices` sert à la reprise : deux lectures à choisir, la bonne et la même au ton près (voir
+ * [PinyinDistractor]). Vide, la lecture se tape comme d'habitude.
  */
 data class PinyinCard(
     override val card: Card,
     val hanzi: String,
     val readings: List<String>,
     val meanings: String,
-    override val level: Int
+    override val level: Int,
+    val choices: List<String> = emptyList()
 ) : LoadedCard {
     override val strokeCount: Int get() = hanzi.length
 }
@@ -514,24 +518,31 @@ class SessionViewModel(
      * porté par le caractère : celui-ci sort du dictionnaire et donne la première lecture venue,
      * qui pour 的, 了 ou 行 n'est pas celle qu'on emploie. Un caractère sans entrée de vocabulaire
      * à lui seul — 乐, 觉 — retombe sur la sienne, faute de mieux.
+     *
+     * En reprise, la carte propose deux lectures au lieu de faire taper : la forme est plus simple
+     * qu'au premier passage, comme pour le sens.
      */
-    private suspend fun loadPinyin(card: Card): PinyinCard? = when (card.itemType) {
-        ItemType.WORD -> catalog.wordDetail(card.itemId)?.let { word ->
-            PinyinCard(card, word.hanzi, listOf(word.pinyin), word.meanings, word.level)
-        }
-        ItemType.CHARACTER -> catalog.detail(card.itemId)?.let { detail ->
-            // Deux lectures ne sont deux réponses que si elles se prononcent différemment. Le
-            // même son écrit de deux façons — `dian3` et `diǎn` — n'en fait qu'une, et la
-            // correction annonçait « diǎn ou diǎn » là où il n'y avait rien à opposer. La forme
-            // accentuée sert de témoin : c'est celle vers laquelle les deux notations se ramènent.
-            val readings = catalog.readingsOf(detail.glyph)
-                .distinctBy(PinyinFormatter::display)
-                .ifEmpty { listOf(detail.pinyin) }
-            PinyinCard(card, detail.glyph, readings, detail.meanings, detail.level)
-        }
-        // Une phrase n'a pas de lecture à demander : le cas ne se présente pas, la compétence
-        // n'étant amorcée que par l'écriture d'un caractère ou d'un mot.
-        ItemType.SENTENCE -> null
+    private suspend fun loadPinyin(card: Card): PinyinCard? {
+        val loaded = when (card.itemType) {
+            ItemType.WORD -> catalog.wordDetail(card.itemId)?.let { word ->
+                PinyinCard(card, word.hanzi, listOf(word.pinyin), word.meanings, word.level)
+            }
+            ItemType.CHARACTER -> catalog.detail(card.itemId)?.let { detail ->
+                // Deux lectures ne sont deux réponses que si elles se prononcent différemment. Le
+                // même son écrit de deux façons — `dian3` et `diǎn` — n'en fait qu'une, et la
+                // correction annonçait « diǎn ou diǎn » là où il n'y avait rien à opposer. La forme
+                // accentuée sert de témoin : c'est celle vers laquelle les deux notations se ramènent.
+                val readings = catalog.readingsOf(detail.glyph)
+                    .distinctBy(PinyinFormatter::display)
+                    .ifEmpty { listOf(detail.pinyin) }
+                PinyinCard(card, detail.glyph, readings, detail.meanings, detail.level)
+            }
+            // Une phrase n'a pas de lecture à demander : le cas ne se présente pas, la compétence
+            // n'étant amorcée que par l'écriture d'un caractère ou d'un mot.
+            ItemType.SENTENCE -> null
+        } ?: return null
+        if (card.phase != Phase.RECOVERY) return loaded
+        return loaded.copy(choices = PinyinDistractor.choices(loaded.readings, loaded.hanzi))
     }
 
     private suspend fun loadSentence(card: Card): ClozeCard? {
