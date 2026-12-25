@@ -55,6 +55,10 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
   acquise (< 21 j), au clavier ensuite. Tests : `PinyinDistractorTest`, `GradeEstimatorTest`
   (fichier `StrokeValidatorTest.kt`), non compilés. Le message du commit dit « la reprise du
   mardi » : lire « la reprise d'une séance interrompue ».
+- `cf47a4b` + `cbacbe7` Paires : le sens d'un objet solide (stabilité ≥ 21 j) se révise en
+  reliant 4 caractères (ou mots) à leur sens (`PairsCard`, `CardPairs.kt`). Tests :
+  `DailySessionPlannerTest` (drapeau du plan), `GradeEstimatorTest` (2 s par lien), non
+  compilés. Pas de test du ViewModel pour cette carte.
 
 ## Reste à faire
 
@@ -66,7 +70,7 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [x] File en vagues : mélange, jamais deux fois le même exercice d'affilée, au plus 2 difficiles d'affilée, fin facile.
 - [x] Erreur reprise 3 à 5 cartes plus loin, 2 fois au plus, forme plus simple. Hors calendrier : une reprise n'est plus notée dans FSRS.
 - [x] Nouveauté vue 3 fois (Découvrir, Repasser, Retrouver). Tests écrits, non compilés.
-- [ ] Nouveaux exercices : ~~Retrouver~~, ~~Son (choix)~~, ~~Phrase en étiquettes~~ (faits), Paires.
+- [x] Nouveaux exercices : Retrouver, Son (choix), Phrase en étiquettes, Paires. Non compilés.
 - [ ] Choix proches (radical, décomposition, homophones).
 - [x] FSRS : 1re réponse du jour seulement ; juste et rapide = facile ; étalement ~5 % ; journée à 4 h. Tests écrits, non compilés.
 - [x] Quitter : « Arrêter la séance ? Rien n'est perdu. »
@@ -242,3 +246,15 @@ Détails tranchés pendant l'implémentation :
   difficile, 3 → à revoir. « C'était juste » s'offre après une erreur, jamais après
   « À revoir ». Seuils de « facile » : 4 s pour le son, 7 s pour la phrase, estimés.
   Non compilé.
+- Paires : seulement pour le sens (`RECOGNITION`) d'un objet solide (≥ 21 j), en révision et
+  en entraînement libre. Titre « Relie », 4 caractères (ou mots) à gauche, leurs sens à droite,
+  aucun sens en face de son objet. Écart avec la maquette, qui ratait la carte au premier lien
+  faux : essais illimités, seuls les liens faux qui touchent l'objet dû comptent (0 → juste,
+  facile si rapide, 2 s par lien ; 1 ou 2 → difficile ; 3 et plus → à revoir, donc une reprise
+  « Sens » à deux choix). Une erreur entre deux voisins clignote en rouge (650 ms) sans compter.
+  Pas de « Je ne sais pas » ; « C'était juste » s'offre après une erreur et la remet à zéro.
+  Limite connue : relié en dernier, l'objet dû se trouve par élimination. Voisins : caractères
+  du même niveau, mots de même longueur et de niveau au plus égal ; un voisin qui partage un
+  sens ou dont le sens est vide est écarté. Sens coupés à 28 lettres ; caractères en 30 sp
+  (24 sp pour un mot de 3 ou 4 caractères) ; texte des cases à l'encre, pas en rouge comme
+  les autres choix. Faute de 3 voisins, la carte « Sens » ordinaire. Non compilé.
