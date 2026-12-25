@@ -2,12 +2,12 @@ package fr.hanzicoach.domain
 
 import java.time.Instant
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToLong
+import kotlin.random.Random
 
 /** FSRS-6 using the official 21 default parameters. State is isolated per item and skill. */
 class FsrsScheduler(private val parameters: DoubleArray = DEFAULT_PARAMETERS) {
@@ -45,8 +45,26 @@ class FsrsScheduler(private val parameters: DoubleArray = DEFAULT_PARAMETERS) {
         }
         val interval = nextInterval(stability.coerceAtLeast(0.01), retention)
         return state.copy(stabilityDays = stability, difficulty = difficulty,
-            dueAt = now.plus(interval, ChronoUnit.DAYS),
+            dueAt = now.plusSeconds(spreadSeconds(interval, state, now)),
             lapses = state.lapses + if (rating == Rating.AGAIN) 1 else 0, lastReviewAt = now)
+    }
+
+    /**
+     * L'intervalle en secondes, déplacé d'au plus [SPREAD] dans un sens ou dans l'autre : sans cet
+     * aléa, les cartes apprises ensemble reviennent ensemble, et les séances gonflent par vagues.
+     * Il porte sur l'heure de l'échéance et non sur un nombre entier de jours, que ±5 % ne
+     * changeait pas sous dix jours : c'est la journée d'étude où tombe l'échéance qui décide de la
+     * séance, si bien qu'une partie des cartes glisse d'un jour. Sous [SPREAD_FROM_DAYS], rien ne
+     * bouge : l'écart n'y serait que de quelques heures, et une carte fragile revient au jour dit.
+     * Le tirage tient à la carte et à l'instant de la réponse, pas à un hasard global : la même
+     * réponse donne la même échéance, et deux cartes revues ensemble s'écartent.
+     */
+    private fun spreadSeconds(intervalDays: Long, state: LearningState, now: Instant): Long {
+        val seconds = intervalDays * SECONDS_PER_DAY
+        if (intervalDays < SPREAD_FROM_DAYS) return seconds
+        val seed = (state.itemId.hashCode() * 31L + state.skill.name.hashCode()) * 31L + now.toEpochMilli()
+        val shift = Random(seed).nextDouble(-SPREAD, SPREAD)
+        return (seconds * (1 + shift)).roundToLong().coerceAtMost(MAX_INTERVAL_DAYS * SECONDS_PER_DAY)
     }
 
     private val decay get() = -parameters[20]
@@ -74,9 +92,15 @@ class FsrsScheduler(private val parameters: DoubleArray = DEFAULT_PARAMETERS) {
         val easyBonus = if (grade == 4) parameters[16] else 1.0
         return max(0.01, stability * (1 + exp(parameters[8]) * (11 - difficulty) * stability.pow(-parameters[9]) * (exp((1 - retrievability) * parameters[10]) - 1) * hardPenalty * easyBonus))
     }
-    private fun nextInterval(stability: Double, retention: Double) = ((stability / factor) * (retention.pow(1.0 / decay) - 1)).roundToLong().coerceIn(1, 36_500)
+    private fun nextInterval(stability: Double, retention: Double) = ((stability / factor) * (retention.pow(1.0 / decay) - 1)).roundToLong().coerceIn(1, MAX_INTERVAL_DAYS)
 
     companion object {
         val DEFAULT_PARAMETERS = doubleArrayOf(0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666, 0.796, 1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658, 0.1542)
+        /** L'étalement des échéances, en part de l'intervalle (voir `spreadSeconds`). */
+        const val SPREAD = .05
+        /** L'intervalle, en jours, à partir duquel l'échéance s'étale. */
+        const val SPREAD_FROM_DAYS = 3L
+        private const val MAX_INTERVAL_DAYS = 36_500L
+        private const val SECONDS_PER_DAY = 86_400L
     }
 }

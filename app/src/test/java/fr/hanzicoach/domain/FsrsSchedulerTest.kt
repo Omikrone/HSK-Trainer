@@ -3,11 +3,14 @@ package fr.hanzicoach.domain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.pow
+import kotlin.math.roundToLong
 
 /** Le moteur FSRS-6, éprouvé contre les formules de référence (py-fsrs, fsrs-rs). */
 class FsrsSchedulerTest {
@@ -90,5 +93,49 @@ class FsrsSchedulerTest {
         val reviewed = fsrs.review(state, Rating.HARD, Instant.parse("2027-03-02T00:30:00Z"), zone = zone)
 
         assertEquals(5.0 * exp(w[17] * (2 - 3 + w[18])) * 5.0.pow(-w[19]), reviewed.stabilityDays, 1e-6)
+    }
+
+    private val onTime = Instant.parse("2027-03-21T08:00:00Z")
+
+    /** Une carte solide, revue à l'heure. */
+    private fun solid(itemId: String) = LearningState(
+        itemId, Skill.WRITING, stabilityDays = 20.0, difficulty = 5.0,
+        lastReviewAt = onTime.minus(20, ChronoUnit.DAYS)
+    )
+
+    /**
+     * Les cartes apprises ensemble ne reviennent pas toutes le même jour : l'échéance s'écarte
+     * d'au plus 5 % de l'intervalle, dans un sens comme dans l'autre.
+     */
+    @Test
+    fun `cards reviewed together are spread by about five percent`() {
+        val reviewed = (1..50).map { fsrs.review(solid("char-$it"), Rating.GOOD, onTime, zone = zone) }
+
+        // À 90 % de rétention, l'intervalle FSRS est la stabilité même, arrondie au jour.
+        val plainSeconds = reviewed.first().stabilityDays.roundToLong() * 86_400.0
+        val shifts = reviewed.map { Duration.between(onTime, it.dueAt).seconds / plainSeconds - 1 }
+        assertTrue("écarts=$shifts", shifts.all { abs(it) <= FsrsScheduler.SPREAD + 1e-6 })
+        assertTrue("écarts=$shifts", shifts.any { it < -.01 } && shifts.any { it > .01 })
+        assertTrue(reviewed.map { it.dueAt }.distinct().size > 40)
+    }
+
+    /** Sous trois jours, l'échéance ne bouge pas : une carte fragile revient au jour dit. */
+    @Test
+    fun `short intervals are not spread`() {
+        val at = Instant.parse("2027-03-01T08:00:00Z")
+        (1..20).forEach {
+            // Un premier « bien » vaut 2,3 jours de stabilité : deux jours pile.
+            val learnt = fsrs.review(LearningState("char-$it", Skill.WRITING), Rating.GOOD, at, zone = zone)
+            assertEquals(at.plus(2, ChronoUnit.DAYS), learnt.dueAt)
+        }
+    }
+
+    /** Le tirage tient à la carte et à l'instant de la réponse : même réponse, même échéance. */
+    @Test
+    fun `the same answer always gives the same due date`() {
+        assertEquals(
+            fsrs.review(solid("char-1"), Rating.GOOD, onTime, zone = zone).dueAt,
+            FsrsScheduler().review(solid("char-1"), Rating.GOOD, onTime, zone = zone).dueAt
+        )
     }
 }

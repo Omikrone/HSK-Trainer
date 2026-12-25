@@ -43,6 +43,9 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
   `ReviewRecorderTest`, `LearningRepositoryTest`, `ProgressReportTest`, non compilés.
 - Fin de carte : l'échéance se compte en journées d'étude ; un intervalle de 2 jours
   s'annonçait « demain », 7 jours « dans 6 jours » (tranches de 24 h tronquées). Non compilé.
+- Révisions étalées : l'échéance s'écarte d'au plus 5 % de l'intervalle dès 3 jours (`Fsrs`).
+  Tests : `FsrsSchedulerTest`, non compilés ; leurs assertions ont été rejouées en Python
+  (générateur Kotlin porté) : 50 cartes revues ensemble à 59 jours s'étalent sur 7 journées.
 
 ## Reste à faire
 
@@ -56,7 +59,7 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [x] Nouveauté vue 3 fois (Découvrir, Repasser, Retrouver). Tests écrits, non compilés.
 - [ ] Nouveaux exercices : ~~Retrouver~~ (fait), Son (choix), Paires, Phrase en étiquettes.
 - [ ] Choix proches (radical, décomposition, homophones).
-- [ ] FSRS : ~~1re réponse du jour seulement~~ (fait) ; juste et rapide = facile ; étalement ~5 % ; ~~journée à 4 h~~ (fait).
+- [ ] FSRS : ~~1re réponse du jour seulement~~ (fait) ; juste et rapide = facile ; ~~étalement ~5 %~~ (fait) ; ~~journée à 4 h~~ (fait).
 - [x] Quitter : « Arrêter la séance ? Rien n'est perdu. »
 - [x] Écran de fin : durée, cartes, à revoir.
 
@@ -199,3 +202,8 @@ Détails tranchés pendant l'implémentation :
   avoir un jour d'écart. Seul raté, une fois : si l'ancienne version a ouvert la journée entre
   minuit et 4 h, la nouvelle, ouverte avant 4 h la même nuit, recalcule les nouveautés sans les
   retenir et laisse le rythme tel quel ; tout rentre dans l'ordre à 4 h.
+- Étalement : ±5 % sur l'instant de l'échéance, à la seconde, et non sur un nombre entier de
+  jours (que ±5 % ne changeait pas sous 10 jours) ; c'est la journée d'étude où tombe l'échéance
+  qui décide de la séance. Rien sous 3 jours d'intervalle : une carte fragile revient au jour
+  dit. Le tirage dépend de la carte, de la compétence et de l'instant de la réponse : la même
+  réponse donne la même échéance (tests reproductibles), deux cartes revues ensemble s'écartent.
