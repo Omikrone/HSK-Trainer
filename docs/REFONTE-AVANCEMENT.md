@@ -41,6 +41,8 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - Journée d'étude de 4 h à 4 h (`StudyDay`) : calendrier FSRS, plan et compte du jour, série,
   activité, prévision, fiche d'un caractère. Tests : `StudyDayTest`, `FsrsSchedulerTest`,
   `ReviewRecorderTest`, `LearningRepositoryTest`, `ProgressReportTest`, non compilés.
+- Fin de carte : l'échéance se compte en journées d'étude ; un intervalle de 2 jours
+  s'annonçait « demain », 7 jours « dans 6 jours » (tranches de 24 h tronquées). Non compilé.
 
 ## Reste à faire
 

@@ -36,6 +36,7 @@ import fr.hanzicoach.domain.Phase
 import fr.hanzicoach.domain.Rating
 import fr.hanzicoach.domain.Skill
 import fr.hanzicoach.domain.StrokeVerdict
+import fr.hanzicoach.domain.StudyDay
 import fr.hanzicoach.ui.LocalHanziColors
 import fr.hanzicoach.ui.tonedPinyin
 
@@ -437,10 +438,15 @@ internal fun Conclusion(
     // L'échéance annoncée est celle qui vient d'être **écrite**, et non une simulation refaite
     // ici : reconstruire un état FSRS neuf pour l'occasion promettait un ou deux jours à des
     // cartes replanifiées à trois semaines. Elle arrive avec l'écriture, d'où le temps — bref —
-    // pendant lequel il n'y a encore rien à annoncer.
+    // pendant lequel il n'y a encore rien à annoncer. Elle se compte en journées d'étude (voir
+    // [StudyDay]), celles de la séance qui la présentera : compter des tranches de 24 h
+    // tronquait, et un intervalle de deux jours, échu quelques millisecondes avant, s'annonçait
+    // « demain ».
     val sessionState by viewModel.state.collectAsStateWithLifecycle()
     val days = sessionState.nextDueAt?.let {
-        java.time.Duration.between(java.time.Instant.now(), it).toDays().coerceAtLeast(1)
+        java.time.temporal.ChronoUnit.DAYS
+            .between(StudyDay.of(java.time.Instant.now()), StudyDay.of(it))
+            .coerceAtLeast(1)
     }
 
     val later = when {
