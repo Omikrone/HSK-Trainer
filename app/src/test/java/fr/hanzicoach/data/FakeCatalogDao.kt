@@ -167,6 +167,10 @@ class FakeCatalogDao(
     override suspend fun rivalWordMeanings(level: Int, exclude: String, limit: Int): List<String> =
         vocabulary.filter { it.level == level && it.id != exclude }.map { it.meanings }.take(limit)
 
+    override suspend fun rivalBlankWords(maxLevel: Int, length: Int, exclude: String, limit: Int): List<String> =
+        vocabulary.filter { it.level <= maxLevel && it.hanzi.length == length && it.hanzi != exclude && it.glossable }
+            .map { it.hanzi }.take(limit)
+
     override suspend fun wordsContaining(charId: String, limit: Int): List<VocabularyEntity> {
         val ids = links.filter { it.charId == charId }.map { it.vocabId }
         return vocabulary.filter { it.id in ids }.take(limit)

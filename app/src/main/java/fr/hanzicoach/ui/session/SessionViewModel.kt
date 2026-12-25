@@ -156,7 +156,12 @@ data class ClozeCard(
     val blankLength: Int,
     /** Pinyin et sens du mot masqué : montrés après la réponse seulement, ils la donneraient. */
     val answerPinyin: String = "",
-    val answerMeaning: String = ""
+    val answerMeaning: String = "",
+    /**
+     * En reprise, le bon mot et un leurre de même longueur, à toucher au lieu de taper ; vide
+     * sinon, ou quand le catalogue n'a pas de leurre à proposer.
+     */
+    val choices: List<String> = emptyList()
 ) : LoadedCard {
     override val strokeCount: Int get() = blankLength
 
@@ -552,12 +557,20 @@ class SessionViewModel(
         // planter au premier `substring`.
         if (sentence.blankStart < 0 || end > sentence.hanzi.length) return null
         val word = catalog.wordDetail(sentence.blankVocabId)
-        return ClozeCard(
+        val loaded = ClozeCard(
             card, sentence.hanzi, sentence.french, sentence.level,
             sentence.blankStart, sentence.blankLength,
             answerPinyin = word?.pinyin.orEmpty(),
             answerMeaning = word?.let { Meanings.first(it.meanings) }.orEmpty()
         )
+        if (card.phase != Phase.RECOVERY) return loaded
+        // Reprise : deux mots à toucher plutôt qu'un à taper. Sans leurre, la carte garde le
+        // clavier plutôt que de disparaître.
+        val answer = AnswerNormalizer.chinese(loaded.answer)
+        val rival = catalog.rivalBlankWords(sentence.level, loaded.answer.length, loaded.answer, BLANK_RIVALS)
+            .firstOrNull { AnswerNormalizer.chinese(it) != answer }
+            ?: return loaded
+        return loaded.copy(choices = listOf(loaded.answer, rival).shuffled())
     }
 
     /**
@@ -729,6 +742,12 @@ class SessionViewModel(
         /** Les leurres à poser à côté de la bonne réponse : un pour une reprise, trois sinon. */
         private fun rivalsFor(card: Card): Int =
             (if (card.phase == Phase.RECOVERY) RECOVERY_OPTIONS else RECOGNITION_OPTIONS) - 1
+
+        /**
+         * Mots tirés pour le leurre d'une phrase à trou reprise. Un seul sert ; les autres
+         * couvrent le cas où le premier ne se distinguerait pas du bon mot.
+         */
+        private const val BLANK_RIVALS = 4
 
         /** Budget d'« Encore 5 min », en secondes. */
         private const val MORE_SECONDS = 300

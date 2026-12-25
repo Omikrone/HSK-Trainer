@@ -2,6 +2,7 @@ package fr.hanzicoach.ui.session
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -24,6 +25,8 @@ import fr.hanzicoach.domain.AnswerNormalizer
  *
  * La traduction française est affichée d'emblée : sans elle, plusieurs mots iraient dans le trou
  * et l'exercice n'aurait pas de réponse. Avec elle, le trou n'en a qu'une.
+ *
+ * En reprise, le mot ne se tape plus : il se choisit entre deux ([ClozeCard.choices]).
  */
 @Composable
 internal fun ClozeCardContent(loaded: ClozeCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
@@ -69,6 +72,26 @@ internal fun ClozeCardContent(loaded: ClozeCard, index: Int, mode: SessionMode, 
                 hintsUsed = if (revealed) 1 else 0,
                 revealed = revealed
             )
+        } else if (loaded.choices.isNotEmpty()) {
+            // Reprise : deux mots à toucher. Un appui faux ne laisse que la bonne réponse, la
+            // carte s'arrête donc là, comme pour le sens et le son.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                loaded.choices.forEach { choice ->
+                    OutlinedButton(
+                        onClick = {
+                            if (AnswerNormalizer.chinese(choice) == AnswerNormalizer.chinese(loaded.answer)) {
+                                solved = true
+                            } else {
+                                attempts++
+                                revealed = true
+                            }
+                        },
+                        modifier = Modifier.weight(1f).heightIn(min = 60.dp),
+                        shape = RoundedCornerShape(14.dp)
+                    ) { Text(choice, fontSize = 28.sp, textAlign = TextAlign.Center) }
+                }
+            }
+            TextButton({ revealed = true }) { Text("Je ne sais pas") }
         } else {
             OutlinedTextField(
                 value = typed,

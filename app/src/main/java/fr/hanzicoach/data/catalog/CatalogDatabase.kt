@@ -320,6 +320,21 @@ interface CatalogDao {
     )
     suspend fun rivalWordMeanings(level: Int, exclude: String, limit: Int): List<String>
 
+    /**
+     * Le leurre d'une phrase à trou reprise après une erreur : un mot de même longueur que le bon,
+     * pour que la taille du trou ne trahisse rien, et d'un niveau déjà abordé, pour qu'il se lise.
+     *
+     * Les mots non glossables en sont écartés : une particule à la place d'une autre irait souvent
+     * dans la phrase, et le leurre deviendrait une seconde bonne réponse.
+     */
+    @Query(
+        """SELECT hanzi FROM vocabulary
+           WHERE level <= :maxLevel AND LENGTH(hanzi) = :length AND hanzi != :exclude
+             AND glossable = 1
+           ORDER BY RANDOM() LIMIT :limit"""
+    )
+    suspend fun rivalBlankWords(maxLevel: Int, length: Int, exclude: String, limit: Int): List<String>
+
     @Query(
         """SELECT v.* FROM vocabulary v
            INNER JOIN character_words w ON w.vocabId = v.id
