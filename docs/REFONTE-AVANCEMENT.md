@@ -1,19 +1,27 @@
 # Avancement de la refonte
 
 Branche `refonte`, partie de `correctifs-bugs` (b815420). Design : [REFONTE.md](REFONTE.md).
-Rien n'est compilé sur la Pi (pas de Gradle ni de SDK) : la vérification passe par la CI GitHub quand elle est disponible.
+Rien n'est compilé sur la Pi (pas de Gradle ni de SDK). La CI GitHub (`android-apk.yml`) ne se
+déclenche pas sur un push vers `refonte` (seulement `main`, les tags `v*`, les pull requests et
+« Run workflow ») et `gh` n'est pas connecté sur la Pi : à lancer à la main depuis GitHub,
+onglet Actions → android-apk → Run workflow → branche `refonte`.
 
 ## Fait
 
 - Document de design copié depuis la maquette (`docs/REFONTE.md`).
+- `ea2d3f2` Thème de la maquette : palette claire/sombre, vert réservé à la réussite.
+- `d4fa087` Séance : panneau de correction (« ✓ Juste » / « À revoir », réponse + pinyin +
+  (français), « Continuer » manuel), étiquette d'exercice, aucune description des tons.
+- `e90a494` Écriture : tracé réussi visible (cadre vert, caractère en vert, coche) jusqu'à
+  « Continuer », bouton « Indice », tutoiement, plus aucun passage automatique.
 
 ## Reste à faire
 
 ### Étape 1 : la séance
-- [ ] Retour après réponse : panneau « ✓ Juste » / « À revoir », réponse + pinyin + (français), « Continuer » toujours manuel.
-- [ ] Tracé réussi : caractère complet + coche, visibles jusqu'à « Continuer ».
-- [ ] Supprimer toute description des tons.
-- [ ] Traduction française entre parenthèses après chaque mot en caractères (après la réponse quand elle la donnerait).
+- [x] Retour après réponse : panneau « ✓ Juste » / « À revoir », réponse + pinyin + (français), « Continuer » toujours manuel.
+- [x] Tracé réussi : caractère complet + coche, visibles jusqu'à « Continuer ».
+- [x] Supprimer toute description des tons.
+- [x] Traduction française entre parenthèses après chaque mot en caractères (après la réponse quand elle la donnerait).
 - [ ] File en vagues : mélange, jamais deux fois le même exercice d'affilée, au plus 2 difficiles d'affilée, fin facile.
 - [ ] Erreur reprise 3 à 5 cartes plus loin, 2 fois au plus, forme plus simple.
 - [ ] Nouveauté vue 3 fois (Découvrir, Repasser, Retrouver).
@@ -32,10 +40,33 @@ Rien n'est compilé sur la Pi (pas de Gradle ni de SDK) : la vérification passe
 - [ ] Réglages simplifiés, examen blanc dedans.
 
 ### Étape 3 : les finitions
-- [ ] Thème de la maquette (palette claire/sombre, sans-serif).
+- [x] Thème de la maquette (palette claire/sombre, sans-serif).
 - [ ] Son : voix du téléphone (TTS), désactivable.
 - [ ] Premier lancement allégé.
 
 ## Choix faits à la place de Roman
 
-Les 7 décisions de la maquette : option recommandée à chaque fois (liste dans `REFONTE.md`).
+Les 7 décisions de la maquette : option recommandée à chaque fois (liste dans `REFONTE.md`) :
+style sobre, voix du téléphone désactivable, phrase en étiquettes puis clavier, une séance par
+jour + « Encore 5 min », un seul onglet Lexique, jours cochés sans série, commencer par la séance.
+
+Détails tranchés pendant l'implémentation :
+- Tutoiement et textes courts partout dans la séance.
+- Questions courtes en titre de carte (« Quel sens ? », « Écris « … » », « Repasse »…).
+- « Sens » garde plusieurs essais et le bouton « C'était juste » ; choix sur 2 colonnes.
+- Erreur de ton : « Presque », sans nommer le ton.
+- « À revoir » aussi quand la réponse a été montrée (« Je ne sais pas »).
+- Pinyin affiché pendant l'écriture, comme dans la maquette (l'ancienne règle le cachait).
+- « Indice » montre le modèle en filigrane et le nombre de traits ; il compte comme indice pour
+  la note FSRS (estimateur inchangé), une fois par case pour un mot, même après « C'était juste ».
+- Tracé validé : cadre vert, caractère vert, coche, « ✓ Bien tracé » et « Continuer ».
+  Pas de bouton « Effacer » sur le tracé guidé.
+- Caractère écrit juste : cadre vert jusqu'à « Continuer ». Pour un mot, une case juste
+  intermédiaire montre « ✓ Juste » + « Continuer » ; la dernière mène directement à la
+  correction ; « C'était juste » passe directement à la suite.
+- Le grand caractère et la décomposition quittent la carte de séance (ils restent sur la fiche) ;
+  « Mots courants » devient « Mots », montré seulement avec la correction.
+- « Je ne me souviens plus » devient « Je ne sais pas ».
+- La pratique du modèle après une erreur garde son effacement automatique (ce n'est pas une
+  réussite à valider).
+- Phrase à compléter : « Pas encore : N caractère(s) attendu(s). »
