@@ -1,6 +1,7 @@
 package fr.hanzicoach.domain
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -504,6 +505,34 @@ class DailySessionPlannerTest : PlannerFixture() {
         )
         val reviews = planner.plan(input(states = states)).cards.filter { it.phase == Phase.REVIEW }
         assertEquals(listOf("char-2", "char-3", "char-1"), reviews.map { it.itemId })
+    }
+
+    @Test
+    fun `only a solid meaning is reviewed in pairs`() {
+        val states = listOf(
+            dueState(1, Skill.RECOGNITION, stability = 30.0),
+            dueState(2, Skill.RECOGNITION, stability = 10.0),
+            dueState(3, Skill.WRITING, stability = 30.0),
+            dueState(4, Skill.TONE, stability = 30.0)
+        )
+        val daily = planner.plan(input(states = states)).cards.filter { it.phase == Phase.REVIEW }
+        val free = planner.freeReview(input(states = states)).cards
+        for (cards in listOf(daily, free)) {
+            assertEquals(4, cards.size)
+            assertEquals(listOf("char-1" to Skill.RECOGNITION), cards.filter { it.pairs }.map { it.itemId to it.skill })
+        }
+    }
+
+    @Test
+    fun `failed pairs come back as a plain meaning`() {
+        val pairs = Card("char-1", ItemType.CHARACTER, Skill.RECOGNITION, Phase.REVIEW, 8, pairs = true)
+        val plan = SessionPlan(listOf(pairs) + tenReviews().cards)
+        val back = planner.requeueFailed(plan, pairs, at = 0).cards.single { it.phase == Phase.RECOVERY }
+        assertEquals("char-1", back.itemId)
+        assertEquals(Skill.RECOGNITION, back.skill)
+        assertFalse(back.pairs)
+        assertFalse(back.choices)
+        assertFalse(back.asksRecall)
     }
 
     @Test

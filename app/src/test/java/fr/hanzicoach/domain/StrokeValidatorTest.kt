@@ -317,4 +317,22 @@ class GradeEstimatorTest {
             )
         }
     }
+
+    @Test
+    fun `pairs are timed by the number of links`() {
+        // Quatre liens à faire laissent deux secondes chacun.
+        assertEquals(8_000L, GradeEstimator.fastMillis(Skill.RECOGNITION, 4, pairs = true))
+        assertTrue(
+            GradeEstimator.fastMillis(Skill.RECOGNITION, 5, pairs = true) >
+                GradeEstimator.fastMillis(Skill.RECOGNITION, 4, pairs = true)
+        )
+        // Seul le sens se révise en paires : les autres exercices gardent leur seuil.
+        for (skill in listOf(Skill.TONE, Skill.WRITING, Skill.WORD_PRODUCTION, Skill.CLOZE)) {
+            assertEquals(
+                skill.name,
+                GradeEstimator.fastMillis(skill, 4),
+                GradeEstimator.fastMillis(skill, 4, pairs = true)
+            )
+        }
+    }
 }

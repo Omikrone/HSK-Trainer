@@ -57,7 +57,13 @@ data class Card(
      * [DailySessionPlanner.asksChoice]). Faux pour toute autre carte, et pour les reprises et
      * les « Retrouver », qui ont chacun leur forme.
      */
-    val choices: Boolean = false
+    val choices: Boolean = false,
+    /**
+     * Le sens d'un objet solide se révise en paires : relier l'objet et trois voisins à leurs
+     * sens (voir [DailySessionPlanner.asksPairs]). Seul l'objet dû est noté ; ses voisins sont
+     * choisis au chargement de la carte. Faux pour toute autre carte, et pour les reprises.
+     */
+    val pairs: Boolean = false
 ) {
     /** La carte demande de retrouver l'objet d'après son sens, au premier passage ou en reprise. */
     val asksRecall: Boolean get() = phase == Phase.RECALL || recall
@@ -474,7 +480,10 @@ class DailySessionPlanner(
                 if (sentenceSpent + cost > sentenceBudget) continue
                 sentenceSpent += cost
             }
-            cards += Card(state.itemId, state.itemType, state.skill, Phase.REVIEW, cost, choices = asksChoice(state))
+            cards += Card(
+                state.itemId, state.itemType, state.skill, Phase.REVIEW, cost,
+                choices = asksChoice(state), pairs = asksPairs(state)
+            )
             scheduled += state.itemId
             remaining -= cost
             if (remaining <= 0) break
@@ -658,7 +667,10 @@ class DailySessionPlanner(
         for (state in input.states.sortedWith(order)) {
             val cost = CardCost.review(state.skill)
             if (remaining < cost) continue
-            cards += Card(state.itemId, state.itemType, state.skill, Phase.PRACTICE, cost, choices = asksChoice(state))
+            cards += Card(
+                state.itemId, state.itemType, state.skill, Phase.PRACTICE, cost,
+                choices = asksChoice(state), pairs = asksPairs(state)
+            )
             remaining -= cost
         }
         val (cloze, rest) = cards.partition { it.skill == Skill.CLOZE }
@@ -678,8 +690,9 @@ class DailySessionPlanner(
      * qu'elle n'a pas encore abordé.
      *
      * Une carte à quatre choix ([Card.choices]) revient, elle, sous la forme de toute reprise :
-     * deux choix seulement. C'est aussi celle que [owedRecovery] lui redonne quand la séance se
-     * recompose, et une reprise doit rester la même carte d'une recomposition à l'autre.
+     * deux choix seulement. Des paires ratées ([Card.pairs]) aussi : c'est le sens de l'objet dû
+     * qui revient, désigné parmi deux. C'est aussi la carte que [owedRecovery] redonne quand la
+     * séance se recompose, et une reprise doit rester la même carte d'une recomposition à l'autre.
      */
     fun requeueFailed(plan: SessionPlan, failed: Card, at: Int): SessionPlan {
         if (failed.retry >= MAX_RECOVERIES) return plan
@@ -688,7 +701,8 @@ class DailySessionPlanner(
         cards.add(
             place,
             failed.copy(
-                phase = Phase.RECOVERY, retry = failed.retry + 1, recall = failed.asksRecall, choices = false
+                phase = Phase.RECOVERY, retry = failed.retry + 1, recall = failed.asksRecall,
+                choices = false, pairs = false
             )
         )
         return SessionPlan(cards)
@@ -822,6 +836,16 @@ class DailySessionPlanner(
         Skill.CLOZE -> !state.isMastered
         else -> false
     }
+
+    /**
+     * Le sens d'un objet maîtrisé ([LearningState.isMastered]) se révise en paires plutôt que
+     * parmi quatre gloses : désigner un sens qu'on connaît depuis des semaines ne mesure plus
+     * grand-chose, le distinguer de ceux de trois voisins, si. C'est la dernière étape de la
+     * reconnaissance dans docs/REFONTE.md. Comme pour [asksChoice], l'étape se lit sur l'état
+     * d'avant la réponse.
+     */
+    private fun asksPairs(state: LearningState): Boolean =
+        state.skill == Skill.RECOGNITION && state.isMastered
 
     /**
      * Ordonne la journée pour l'apprentissage et rend ce qu'il en reste : les cartes tracées ou

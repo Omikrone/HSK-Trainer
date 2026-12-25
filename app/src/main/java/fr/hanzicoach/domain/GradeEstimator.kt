@@ -88,6 +88,9 @@ object GradeEstimator {
     /** Reconnaissance : un choix parmi quatre, d'un seul geste, quelle que soit la taille. */
     private const val RECOGNITION_FAST = 4_000L
 
+    /** Paires : pour chaque lien, lire un objet, trouver son sens, et toucher l'un puis l'autre. */
+    private const val PAIRS_PER_LINK = 2_000L
+
     /** Prononciation : lire l'objet, puis taper chaque syllabe et poser son ton. */
     private const val TONE_BASE = 2_500L
     private const val TONE_PER_CHAR = 2_500L
@@ -131,11 +134,20 @@ object GradeEstimator {
      * Quand la réponse se touche parmi des propositions ([choices] : le ton encore fragile, la
      * phrase pas encore maîtrisée), il n'y a plus rien à taper. Le ton se choisit alors d'un geste,
      * comme un sens ; la phrase se lit toujours en entier, puis un seul toucher la complète.
+     *
+     * Des [pairs] font relier plusieurs objets à leurs sens : chaque lien est une petite
+     * reconnaissance, et [size] compte alors les liens.
      */
-    fun fastMillis(skill: Skill, size: Int, parts: Int = 1, choices: Boolean = false): Long {
+    fun fastMillis(
+        skill: Skill,
+        size: Int,
+        parts: Int = 1,
+        choices: Boolean = false,
+        pairs: Boolean = false
+    ): Long {
         val n = size.coerceAtLeast(1)
         return when (skill) {
-            Skill.RECOGNITION -> RECOGNITION_FAST
+            Skill.RECOGNITION -> if (pairs) PAIRS_PER_LINK * n else RECOGNITION_FAST
             Skill.TONE -> if (choices) RECOGNITION_FAST else TONE_BASE + TONE_PER_CHAR * n
             Skill.WRITING -> WRITING_BASE + PER_STROKE * n
             Skill.WORD_PRODUCTION ->
