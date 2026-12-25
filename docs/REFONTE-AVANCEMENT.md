@@ -46,6 +46,9 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - Révisions étalées : l'échéance s'écarte d'au plus 5 % de l'intervalle dès 3 jours (`Fsrs`).
   Tests : `FsrsSchedulerTest`, non compilés ; leurs assertions ont été rejouées en Python
   (générateur Kotlin porté) : 50 cartes revues ensemble à 59 jours s'étalent sur 7 journées.
+- `ec015db` Facile = juste, sans aide et plus rapide que le seuil de l'exercice, en révision
+  seulement (`GradeEstimator.fastMillis`) ; la correction l'annonce : « Rapide → facile ».
+  Tests : `GradeEstimatorTest` (fichier `StrokeValidatorTest.kt`), non compilés.
 
 ## Reste à faire
 
@@ -59,7 +62,7 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [x] Nouveauté vue 3 fois (Découvrir, Repasser, Retrouver). Tests écrits, non compilés.
 - [ ] Nouveaux exercices : ~~Retrouver~~ (fait), Son (choix), Paires, Phrase en étiquettes.
 - [ ] Choix proches (radical, décomposition, homophones).
-- [ ] FSRS : ~~1re réponse du jour seulement~~ (fait) ; juste et rapide = facile ; ~~étalement ~5 %~~ (fait) ; ~~journée à 4 h~~ (fait).
+- [x] FSRS : 1re réponse du jour seulement ; juste et rapide = facile ; étalement ~5 % ; journée à 4 h. Tests écrits, non compilés.
 - [x] Quitter : « Arrêter la séance ? Rien n'est perdu. »
 - [x] Écran de fin : durée, cartes, à revoir.
 
@@ -90,7 +93,8 @@ Détails tranchés pendant l'implémentation :
 - « À revoir » aussi quand la réponse a été montrée (« Je ne sais pas »).
 - Pinyin affiché pendant l'écriture, comme dans la maquette (l'ancienne règle le cachait).
 - « Indice » montre le modèle en filigrane et le nombre de traits ; il compte comme indice pour
-  la note FSRS (estimateur inchangé), une fois par case pour un mot, même après « C'était juste ».
+  la note FSRS (avec indice → difficile, comme avant), une fois par case pour un mot, même après
+  « C'était juste ».
 - Tracé validé : cadre vert, caractère vert, coche, « ✓ Bien tracé » et « Continuer ».
   Pas de bouton « Effacer » sur le tracé guidé.
 - Caractère écrit juste : cadre vert jusqu'à « Continuer ». Pour un mot, une case juste
@@ -207,3 +211,12 @@ Détails tranchés pendant l'implémentation :
   qui décide de la séance. Rien sous 3 jours d'intervalle : une carte fragile revient au jour
   dit. Le tirage dépend de la carte, de la compétence et de l'instant de la réponse : la même
   réponse donne la même échéance (tests reproductibles), deux cartes revues ensemble s'écartent.
+- Facile : seulement en révision (`REVIEW`) hors entraînement libre, pour une réponse juste du
+  premier coup, sans indice ni aide, plus rapide que le seuil de l'exercice. Seuils :
+  reconnaissance 4 s ; son 2,5 s + 2,5 s par caractère ; écriture 2 s + 0,8 s par trait ; mot
+  écrit, idem + 1,5 s par case en plus (le « Continuer » entre deux cases) ; phrase à trou 5 s +
+  2 s par caractère manquant. Valeurs estimées, sévères exprès, jamais mesurées : à ajuster à
+  l'usage. Le chrono part à l'affichage de la carte et s'arrête à la correction. La lenteur ne
+  baisse jamais la note, la vitesse ne rachète aucune erreur. Pas de « facile » à la
+  vérification (c'est la 1re note : environ 8 jours au lieu de 2 sur une seule réponse), à la
+  découverte, au « Retrouver », au ré-enseignement ni en reprise.
