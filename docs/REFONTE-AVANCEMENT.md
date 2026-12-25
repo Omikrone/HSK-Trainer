@@ -29,6 +29,13 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
   un leurre de même longueur (`rivalBlankWords`), plus de clavier à changer.
 - `89d1d9b` Reprise, forme plus simple pour « Écris » (caractère ou mot) : repasser le modèle,
   case par case pour un mot ; le tracé complet compte comme juste.
+- Nouveauté vue 3 fois : leurres (`799f2da`), phase `RECALL` (`f6b54a4`), découverte sans note
+  qui laisse un état provisoire (`66b9b94`), « Retrouver » 3 cartes après la découverte
+  (`9364ce0`), carte « Retrouver » (`9961682`), découverte qui montre et fait repasser
+  (`088a934`). Tests : `ReviewRecorderTest`, `DailySessionPlannerTest`, `SessionResumeTest`,
+  `SessionResumeEndToEndTest`, `TodayViewModelTest`, `SessionViewModelTest` (`a7de092` :
+  découverte non notée, leurres, carte sautée sans leurre). Le rappel d'un mot
+  (`loadWordRecall`) n'a pas de test.
 
 ## Reste à faire
 
@@ -39,15 +46,8 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [x] Traduction française entre parenthèses après chaque mot en caractères (après la réponse quand elle la donnerait).
 - [x] File en vagues : mélange, jamais deux fois le même exercice d'affilée, au plus 2 difficiles d'affilée, fin facile.
 - [x] Erreur reprise 3 à 5 cartes plus loin, 2 fois au plus, forme plus simple. (Attention : une reprise est encore notée dans FSRS comme une 1re réponse ; corrigé avec la ligne FSRS ci-dessous.)
-- [ ] Nouveauté vue 3 fois (Découvrir, Repasser, Retrouver). En cours (choix plus bas) : fait,
-  leurres (`799f2da`), `Phase.RECALL`, `Card.recall` (`f6b54a4`), état provisoire de la
-  découverte (`ReviewRecorder`, testé), insertion des « Retrouver » (planificateur, budget,
-  reprise de séance, écran du jour, tests), chargement (`RecallCard` dans `SessionViewModel`),
-  carte (`CardRecall.kt`), découverte sans écriture de mémoire ni note (`judge` : notée « bien »
-  pour la forme, hors « % justes », « À revoir » et reprises ; cartes caractère et mot : tracé
-  réussi → « ✓ Bien tracé » → « Continuer » ; reconnaissance : « Continuer » après l'écran qui
-  montre) ; reste les tests du chargement et du `judge` d'une découverte.
-- [ ] Nouveaux exercices : Retrouver, Son (choix), Paires, Phrase en étiquettes.
+- [x] Nouveauté vue 3 fois (Découvrir, Repasser, Retrouver). Tests écrits, non compilés.
+- [ ] Nouveaux exercices : ~~Retrouver~~ (fait), Son (choix), Paires, Phrase en étiquettes.
 - [ ] Choix proches (radical, décomposition, homophones).
 - [ ] FSRS : 1re réponse du jour seulement ; juste et rapide = facile ; étalement ~5 % ; journée à 4 h.
 - [x] Quitter : « Arrêter la séance ? Rien n'est perdu. »
