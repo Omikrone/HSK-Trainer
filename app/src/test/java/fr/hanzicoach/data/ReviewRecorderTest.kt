@@ -224,6 +224,50 @@ class ReviewRecorderTest {
     }
 
     @Test
+    fun `a retry is journaled but the first answer of the day keeps the grade`() = runTest {
+        // Seule la première réponse du jour compte pour FSRS : notée, la reprise réussie effaçait
+        // l'échec et la carte repartait comme sue.
+        val progress = FakeProgressDao(states = listOf(state("char-1", Skill.WRITING)))
+        val recorder = recorder(progress)
+        val failed = recorder.record(card(), Rating.AGAIN, attempt, level = 1, retention = .9, now = now)
+        val retried = recorder.record(
+            card(phase = Phase.RECOVERY), Rating.GOOD, attempt, level = 1, retention = .9,
+            now = now.plusSeconds(120)
+        )
+
+        val saved = progress.listStates().single { it.skill == Skill.WRITING.name }
+        assertEquals(failed!!.stabilityDays, saved.stabilityDays, 1e-9)
+        assertEquals(failed.dueAt.toEpochMilli(), saved.dueEpochMillis)
+        assertEquals(failed.lapses, saved.lapses)
+        assertEquals(now.toEpochMilli(), saved.lastReviewEpochMillis)
+        // L'échéance annoncée après la reprise est celle que la première réponse a fixée.
+        assertEquals(failed.dueAt, retried!!.dueAt)
+        assertEquals(listOf("REVIEW", "RECOVERY"), progress.listEvents().map { it.phase })
+    }
+
+    @Test
+    fun `a retry after a disproved claim brings no state back`() = runTest {
+        // Recréé par la reprise, l'état de reconnaissance tenait le caractère hors de la découverte.
+        val progress = FakeProgressDao(
+            states = listOf(state("char-1", Skill.RECOGNITION), state("char-1", Skill.TONE)),
+            claims = listOf(KnowledgeClaimEntity("char-1", "RECOGNISED", 1, now.toEpochMilli()))
+        )
+        val recorder = recorder(progress)
+        recorder.record(
+            card(skill = Skill.RECOGNITION, phase = Phase.VERIFICATION),
+            Rating.AGAIN, attempt, level = 1, retention = .9, now = now
+        )
+        val retried = recorder.record(
+            card(skill = Skill.RECOGNITION, phase = Phase.RECOVERY),
+            Rating.GOOD, attempt, level = 1, retention = .9, now = now.plusSeconds(120)
+        )
+
+        assertNull(retried)
+        assertTrue(progress.listStates().isEmpty())
+        assertEquals(listOf("VERIFICATION", "RECOVERY"), progress.listEvents().map { it.phase })
+    }
+
+    @Test
     fun `a review is written in a single transaction`() = runTest {
         // L'état FSRS, le journal et les effets d'une vérification ratée vont ensemble : écrits à
         // part, une interruption entre deux laissait l'état avancé sans sa ligne de journal.

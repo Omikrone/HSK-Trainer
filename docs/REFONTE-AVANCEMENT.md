@@ -36,6 +36,8 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
   `SessionResumeEndToEndTest`, `TodayViewModelTest`, `SessionViewModelTest` (`a7de092` :
   découverte non notée, leurres, carte sautée sans leurre). Le rappel d'un mot
   (`loadWordRecall`) n'a pas de test.
+- FSRS, seule la 1re réponse du jour compte : une reprise est journalisée sans toucher à l'état
+  (`ReviewRecorder`). Tests : `ReviewRecorderTest`, non compilés.
 
 ## Reste à faire
 
@@ -45,11 +47,11 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [x] Supprimer toute description des tons.
 - [x] Traduction française entre parenthèses après chaque mot en caractères (après la réponse quand elle la donnerait).
 - [x] File en vagues : mélange, jamais deux fois le même exercice d'affilée, au plus 2 difficiles d'affilée, fin facile.
-- [x] Erreur reprise 3 à 5 cartes plus loin, 2 fois au plus, forme plus simple. (Attention : une reprise est encore notée dans FSRS comme une 1re réponse ; corrigé avec la ligne FSRS ci-dessous.)
+- [x] Erreur reprise 3 à 5 cartes plus loin, 2 fois au plus, forme plus simple. Hors calendrier : une reprise n'est plus notée dans FSRS.
 - [x] Nouveauté vue 3 fois (Découvrir, Repasser, Retrouver). Tests écrits, non compilés.
 - [ ] Nouveaux exercices : ~~Retrouver~~ (fait), Son (choix), Paires, Phrase en étiquettes.
 - [ ] Choix proches (radical, décomposition, homophones).
-- [ ] FSRS : 1re réponse du jour seulement ; juste et rapide = facile ; étalement ~5 % ; journée à 4 h.
+- [ ] FSRS : ~~1re réponse du jour seulement~~ (fait) ; juste et rapide = facile ; étalement ~5 % ; journée à 4 h.
 - [x] Quitter : « Arrêter la séance ? Rien n'est perdu. »
 - [x] Écran de fin : durée, cartes, à revoir.
 
@@ -177,3 +179,11 @@ Détails tranchés pendant l'implémentation :
   retrouvée) est remis à sa place. Sur l'écran du jour, « Nouveaux » compte une nouveauté
   jusqu'à son « Retrouver » (une seule fois par objet), et la durée affichée inclut les
   « Retrouver ».
+- « Seule la 1re réponse du jour compte » : c'est la phase qui décide. Une reprise (`RECOVERY`)
+  est journalisée (la séance recomposée s'en sert) mais ne touche pas l'état FSRS, et la fin de
+  carte annonce l'échéance fixée par la 1re réponse. Pas de garde générale « déjà revue
+  aujourd'hui » : le tri du premier lancement date les états de la déclaration, une vérification
+  du jour même aurait été ignorée ; le plan ne sert de toute façon jamais deux fois la même
+  compétence d'un objet dans la journée, hors reprise et « Retrouver ». Effet de bord corrigé :
+  la reprise d'une vérification ratée recréait un état de reconnaissance pour une déclaration
+  infirmée, ce qui tenait le caractère hors de la découverte.

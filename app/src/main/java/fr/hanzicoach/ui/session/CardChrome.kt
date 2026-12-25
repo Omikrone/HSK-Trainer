@@ -423,9 +423,10 @@ internal fun Conclusion(
 
     // Pourquoi « difficile » : la note ne se mérite plus que par de l'aide prise ou un essai
     // manqué, la lenteur ne compte pas. Une lecture presque juste (syllabes trouvées) a son
-    // propre mot : parler d'aide devant elle serait faux.
+    // propre mot : parler d'aide devant elle serait faux. Une reprise n'est pas notée (seule la
+    // 1re réponse du jour compte) : lui annoncer une note serait faux aussi.
     val why = when {
-        rating != Rating.HARD -> null
+        rating != Rating.HARD || loaded.card.phase == Phase.RECOVERY -> null
         toneSlips > 0 || readingFound -> "Presque → difficile"
         failedChecks == 1 -> "Après une erreur → difficile"
         failedChecks > 1 -> "Après $failedChecks erreurs → difficile"

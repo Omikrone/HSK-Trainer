@@ -30,6 +30,8 @@ class ReviewRecorder(
      *
      * Sauf pour la découverte d'un caractère ou d'un mot : journalisée, elle n'est pas notée et ne
      * laisse qu'un état provisoire, dû tout de suite, que « Retrouver » notera ([Phase.RECALL]).
+     * Sauf aussi pour une reprise ([Phase.RECOVERY]) : seule la première réponse du jour compte,
+     * la reprise est journalisée sans rien changer à l'état.
      *
      * @return l'état obtenu, dont la séance tire l'échéance qu'elle annonce. Elle la recalculait
      *   jusque-là de son côté, à partir d'un état **vierge** : l'aperçu de fin de carte promettait
@@ -68,6 +70,15 @@ class ReviewRecorder(
                     .also { progress.save(it.toEntity()) }
             progress.record(eventOf(card, card.phase, rating, attempt, now))
             return provisional
+        }
+        // Une reprise rejoue une carte déjà ratée aujourd'hui : seule la première réponse du jour
+        // compte pour FSRS. Notée, la reprise réussie effaçait l'échec et la carte repartait comme
+        // sue. Elle reste journalisée : la séance recomposée en a besoin pour savoir ce qui est dû.
+        // Une déclaration infirmée a effacé ses états : la reprise ne les recrée pas, sans quoi le
+        // caractère restait hors de la découverte.
+        if (card.phase == Phase.RECOVERY) {
+            progress.record(eventOf(card, card.phase, rating, attempt, now))
+            return existing?.toDomain()
         }
         val current = existing?.toDomain() ?: LearningState(card.itemId, card.skill, card.itemType, level)
         val next = scheduler.review(current, rating, now, retention)
