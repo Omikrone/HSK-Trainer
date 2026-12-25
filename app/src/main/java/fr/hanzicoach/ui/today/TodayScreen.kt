@@ -22,6 +22,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.domain.GoalOutlook
 import fr.hanzicoach.domain.Intensity
 import fr.hanzicoach.domain.SessionSplit
+import fr.hanzicoach.ui.LocalHanziColors
 import fr.hanzicoach.ui.formatGoalDate
 import fr.hanzicoach.ui.formatShortDate
 import fr.hanzicoach.ui.formatWhen
@@ -55,7 +56,7 @@ fun TodayScreen(
     ) {
         Text("你好 !", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Text("HSK ${state.level.level}", style = MaterialTheme.typography.headlineMedium)
-        // La piste par défaut est verte dans ce thème : la barre paraissait plus remplie qu'elle ne
+        // Une piste discrète : avec celle par défaut, la barre paraissait plus remplie qu'elle ne
         // l'est, et plus que celle de l'onglet des caractères pour le même niveau.
         LinearProgressIndicator(
             progress = { state.level.ratio },
@@ -263,28 +264,25 @@ private fun ExamCard(level: Int, onStart: () -> Unit) = Card(
 /**
  * La séance du jour, dans l'un de ses trois états : à faire, terminée, ou sans objet.
  *
- * Terminée, la carte change de couleur et perd son bouton plutôt que d'afficher un « Commencer »
+ * Terminée, la carte passe au vert et perd son bouton plutôt que d'afficher un « Commencer »
  * grisé : la journée s'est bien passée, ce n'est pas un blocage. Ce qui reste possible se trouve
  * juste en dessous, dans la révision libre.
  */
 @Composable
 private fun DailySessionCard(state: TodayUiState, onStart: () -> Unit) {
     val done = state.doneForToday
-    val container =
-        if (done) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer
-    val onContainer =
-        if (done) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
+    // Une carte sobre, comme dans la maquette : le rouge pour ce qui reste à faire, le vert pour
+    // une journée réussie, et le texte en gris.
+    val accent = if (done) LocalHanziColors.current.jade else MaterialTheme.colorScheme.primary
+    val onContainer = MaterialTheme.colorScheme.onSurfaceVariant
 
-    ElevatedCard(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.elevatedCardColors(containerColor = container)
-    ) {
+    OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Icon(
                 if (done) Icons.Outlined.CheckCircle else Icons.Outlined.LocalFireDepartment,
                 null,
                 Modifier.size(30.dp),
-                tint = if (done) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+                tint = accent
             )
             Text(
                 if (done) "Séance terminée" else "Séance du jour",
@@ -318,8 +316,8 @@ private fun DailySessionCard(state: TodayUiState, onStart: () -> Unit) {
                 LinearProgressIndicator(
                     { state.sessionRatio },
                     Modifier.fillMaxWidth().height(8.dp),
-                    color = if (done) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
-                    trackColor = onContainer.copy(alpha = .22f),
+                    color = accent,
+                    trackColor = LocalHanziColors.current.line,
                     strokeCap = StrokeCap.Round,
                     gapSize = 0.dp,
                     drawStopIndicator = {}

@@ -66,7 +66,7 @@ fun ProgressScreen(
         Section("Charge de révision à venir (30 jours)") {
             Chart(
                 days = state.forecast,
-                color = MaterialTheme.colorScheme.secondary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 labelFor = { index, date ->
                     when {
                         index == 0 -> "auj."

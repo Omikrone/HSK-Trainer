@@ -16,6 +16,7 @@ import fr.hanzicoach.domain.ItemType
 import fr.hanzicoach.domain.Phase
 import fr.hanzicoach.domain.Rating
 import fr.hanzicoach.domain.StrokeVerdict
+import fr.hanzicoach.ui.LocalHanziColors
 
 /**
  * Les deux temps d'une carte de découverte, enchaînés sans intervention : on repasse sur le
@@ -267,10 +268,10 @@ internal fun Conclusion(
                 "Lecture juste, ton manqué — la moitié du point est gardée."
             else -> "Retrouvé, mais avec de l'aide."
         } to MaterialTheme.colorScheme.tertiary
-        Rating.GOOD -> "${subject.replaceFirstChar { it.uppercase() }} est juste, du premier coup." to MaterialTheme.colorScheme.secondary
+        Rating.GOOD -> "${subject.replaceFirstChar { it.uppercase() }} est juste, du premier coup." to LocalHanziColors.current.jade
         // Plus jamais déduit : cette note ne se gagnait que par la vitesse. Le cas reste écrit
         // parce qu'une carte peut être relue depuis une sauvegarde qui en porte encore.
-        Rating.EASY -> "Sans la moindre hésitation." to MaterialTheme.colorScheme.secondary
+        Rating.EASY -> "Sans la moindre hésitation." to LocalHanziColors.current.jade
     }
     // L'échéance annoncée est celle qui vient d'être **écrite**, et non une simulation refaite
     // ici : reconstruire un état FSRS neuf pour l'occasion promettait un ou deux jours à des

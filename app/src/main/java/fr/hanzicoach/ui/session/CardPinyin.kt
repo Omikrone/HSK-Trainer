@@ -19,6 +19,7 @@ import fr.hanzicoach.domain.Meanings
 import fr.hanzicoach.domain.PinyinCheck
 import fr.hanzicoach.domain.PinyinFormatter
 import fr.hanzicoach.domain.PinyinVerdict
+import fr.hanzicoach.ui.LocalHanziColors
 import fr.hanzicoach.ui.toneColor
 
 /**
@@ -67,7 +68,7 @@ internal fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode
             Text(
                 loaded.readings.joinToString(" ou ") { PinyinFormatter.display(it) },
                 style = MaterialTheme.typography.headlineSmall,
-                color = if (solved) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+                color = if (solved) LocalHanziColors.current.jade else MaterialTheme.colorScheme.error
             )
             Text(
                 Meanings.summary(loaded.meanings),

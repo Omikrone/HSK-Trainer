@@ -17,6 +17,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.domain.ItemType
 import fr.hanzicoach.domain.Meanings
 import fr.hanzicoach.domain.teaches
+import fr.hanzicoach.ui.LocalHanziColors
 import fr.hanzicoach.ui.tonedPinyin
 
 /**
@@ -92,7 +93,7 @@ internal fun RecognitionCardContent(loaded: RecognitionCard, index: Int, mode: S
                 loaded.answer,
                 style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center,
-                color = if (solved) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+                color = if (solved) LocalHanziColors.current.jade else MaterialTheme.colorScheme.error
             )
             Conclusion(
                 loaded = loaded,
