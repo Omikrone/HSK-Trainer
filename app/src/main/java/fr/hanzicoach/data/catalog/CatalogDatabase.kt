@@ -288,39 +288,6 @@ interface CatalogDao {
     suspend fun wordCardsOfLevel(level: Int, goalLevel: Int): List<WordRefRow>
 
     /**
-     * Gloses d'autres caractères du même niveau, dont une carte de reconnaissance tire ses
-     * mauvaises réponses.
-     *
-     * Le même niveau, et non tout le catalogue : des leurres pris parmi 1 940 caractères se
-     * seraient écartés d'un coup d'œil — l'un d'eux parlerait de fiscalité quand le caractère
-     * cherché est un chiffre — et la carte ne mesurerait plus la reconnaissance, seulement la
-     * capacité à repérer l'intrus plausible. Le tirage est aléatoire à chaque passage : des
-     * leurres figés se retiendraient avec le caractère, et la deuxième révision ne demanderait
-     * plus rien.
-     */
-    @Query(
-        """SELECT meanings FROM characters
-           WHERE level = :level AND id != :exclude ORDER BY RANDOM() LIMIT :limit"""
-    )
-    suspend fun rivalMeanings(level: Int, exclude: String, limit: Int): List<String>
-
-    /**
-     * Le pendant de [rivalMeanings] pour le vocabulaire, qui reçoit lui aussi des cartes de
-     * reconnaissance depuis qu'un mot dont les caractères ne sont pas tous demandés à l'écrit ne
-     * peut plus se tracer.
-     *
-     * Les mots non glossables en sont écartés : la glose d'une particule ne se distingue pas
-     * assez de celle d'une autre pour faire un leurre honnête — et ces mots-là n'ont de toute
-     * façon jamais de carte.
-     */
-    @Query(
-        """SELECT meanings FROM vocabulary
-           WHERE level = :level AND id != :exclude AND glossable = 1
-           ORDER BY RANDOM() LIMIT :limit"""
-    )
-    suspend fun rivalWordMeanings(level: Int, exclude: String, limit: Int): List<String>
-
-    /**
      * Le leurre d'une phrase à trou reprise après une erreur : un mot de même longueur que le bon,
      * pour que la taille du trou ne trahisse rien, et d'un niveau déjà abordé, pour qu'il se lise.
      *
@@ -336,10 +303,16 @@ interface CatalogDao {
     suspend fun rivalBlankWords(maxLevel: Int, length: Int, exclude: String, limit: Int): List<String>
 
     /**
-     * Les leurres de « Retrouver » pour un caractère : le sens est montré et le caractère se
-     * choisit parmi d'autres du même niveau, lus d'un œil aussi exercé. La ligne entière revient,
-     * sens compris : un leurre au même sens que le bon ferait une seconde bonne réponse, et
-     * l'appelant l'écarte.
+     * Les caractères dont « Sens », « Retrouver » et « Paires » tirent leurs leurres : d'autres
+     * du même niveau, parmi lesquels l'appelant retient les plus proches
+     * ([fr.hanzicoach.domain.CloseRivals]).
+     *
+     * Le même niveau, et non tout le catalogue : des leurres pris parmi 1 940 caractères se
+     * seraient écartés d'un coup d'œil — l'un d'eux parlerait de fiscalité quand le caractère
+     * cherché est un chiffre. La ligne entière revient, sens compris : un leurre au même sens que
+     * le bon ferait une seconde bonne réponse, et l'appelant l'écarte. L'ordre est tiré au hasard
+     * à chaque passage : à proximité égale, les leurres changent d'une révision à l'autre, et ne
+     * se retiennent pas avec le caractère.
      */
     @Query(
         """SELECT * FROM characters
@@ -349,8 +322,11 @@ interface CatalogDao {
 
     /**
      * Le pendant de [rivalCharacters] pour un mot : des mots de même longueur, pour que la taille
-     * ne trahisse rien, d'un niveau déjà abordé. Les mots non glossables en sont écartés, comme
-     * dans [rivalWordMeanings].
+     * ne trahisse rien, d'un niveau déjà abordé.
+     *
+     * Les mots non glossables en sont écartés : la glose d'une particule ne se distingue pas
+     * assez de celle d'une autre pour faire un leurre honnête — et ces mots-là n'ont de toute
+     * façon jamais de carte.
      */
     @Query(
         """SELECT * FROM vocabulary

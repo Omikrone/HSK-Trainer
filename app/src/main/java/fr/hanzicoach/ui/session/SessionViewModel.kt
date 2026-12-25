@@ -11,6 +11,8 @@ import fr.hanzicoach.data.ReviewRecorder
 import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.data.catalog.CatalogDao
 import fr.hanzicoach.data.catalog.CharacterDetail
+import fr.hanzicoach.data.catalog.CharacterEntity
+import fr.hanzicoach.data.catalog.VocabularyEntity
 import fr.hanzicoach.domain.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -514,10 +516,12 @@ class SessionViewModel(
     }
 
     /**
-     * Le sens du caractère, à retrouver parmi les gloses de ses voisins de niveau.
+     * Le sens du caractère, à retrouver parmi les gloses de ses voisins les plus proches — même
+     * clé, parties communes, même son ([CloseRivals]) : ce sont eux qu'on confond.
      *
-     * Faute de leurres — un niveau qui n'aurait qu'un caractère, ou dont tous partageraient la
-     * même glose — la carte est sautée plutôt que posée avec une seule réponse possible.
+     * Un voisin qui partagerait un sens avec la réponse en ferait une seconde : il est écarté. Faute
+     * de leurres — un niveau qui n'aurait qu'un caractère, ou dont tous partageraient la même
+     * glose — la carte est sautée plutôt que posée avec une seule réponse possible.
      */
     private suspend fun loadRecognition(card: Card): RecognitionCard? =
         if (card.itemType == ItemType.WORD) loadWordRecognition(card) else loadCharacterRecognition(card)
@@ -525,14 +529,18 @@ class SessionViewModel(
     private suspend fun loadCharacterRecognition(card: Card): RecognitionCard? {
         val detail = catalog.detail(card.itemId) ?: return null
         val answer = Meanings.option(detail.meanings)
-        // On en demande plus que nécessaire : les doublons de glose et la bonne réponse elle-même
-        // se retirent ensuite, et un second aller-retour en base pour compléter ne vaut pas le coût.
-        val rivals = catalog.rivalMeanings(detail.level, detail.id, RECOGNITION_OPTIONS * 4)
-            .map(Meanings::option)
-            .filter { it.isNotBlank() && it != answer }
-            .distinct()
-            .take(rivalsFor(card))
-        if (answer.isBlank() || rivals.isEmpty()) return null
+        if (answer.isBlank()) return null
+        val answerSenses = senses(detail.meanings)
+        val candidates = catalog.rivalCharacters(detail.level, detail.id, CLOSE_POOL)
+            .filter { rival ->
+                val option = Meanings.option(rival.meanings)
+                option.isNotBlank() && option != answer && rival.glyph != detail.glyph &&
+                    senses(rival.meanings).none(answerSenses::contains)
+            }
+            .distinctBy { Meanings.option(it.meanings) }
+        val rivals = CloseRivals.characters(detail.shape(), candidates, rivalsFor(card)) { it.shape() }
+            .map { Meanings.option(it.meanings) }
+        if (rivals.isEmpty()) return null
         // Les exemples ne sont relevés que lorsqu'ils servent, c'est-à-dire quand la carte
         // enseigne : une révision les afficherait sans que personne ne les lise, et le catalogue
         // n'a pas à être interrogé pour rien à chaque carte.
@@ -555,12 +563,17 @@ class SessionViewModel(
     private suspend fun loadWordRecognition(card: Card): RecognitionCard? {
         val word = catalog.wordDetail(card.itemId) ?: return null
         val answer = Meanings.option(word.meanings)
-        val rivals = catalog.rivalWordMeanings(word.level, word.id, RECOGNITION_OPTIONS * 4)
-            .map(Meanings::option)
-            .filter { it.isNotBlank() && it != answer }
-            .distinct()
-            .take(rivalsFor(card))
-        if (answer.isBlank() || rivals.isEmpty()) return null
+        if (answer.isBlank()) return null
+        val answerSenses = senses(word.meanings)
+        val candidates = wordNeighbours(word)
+            .filter { rival ->
+                val option = Meanings.option(rival.meanings)
+                option.isNotBlank() && option != answer && senses(rival.meanings).none(answerSenses::contains)
+            }
+            .distinctBy { Meanings.option(it.meanings) }
+        val rivals = CloseRivals.words(word.closeWord(), candidates, rivalsFor(card)) { it.closeWord() }
+            .map { Meanings.option(it.meanings) }
+        if (rivals.isEmpty()) return null
         return RecognitionCard(
             card, word.hanzi, word.pinyin, (rivals + answer).shuffled(), answer, word.level,
             meanings = word.meanings
@@ -568,7 +581,8 @@ class SessionViewModel(
     }
 
     /**
-     * « Retrouver » : le sens est donné, l'objet se désigne parmi des voisins.
+     * « Retrouver » : le sens est donné, l'objet se désigne parmi ses voisins les plus proches
+     * ([CloseRivals]).
      *
      * Un voisin qui partagerait un sens avec la réponse serait une seconde bonne réponse : il est
      * écarté. Faute de leurres, la carte est sautée, comme celles de reconnaissance.
@@ -580,10 +594,10 @@ class SessionViewModel(
         val detail = catalog.detail(card.itemId) ?: return null
         if (Meanings.first(detail.meanings).isBlank()) return null
         val answerSenses = senses(detail.meanings)
-        val rivals = catalog.rivalCharacters(detail.level, detail.id, RECOGNITION_OPTIONS * 4)
+        val candidates = catalog.rivalCharacters(detail.level, detail.id, CLOSE_POOL)
             .filter { it.glyph != detail.glyph && senses(it.meanings).none(answerSenses::contains) }
             .distinctBy { it.glyph }
-            .take(rivalsFor(card))
+        val rivals = CloseRivals.characters(detail.shape(), candidates, rivalsFor(card)) { it.shape() }
         if (rivals.isEmpty()) return null
         return RecallCard(
             card, detail.glyph, detail.pinyin, detail.meanings,
@@ -592,30 +606,40 @@ class SessionViewModel(
         )
     }
 
-    /**
-     * Les leurres d'un mot ont sa longueur, pour que la taille ne trahisse rien. Un mot sans
-     * voisin de même longueur à son niveau ou en deçà en cherche au-delà : mieux vaut un leurre
-     * encore inconnu qu'une carte sautée.
-     */
+    /** Les leurres d'un mot se choisissent parmi ses voisins ([wordNeighbours]). */
     private suspend fun loadWordRecall(card: Card): RecallCard? {
         val word = catalog.wordDetail(card.itemId) ?: return null
         if (Meanings.first(word.meanings).isBlank()) return null
         val answerSenses = senses(word.meanings)
-        val length = word.hanzi.length
-        val candidates = catalog.rivalWords(word.level, length, word.hanzi, RECOGNITION_OPTIONS * 4)
-            .ifEmpty {
-                catalog.rivalWords(LevelProgression.LAST_LEVEL, length, word.hanzi, RECOGNITION_OPTIONS * 4)
-            }
-        val rivals = candidates
+        val candidates = wordNeighbours(word)
             .filter { it.hanzi != word.hanzi && senses(it.meanings).none(answerSenses::contains) }
             .distinctBy { it.hanzi }
-            .take(rivalsFor(card))
+        val rivals = CloseRivals.words(word.closeWord(), candidates, rivalsFor(card)) { it.closeWord() }
         if (rivals.isEmpty()) return null
         return RecallCard(
             card, word.hanzi, word.pinyin, word.meanings,
             (rivals.map { it.hanzi } + word.hanzi).shuffled(), word.level,
             rivals.associate { it.hanzi to Meanings.first(it.meanings) }
         )
+    }
+
+    /**
+     * Les mots à opposer à [word] : de sa longueur, pour que la taille ne trahisse rien, et d'un
+     * niveau déjà abordé. Ceux qui partagent un de ses caractères viennent d'abord — ce sont les plus
+     * proches ([CloseRivals]), et un tirage au hasard les manquerait presque toujours ; un tirage
+     * complète. Un mot sans voisin de même longueur à son niveau ou en deçà en cherche au-delà :
+     * mieux vaut un leurre encore inconnu qu'une carte sautée.
+     */
+    private suspend fun wordNeighbours(word: VocabularyEntity): List<VocabularyEntity> {
+        val length = word.hanzi.length
+        val sharing = catalog.componentsOf(listOf(word.id)).map { it.charId }.distinct()
+            .flatMap { catalog.wordsContaining(it, NEIGHBOURS_PER_CHARACTER) }
+            .filter {
+                it.glossable && it.level <= word.level && it.hanzi.length == length && it.hanzi != word.hanzi
+            }
+        val drawn = catalog.rivalWords(word.level, length, word.hanzi, CLOSE_POOL)
+            .ifEmpty { catalog.rivalWords(LevelProgression.LAST_LEVEL, length, word.hanzi, CLOSE_POOL) }
+        return (sharing + drawn).distinctBy { it.hanzi }
     }
 
     /** Les sens d'un objet, comparables d'un objet à l'autre. */
@@ -1012,6 +1036,20 @@ class SessionViewModel(
          */
         private const val PAIR_WIDTH = 28
 
+        /**
+         * Candidats lus en base pour choisir les leurres les plus proches ([CloseRivals]) : assez
+         * pour couvrir un niveau entier de caractères — 441 au plus, au HSK 4 — et donc n'en
+         * manquer aucun. Quelques centaines de lignes courtes se lisent sans délai perceptible ;
+         * en lire moins, ce serait classer un échantillon et manquer souvent les vrais voisins.
+         */
+        private const val CLOSE_POOL = 500
+
+        /**
+         * Mots relevés pour chacun des caractères d'un mot : ceux qui le partagent sont ses voisins
+         * les plus proches. Cinquante couvrent les caractères les plus féconds des premiers niveaux.
+         */
+        private const val NEIGHBOURS_PER_CHARACTER = 50
+
         /** Budget d'« Encore 5 min », en secondes. */
         private const val MORE_SECONDS = 300
 
@@ -1033,3 +1071,12 @@ private fun SessionPlan.capped(seconds: Int): SessionPlan {
     }
     return SessionPlan(kept.ifEmpty { cards.take(1) })
 }
+
+/** Le caractère tel que [CloseRivals] le compare. */
+private fun CharacterDetail.shape() = CloseRivals.Shape(glyph, pinyin, radical, decomposition, strokeCount)
+
+/** Le caractère tel que [CloseRivals] le compare. */
+private fun CharacterEntity.shape() = CloseRivals.Shape(glyph, pinyin, radical, decomposition, strokeCount)
+
+/** Le mot tel que [CloseRivals] le compare. */
+private fun VocabularyEntity.closeWord() = CloseRivals.Word(hanzi, pinyin)

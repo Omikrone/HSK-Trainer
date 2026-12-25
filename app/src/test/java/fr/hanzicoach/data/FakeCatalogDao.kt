@@ -128,9 +128,6 @@ class FakeCatalogDao(
     override suspend fun detailsForGlyphs(glyphs: List<String>): List<CharacterDetail> =
         characters.filter { it.glyph in glyphs }.map { it.detail() }
 
-    override suspend fun rivalMeanings(level: Int, exclude: String, limit: Int): List<String> =
-        characters.filter { it.level == level && it.id != exclude }.map { it.meanings }.take(limit)
-
     override suspend fun rivalCharacters(level: Int, exclude: String, limit: Int): List<CharacterEntity> =
         characters.filter { it.level == level && it.id != exclude }.take(limit)
 
@@ -166,9 +163,6 @@ class FakeCatalogDao(
         flowOf(cardWords().filter { it.level == level }.map {
             WordCell(it.id, it.hanzi, it.pinyin, it.meanings, it.level, writtenAt(it.id, goalLevel))
         })
-
-    override suspend fun rivalWordMeanings(level: Int, exclude: String, limit: Int): List<String> =
-        vocabulary.filter { it.level == level && it.id != exclude }.map { it.meanings }.take(limit)
 
     override suspend fun rivalBlankWords(maxLevel: Int, length: Int, exclude: String, limit: Int): List<String> =
         vocabulary.filter { it.level <= maxLevel && it.hanzi.length == length && it.hanzi != exclude && it.glossable }
