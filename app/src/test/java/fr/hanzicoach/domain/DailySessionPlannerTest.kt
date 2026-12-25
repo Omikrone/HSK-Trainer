@@ -511,13 +511,85 @@ class DailySessionPlannerTest : PlannerFixture() {
         )
     }
 
+    /** Dix révisions d'écriture posées à la main, pour suivre une carte ratée à la trace. */
+    private fun tenReviews() = SessionPlan(
+        (1..10).map { Card("char-$it", ItemType.CHARACTER, Skill.WRITING, Phase.REVIEW, 25) }
+    )
+
     @Test
-    fun `a failed card comes back at the end of the session`() {
-        val plan = planner.plan(input(states = (1..5).map { dueState(it) }))
-        val failed = plan.cards.first()
-        val requeued = planner.requeueFailed(plan, failed)
+    fun `a failed card comes back a few cards later`() {
+        val plan = tenReviews()
+        val requeued = planner.requeueFailed(plan, plan.cards[2], at = 2)
+
+        val back = requeued.cards[2 + DailySessionPlanner.RECOVERY_GAP]
+        assertEquals("char-3", back.itemId)
+        assertEquals(Phase.RECOVERY, back.phase)
+        assertEquals(1, back.retry)
+        // La reprise s'intercale : le reste de la séance ne bouge pas.
+        assertEquals(plan.cards, requeued.cards.filterNot { it.phase == Phase.RECOVERY })
+    }
+
+    @Test
+    fun `a card failed near the end comes back last`() {
+        val plan = tenReviews()
+        val requeued = planner.requeueFailed(plan, plan.cards[8], at = 8)
         assertEquals(Phase.RECOVERY, requeued.cards.last().phase)
-        assertEquals(failed.itemId, requeued.cards.last().itemId)
+        assertEquals("char-9", requeued.cards.last().itemId)
+    }
+
+    @Test
+    fun `a failed card comes back twice at most`() {
+        var plan = tenReviews()
+        var at = 0
+        repeat(DailySessionPlanner.MAX_RECOVERIES) {
+            plan = planner.requeueFailed(plan, plan.cards[at], at)
+            at = plan.cards.indexOfLast { it.itemId == "char-1" }
+        }
+        val last = plan.cards[at]
+        assertEquals(DailySessionPlanner.MAX_RECOVERIES, last.retry)
+        assertEquals(DailySessionPlanner.MAX_RECOVERIES, plan.countIn(Phase.RECOVERY))
+        // Ratée une fois de plus, elle attend demain.
+        assertEquals(plan.cards, planner.requeueFailed(plan, last, at).cards)
+    }
+
+    /** Quitter avant la reprise : la journée recomposée la remet là où la séance l'attendait. */
+    @Test
+    fun `a recovery owed when leaving waits at the same place`() {
+        val states = (1..10).map { dueState(it) }
+        val plan = planner.plan(input(states = states, newCharsPerDay = 0))
+        val first = plan.cards.first()
+        val requeued = planner.requeueFailed(plan, first, at = 0)
+
+        val missed = PlayedCard(first.itemId, first.itemType, first.skill, first.phase, failed = true)
+        val reopened = planner.plan(input(states = states, newCharsPerDay = 0, playedToday = listOf(missed)))
+
+        assertEquals(requeued.cards.drop(1), reopened.cards)
+    }
+
+    @Test
+    fun `a missed recovery is owed once more`() {
+        val states = (1..10).map { dueState(it) }
+        val missed = listOf(Phase.REVIEW, Phase.RECOVERY).map {
+            PlayedCard("char-1", ItemType.CHARACTER, Skill.WRITING, it, failed = true)
+        }
+        val reopened = planner.plan(input(states = states, newCharsPerDay = 0, playedToday = missed))
+
+        val back = reopened.cards.single { it.itemId == "char-1" }
+        assertEquals(Phase.RECOVERY, back.phase)
+        assertEquals(2, back.retry)
+        // Ratée au rang 1 de la journée, elle revient au rang 1 + 4, compté depuis le début de la
+        // journée : deux réponses sont déjà données.
+        assertEquals(1 + DailySessionPlanner.RECOVERY_GAP - missed.size, reopened.cards.indexOf(back))
+    }
+
+    @Test
+    fun `a card missed three times waits for tomorrow`() {
+        val states = (1..10).map { dueState(it) }
+        val missed = listOf(Phase.REVIEW, Phase.RECOVERY, Phase.RECOVERY).map {
+            PlayedCard("char-1", ItemType.CHARACTER, Skill.WRITING, it, failed = true)
+        }
+        val reopened = planner.plan(input(states = states, newCharsPerDay = 0, playedToday = missed))
+        assertTrue(reopened.cards.none { it.itemId == "char-1" })
     }
 
     @Test

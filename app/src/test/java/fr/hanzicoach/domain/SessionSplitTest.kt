@@ -7,8 +7,8 @@ import org.junit.Test
 
 class SessionSplitTest {
 
-    private fun card(seconds: Int, phase: Phase = Phase.REVIEW) =
-        Card("x", ItemType.CHARACTER, Skill.WRITING, phase, seconds)
+    private fun card(seconds: Int, phase: Phase = Phase.REVIEW, id: String = "x") =
+        Card(id, ItemType.CHARACTER, Skill.WRITING, phase, seconds)
 
     private fun plan(vararg seconds: Int) = SessionPlan(seconds.map { card(it) })
 
@@ -98,6 +98,40 @@ class SessionSplitTest {
         assertEquals(1, block.index)
         assertEquals(3, block.plan.cards.size)
         assertEquals(0, block.laterSeconds)
+    }
+
+    @Test
+    fun `a recovery met before the boundary keeps its place`() {
+        val split = SessionSplit(blocks = 2, budgetSeconds = 600)
+        val day = listOf(
+            card(100, id = "a"), card(100, Phase.RECOVERY, id = "r"), card(100, id = "b"),
+            card(100, id = "c"), card(100, id = "d"), card(100, id = "e")
+        )
+        // La borne tombe à trois cents secondes de travail prévu : le rattrapage ne compte pas.
+        val block = split.blockOf(SessionPlan(day), spentSeconds = 0)
+
+        assertEquals(0, block.index)
+        assertEquals(day.take(4), block.plan.cards)
+        assertEquals(200, block.laterSeconds)
+    }
+
+    @Test
+    fun `a recovery past the boundary comes back at the end of its block`() {
+        val split = SessionSplit(blocks = 2, budgetSeconds = 600)
+        val r1 = card(100, Phase.RECOVERY, id = "r1")
+        val r2 = card(100, Phase.RECOVERY, id = "r2")
+        val a = card(100, id = "a")
+        val b = card(100, id = "b")
+        val c = card(100, id = "c")
+        val d = card(100, id = "d")
+        val e = card(100, id = "e")
+        // La journée recomposée ne connaît pas les blocs : elle range ces deux rattrapages après
+        // la borne. La séance, elle, les avait remis à la fin du bloc où ils ont été ratés.
+        val block = split.blockOf(SessionPlan(listOf(a, b, c, d, r1, e, r2)), spentSeconds = 0)
+
+        assertEquals(0, block.index)
+        assertEquals(listOf(a, b, c, r1, r2), block.plan.cards)
+        assertEquals(200, block.laterSeconds)
     }
 
     @Test

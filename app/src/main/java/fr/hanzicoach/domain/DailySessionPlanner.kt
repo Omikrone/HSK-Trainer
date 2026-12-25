@@ -39,7 +39,13 @@ data class Card(
     val itemType: ItemType,
     val skill: Skill,
     val phase: Phase,
-    val estimatedSeconds: Int
+    val estimatedSeconds: Int,
+    /**
+     * Le rang du rattrapage : 1 pour la première reprise d'une carte ratée, 2 pour la seconde, et 0
+     * pour toute carte qui n'en est pas une. C'est ce qui borne les reprises à
+     * [DailySessionPlanner.MAX_RECOVERIES] par jour : passé ce nombre, la carte attend demain.
+     */
+    val retry: Int = 0
 )
 
 data class SessionPlan(val cards: List<Card>) {
@@ -62,8 +68,8 @@ data class PlayedCard(
     val phase: Phase,
     val size: Int = 0,
     /**
-     * La réponse était fausse. C'est ce qui fait revenir la carte en fin de séance, et c'est la
-     * seule chose que le plan ne savait pas relire : le rattrapage n'existait qu'en mémoire.
+     * La réponse était fausse. C'est ce qui fait revenir la carte quelques cartes plus loin, et
+     * c'est la seule chose que le plan ne savait pas relire : le rattrapage n'existait qu'en mémoire.
      */
     val failed: Boolean = false
 )
@@ -439,15 +445,26 @@ class DailySessionPlanner(
             if (remaining <= 0) break
         }
 
+        // La journée est ordonnée en entier, ce qui est fait compris, et seul le reste est rendu :
+        // il garde donc exactement les places que la séance lui avait données ce matin.
+        val ordered = orderForLearning(cards, statesByKey, played).toMutableList()
+
         // 6. Rattrapage — ce que la journée a manqué et n'a pas encore repris.
         //
         // Il vient après le partage du budget, et non dedans : une carte ratée revient en plus de
-        // ce qui était prévu, jamais à la place de quelque chose (voir [requeueFailed]).
-        cards += owedRecovery(input.playedToday)
-
-        // La journée est ordonnée en entier, ce qui est fait compris, et seul le reste est rendu :
-        // il garde donc exactement les places que la séance lui avait données ce matin.
-        return SessionPlan(orderForLearning(cards, statesByKey, played))
+        // ce qui était prévu, jamais à la place de quelque chose. Il se glisse dans le reste de la
+        // journée à la place que la séance lui avait donnée (voir [requeueFailed]), dans l'ordre
+        // des échecs : chacun tombe après ceux qui le précèdent, si bien qu'aucun n'en décale un
+        // autre — c'est ce qui garde la file recomposée identique à celle qu'on avait quittée. Le
+        // plancher ne sert que si la journée a changé entre-temps (budget, nombre de blocs) : la
+        // place tombée avant le début du reste ne doit pas faire passer un échec devant un autre.
+        var floor = 0
+        for ((card, place) in owedRecovery(input.playedToday)) {
+            val at = place.coerceIn(floor, ordered.size)
+            ordered.add(at, card)
+            floor = at + 1
+        }
+        return SessionPlan(ordered)
     }
 
     /**
@@ -610,45 +627,69 @@ class DailySessionPlanner(
     }
 
     /**
-     * Reconstruit la file d'attente après une réponse ratée : la carte revient en fin de séance
-     * plutôt que d'être perdue pour la journée. C'est le principe des « learning steps ».
+     * Reconstruit la file d'attente après une réponse ratée : la carte revient [RECOVERY_GAP]
+     * places plus loin — trois cartes entre les deux, ou en dernier s'il en reste moins — plutôt
+     * que d'être perdue pour la journée. C'est le principe des « learning steps ».
+     *
+     * `at` est la place de la carte ratée dans [plan]. Une carte déjà reprise
+     * [MAX_RECOVERIES] fois ne revient plus : le plan est rendu tel quel, et elle attend demain.
      */
-    fun requeueFailed(plan: SessionPlan, failed: Card): SessionPlan =
-        SessionPlan(plan.cards + failed.copy(phase = Phase.RECOVERY))
+    fun requeueFailed(plan: SessionPlan, failed: Card, at: Int): SessionPlan {
+        if (failed.retry >= MAX_RECOVERIES) return plan
+        val place = (at + RECOVERY_GAP).coerceIn(0, plan.cards.size)
+        val cards = plan.cards.toMutableList()
+        cards.add(place, failed.copy(phase = Phase.RECOVERY, retry = failed.retry + 1))
+        return SessionPlan(cards)
+    }
 
     /**
-     * Les rattrapages que la journée doit encore : un par couple (objet, compétence) dont la
-     * dernière réponse du jour était fausse.
+     * Les rattrapages que la journée doit encore, chacun avec sa place : un par couple (objet,
+     * compétence) dont la dernière réponse du jour était fausse, tant qu'il n'a pas déjà été repris
+     * [MAX_RECOVERIES] fois.
      *
-     * [requeueFailed] remet la carte ratée en fin de séance, mais **en mémoire seulement**. Quitter
-     * la séance avant de l'avoir reprise l'effaçait donc purement et simplement : l'objet manqué
-     * était déjà répondu pour la journée — il est dans `playedToday`, donc masqué de la file de
-     * révision — et son échéance FSRS le renvoyait au lendemain. On revenait sur une séance à qui
-     * il manquait une carte, et la carte qu'on avait sous les yeux en la quittant n'était plus là.
+     * [requeueFailed] replace la carte ratée quelques cartes plus loin, mais **en mémoire
+     * seulement**. Quitter la séance avant de l'avoir reprise l'effaçait donc purement et
+     * simplement : l'objet manqué était déjà répondu pour la journée — il est dans `playedToday`,
+     * donc masqué de la file de révision — et son échéance FSRS le renvoyait au lendemain. On
+     * revenait sur une séance à qui il manquait une carte, et la carte qu'on avait sous les yeux en
+     * la quittant n'était plus là.
      *
      * La **dernière** réponse, et elle seule, décide : reprendre avec succès ce qu'on avait manqué
      * ne laisse rien derrière, et le manquer deux fois n'en doit pas devoir deux — la séance en
-     * mémoire n'en remet jamais qu'un à la fois. L'ordre est celui des échecs, comme en mémoire.
+     * mémoire n'en remet jamais qu'un à la fois. Le rang du rattrapage est le nombre de reprises
+     * déjà jouées, plus un ; passé [MAX_RECOVERIES], rien n'est dû. L'ordre est celui des échecs.
+     *
+     * La place se compte depuis la première carte qui reste à jouer : celle que [requeueFailed] a
+     * donnée en mémoire, [RECOVERY_GAP] places après la réponse ratée, moins les réponses données
+     * depuis. Elle peut dépasser la fin du reste, comme en mémoire : la carte revient alors en
+     * dernier — en fin de bloc, que [SessionSplit.blockOf] lui garde.
      *
      * Le prix est celui de la carte d'origine et non celui d'une révision : un rattrapage est la
      * copie de la carte qu'il rejoue, découverte comprise. C'est ce que fait [requeueFailed], qui
      * copie la carte sans toucher à son coût.
      */
-    private fun owedRecovery(playedToday: List<PlayedCard>): List<Card> =
+    private fun owedRecovery(playedToday: List<PlayedCard>): List<Pair<Card, Int>> =
         playedToday.withIndex()
             .groupBy { it.value.itemId to it.value.skill }
             .values
             .filter { it.last().value.failed }
-            .sortedBy { it.last().index }
-            .map { answers ->
+            .map { answers -> answers to answers.count { it.value.phase == Phase.RECOVERY } }
+            .filter { (_, retries) -> retries < MAX_RECOVERIES }
+            .sortedBy { (answers, _) -> answers.last().index }
+            .map { (answers, retries) ->
                 val first = answers.first().value
-                Card(first.itemId, first.itemType, first.skill, Phase.RECOVERY, costOf(first))
+                val card = Card(
+                    first.itemId, first.itemType, first.skill, Phase.RECOVERY, costOf(first),
+                    retry = retries + 1
+                )
+                card to answers.last().index + RECOVERY_GAP - playedToday.size
             }
 
     /**
      * Ordonne la journée pour l'apprentissage et rend ce qu'il en reste : les cartes tracées ou
      * reconnues en vagues, nouveautés et révisions mêlées (voir [SessionWaves]), puis les phrases à
-     * trou, une carte facile pour finir, et le rattrapage en toute fin.
+     * trou et une carte facile pour finir. Les rattrapages n'y sont pas : ils se glissent ensuite à
+     * leur place, quelques cartes après celle qu'on a ratée (voir l'étape 6 de [plan]).
      */
     private fun orderForLearning(
         cards: List<Card>,
@@ -661,22 +702,17 @@ class DailySessionPlanner(
         // ce qui les suit. Elles comptent pourtant dans les vagues, qui leur gardent leurs places.
         val isPlayed = IdentityHashMap<Card, Unit>().apply { played.forEach { put(it, Unit) } }
         val pending = cards.filterNot { isPlayed.containsKey(it) }
-        // Le rattrapage se met de côté avant tout le monde, la nature de sa carte comprise : une
-        // phrase à trou ratée est d'abord un rattrapage, et sa place est celle des rattrapages —
-        // la toute fin. Rangée avec les autres phrases, elle passait devant eux, si bien que les
-        // cartes ratées ne revenaient plus dans l'ordre où on les avait ratées.
-        val (recovery, planned) = pending.partition { it.phase == Phase.RECOVERY }
         // Les phrases à trou sortent des vagues : elles se répondent au clavier chinois quand tout
         // le reste se trace au doigt, et Android ne permet pas de changer d'IME par programme. Les
         // grouper en fin de séance impose un seul changement de clavier, à un moment prévisible,
         // au lieu d'un toutes les trois cartes.
-        val (cloze, waved) = planned.partition { it.skill == Skill.CLOZE }
+        val (cloze, waved) = pending.partition { it.skill == Skill.CLOZE }
+        // Les rattrapages joués ne comptent pas dans les vagues : ils se sont glissés après coup
+        // entre des cartes dont l'ordre était déjà fixé, et les compter le changerait.
         val history = played.filter { it.phase != Phase.RECOVERY && it.skill != Skill.CLOZE }
-        // Le rattrapage reste en toute fin : une carte ratée revient après le bloc au clavier,
-        // quitte à redemander un changement d'IME, plutôt que d'être perdue pour la journée.
         return SessionWaves.order(history, waved, beforeEnd = cloze) {
             states[it.itemId to it.skill]?.stabilityDays ?: 0.0
-        } + recovery
+        }
     }
 
     /**
@@ -742,5 +778,20 @@ class DailySessionPlanner(
          * grandirait pendant ce temps-là.
          */
         const val RELEARNING_PER_SESSION = 3
+
+        /**
+         * Où revient une carte ratée : à cette distance de la place où on l'a manquée, soit trois
+         * autres cartes entre les deux. Assez loin pour que la réponse ne soit plus sous les yeux,
+         * assez près pour qu'elle se reprenne dans la même minute. S'il reste moins de cartes que
+         * cela, elle revient en dernier.
+         */
+        const val RECOVERY_GAP = 4
+
+        /**
+         * Combien de fois au plus une carte ratée revient dans la journée. Manquée encore à la
+         * seconde reprise, elle attend demain : la reprendre sans fin la ferait apprendre par cœur
+         * dans la séance au lieu de la laisser au calendrier.
+         */
+        const val MAX_RECOVERIES = 2
     }
 }

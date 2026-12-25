@@ -13,8 +13,8 @@ import kotlin.random.Random
  * Le symptôme, constaté à l'usage : on commence à tracer un caractère, on quitte, on revient, et
  * ce n'est plus la même carte. Deux corrections l'ont déjà visé sans l'atteindre — l'ordre des
  * files de découverte, puis l'horizon des échéances —, parce que la cause n'était dans aucun des
- * deux : c'était le **rattrapage**. Une carte ratée revient en fin de séance, et cette carte-là
- * n'existait qu'en mémoire ; l'objet manqué étant déjà répondu pour la journée, la séance
+ * deux : c'était le **rattrapage**. Une carte ratée revient quelques cartes plus loin, et cette
+ * carte-là n'existait qu'en mémoire ; l'objet manqué étant déjà répondu pour la journée, la séance
  * recomposée ne le reproposait pas, et la file s'arrêtait une carte plus tôt qu'annoncé.
  *
  * Ces tests rejouent la séance carte par carte, en faisant bouger les états FSRS comme le dépôt le
@@ -145,7 +145,7 @@ class SessionResumeTest {
                 sizes[card.itemId] ?: 1, failed = rating == Rating.AGAIN
             )
             answered += card.itemId
-            if (rating == Rating.AGAIN) queue = planner.requeueFailed(SessionPlan(queue), card).cards
+            if (rating == Rating.AGAIN) queue = planner.requeueFailed(SessionPlan(queue), card, index).cards
             index++
         }
         return index

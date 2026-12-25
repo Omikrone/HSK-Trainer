@@ -75,15 +75,19 @@ data class SessionSplit(
      * sur 3 » sans mentir : quitter au milieu d'un bloc et y revenir reprend le même bloc là où on
      * l'avait laissé, au lieu d'en ouvrir un entier de plus et d'allonger la journée d'autant.
      *
-     * **Une carte ratée revient à la fin du bloc où on l'a ratée** : c'est ce que la séance fait en
-     * mémoire (voir `DailySessionPlanner.requeueFailed`). La journée recomposée, elle, range les
-     * rattrapages en toute fin ; sans ce qui suit, quitter un bloc avant de les avoir atteints les
-     * renvoyait au dernier, et le bloc qu'on reprenait semblait avoir oublié ses cartes ratées.
-     * D'où trois règles :
+     * **Une carte ratée revient quelques cartes plus loin, sans quitter le bloc où on l'a ratée** :
+     * c'est ce que la séance fait en mémoire (voir `DailySessionPlanner.requeueFailed`), qui la
+     * remet en dernier quand le bloc s'achève avant. La journée recomposée glisse ses rattrapages
+     * aux mêmes places, mais sans connaître les blocs : celui qui tombait au-delà de la fin du bloc
+     * se retrouve dans le suivant. Sans ce qui suit, quitter un bloc avant de les avoir atteints
+     * les renvoyait plus loin, et le bloc qu'on reprenait semblait avoir oublié ses cartes ratées.
+     * D'où quatre règles :
      *
      * - les bornes se tracent sur le **travail prévu**, rattrapages exclus : ils viennent en plus,
      *   et leur prix déplaçait la borne d'une reprise à l'autre ;
-     * - les rattrapages dus ferment le bloc en cours, quel qu'il soit ;
+     * - un rattrapage rencontré avant la borne garde sa place ;
+     * - ceux d'après la borne reviennent en fin de bloc, dans leur ordre : c'est là que la séance
+     *   les avait mis ;
      * - un bloc dont le travail prévu vient de s'achever n'est pas fini tant qu'il doit des
      *   rattrapages : c'est eux qu'on retrouve en revenant, pas le bloc suivant.
      *
@@ -116,15 +120,23 @@ data class SessionSplit(
 
         val boundary = (index + 1) * blockSeconds
         var spent = spentSeconds
+        var cut = remaining.cards.size
         val cards = mutableListOf<Card>()
-        for (card in planned) {
-            // Le bloc s'arrête **après** la carte qui franchit la borne, jamais avant : une carte
-            // ne se coupe pas en deux, et un bloc qui s'arrêterait avant elle pourrait être vide.
-            if (spent >= boundary) break
+        for ((i, card) in remaining.cards.withIndex()) {
+            if (card.phase != Phase.RECOVERY) {
+                // Le bloc s'arrête **après** la carte qui franchit la borne, jamais avant : une
+                // carte ne se coupe pas en deux, et un bloc qui s'arrêterait avant elle pourrait
+                // être vide.
+                if (spent >= boundary) {
+                    cut = i
+                    break
+                }
+                spent += card.estimatedSeconds
+            }
             cards += card
-            spent += card.estimatedSeconds
         }
-        val plan = SessionPlan(cards + recovery)
+        val late = remaining.cards.subList(cut, remaining.cards.size).filter { it.phase == Phase.RECOVERY }
+        val plan = SessionPlan(cards + late)
         return SessionBlock(index, count, plan, remaining.estimatedSeconds - plan.estimatedSeconds)
     }
 

@@ -593,10 +593,15 @@ class SessionViewModel(
             } else {
                 current.missed
             },
-            // Une carte oubliée revient à la fin du bloc en cours plutôt que d'être perdue pour la
-            // journée — et c'est là que la journée recomposée la replace si l'on quitte avant de
-            // l'avoir reprise (voir [SessionSplit.blockOf]).
-            plan = if (rating == Rating.AGAIN) planner.requeueFailed(current.plan, loaded.card) else current.plan,
+            // Une carte oubliée revient quelques cartes plus loin, sans quitter le bloc, plutôt que
+            // d'être perdue pour la journée — deux fois au plus — et c'est là que la journée
+            // recomposée la replace si l'on quitte avant de l'avoir reprise (voir
+            // [SessionSplit.blockOf]).
+            plan = if (rating == Rating.AGAIN) {
+                planner.requeueFailed(current.plan, loaded.card, current.index)
+            } else {
+                current.plan
+            },
             judged = true,
             // L'échéance de la carte précédente n'a rien à faire sous celle-ci le temps que
             // l'écriture rende la sienne.

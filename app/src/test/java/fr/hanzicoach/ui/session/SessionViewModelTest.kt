@@ -186,9 +186,10 @@ class SessionViewModelTest {
     }
 
     @Test
-    fun `a failed card comes back at the end of the session, immediately`() = runTest(dispatcher) {
+    fun `a failed card is queued again immediately`() = runTest(dispatcher) {
         // La remise en file se fait dans l'état, sans attendre l'écriture : le compte de cartes
-        // restantes doit être juste pendant qu'on lit la correction.
+        // restantes doit être juste pendant qu'on lit la correction. Trois cartes seulement : la
+        // carte ratée revient en dernier, faute de cartes pour s'intercaler.
         val (vm, _) = viewModel()
         vm.start(0); advanceUntilIdle()
 
