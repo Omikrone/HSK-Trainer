@@ -14,15 +14,18 @@ import androidx.compose.ui.unit.dp
 import fr.hanzicoach.domain.CharacterVerdict
 import fr.hanzicoach.domain.Meanings
 import fr.hanzicoach.domain.Phase
+import fr.hanzicoach.domain.Rating
 import fr.hanzicoach.domain.teaches
 import fr.hanzicoach.ui.tonedPinyin
 
 /**
  * Une carte d'écriture de caractère (maquette : « Repasser » puis « Écrire »).
  *
- * Quand la carte enseigne, on repasse d'abord sur le modèle ; la réussite reste affichée jusqu'à
- * « Continuer », puis on écrit le caractère de mémoire. Sinon, on l'écrit de mémoire tout de
- * suite, avec « Indice » (modèle en filigrane) et « Je ne sais pas » pour sortir.
+ * En découverte, on ne fait que repasser sur le modèle : la réussite reste affichée avec les mots
+ * courants du caractère jusqu'à « Continuer », sans note ni écriture de mémoire — le « Retrouver »
+ * qui suit de quelques cartes pose la première question. En ré-enseignement, on repasse d'abord
+ * sur le modèle, puis, après « Continuer », on écrit le caractère de mémoire. Sinon, on l'écrit de
+ * mémoire tout de suite, avec « Indice » (modèle en filigrane) et « Je ne sais pas » pour sortir.
  *
  * En reprise (la même carte, ratée un peu plus tôt dans la séance), on ne fait que repasser sur
  * le modèle : c'est la forme simple de la maquette. La correction s'affiche sous le tracé réussi,
@@ -119,8 +122,17 @@ internal fun CharacterCardContent(loaded: CharacterCard, index: Int, mode: Sessi
                     hintsUsed = 0,
                     revealed = false
                 )
+            } else if (won && loaded.card.phase == Phase.DISCOVERY) {
+                // Découverte : repasser suffit. Ni écriture de mémoire ni note ce jour-là — c'est
+                // le « Retrouver » de quelques cartes plus loin qui pose la première question. La
+                // carte est tout de même close dès la réussite (le caractère est vu), et ses mots
+                // courants viennent avec : la découverte, c'est le caractère, son sens, ses mots.
+                LaunchedEffect(index, loaded) { viewModel.judge(Rating.GOOD, failedChecks = 0, hintsUsed = 0) }
+                ExampleWords(loaded.examples)
+                TraceWon(onContinue = viewModel::next)
             } else if (won) {
-                // La réussite reste à l'écran jusqu'à ce bouton : rien ne passe tout seul.
+                // Ré-enseignement : la réussite reste à l'écran jusqu'à ce bouton, rien ne passe
+                // tout seul, puis le caractère se réécrit de mémoire.
                 TraceWon {
                     stage = DiscoveryStage.FREE
                     // Le rappel commence ici, pas au chargement de la carte : ce qui précède était du

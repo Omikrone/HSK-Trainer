@@ -19,6 +19,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.domain.CharacterVerdict
 import fr.hanzicoach.domain.Meanings
 import fr.hanzicoach.domain.Phase
+import fr.hanzicoach.domain.Rating
 import fr.hanzicoach.domain.teaches
 import fr.hanzicoach.ui.LocalHanziColors
 import fr.hanzicoach.ui.tonedPinyin
@@ -29,10 +30,12 @@ import fr.hanzicoach.ui.tonedPinyin
  * Une fois le mot connu, il n'est **jamais** affiché en chinois avant d'être retrouvé : on donne
  * le sens et la lecture (maquette, écran « Écrire »), la correction redonne tout.
  *
- * Sa découverte, elle, se joue en deux temps comme celle d'un caractère : le mot est d'abord
- * montré et repassé case par case, puis écrit de mémoire. Savoir écrire 一, 点 et 儿 ne dit pas
- * que « un peu » s'écrit 一点儿 : c'est précisément ce que la carte a à apprendre, et le déblocage
- * par les caractères ne fait que garantir qu'aucune case ne sera un caractère neuf.
+ * Sa découverte, elle, le montre : le mot est repassé case par case, sans note ni écriture de
+ * mémoire ce jour-là — le « Retrouver » qui suit de quelques cartes pose la première question.
+ * Un ré-enseignement se joue en deux temps : repasser case par case, puis écrire de mémoire.
+ * Savoir écrire 一, 点 et 儿 ne dit pas que « un peu » s'écrit 一点儿 : c'est précisément ce que
+ * la carte a à apprendre, et le déblocage par les caractères ne fait que garantir qu'aucune case
+ * ne sera un caractère neuf.
  *
  * Rien ne passe tout seul : une case repassée ou écrite juste reste affichée en vert, avec sa
  * coche, jusqu'à « Continuer ». La case suivante ne s'ouvre qu'à ce moment-là.
@@ -158,6 +161,12 @@ internal fun WordCardContent(loaded: WordCard, index: Int, mode: SessionMode, vi
                     hintsUsed = 0,
                     revealed = false
                 )
+            } else if (won && loaded.card.phase == Phase.DISCOVERY && boxIndex + 1 >= size) {
+                // Découverte : le mot repassé jusqu'au bout suffit. Ni écriture de mémoire ni note
+                // ce jour-là — le « Retrouver » de quelques cartes plus loin pose la première
+                // question —, mais la carte est close dès la dernière case réussie.
+                LaunchedEffect(index, loaded) { viewModel.judge(Rating.GOOD, failedChecks = 0, hintsUsed = 0) }
+                TraceWon(onContinue = viewModel::next)
             } else if (won) {
                 TraceWon {
                     if (boxIndex + 1 < size) {

@@ -42,9 +42,11 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [ ] Nouveauté vue 3 fois (Découvrir, Repasser, Retrouver). En cours (choix plus bas) : fait,
   leurres (`799f2da`), `Phase.RECALL`, `Card.recall` (`f6b54a4`), état provisoire de la
   découverte (`ReviewRecorder`, testé), insertion des « Retrouver » (planificateur, budget,
-  reprise de séance, écran du jour, tests), chargement (`RecallCard` dans `SessionViewModel`)
-  et carte (`CardRecall.kt`) ; reste la découverte sans écriture de mémoire ni note (`judge`,
-  cartes caractère, mot, reconnaissance), puis les tests du chargement.
+  reprise de séance, écran du jour, tests), chargement (`RecallCard` dans `SessionViewModel`),
+  carte (`CardRecall.kt`), découverte sans écriture de mémoire ni note (`judge` : notée « bien »
+  pour la forme, hors « % justes », « À revoir » et reprises ; cartes caractère et mot : tracé
+  réussi → « ✓ Bien tracé » → « Continuer » ; reconnaissance : « Continuer » après l'écran qui
+  montre) ; reste les tests du chargement et du `judge` d'une découverte.
 - [ ] Nouveaux exercices : Retrouver, Son (choix), Paires, Phrase en étiquettes.
 - [ ] Choix proches (radical, décomposition, homophones).
 - [ ] FSRS : 1re réponse du jour seulement ; juste et rapide = facile ; étalement ~5 % ; journée à 4 h.

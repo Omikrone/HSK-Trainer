@@ -15,6 +15,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import fr.hanzicoach.domain.Meanings
+import fr.hanzicoach.domain.Phase
+import fr.hanzicoach.domain.Rating
 import fr.hanzicoach.domain.teaches
 import fr.hanzicoach.ui.LocalHanziColors
 import fr.hanzicoach.ui.tonedPinyin
@@ -45,9 +47,9 @@ internal fun RecognitionCardContent(loaded: RecognitionCard, index: Int, mode: S
     var rejected by rememberSaveable(key) { mutableStateOf(emptySet<String>()) }
     var solved by rememberSaveable(key) { mutableStateOf(false) }
     var revealed by rememberSaveable(key) { mutableStateOf(false) }
-    // Une carte qui enseigne se joue en deux temps, comme la découverte d'un tracé : on montre
-    // d'abord, on demande ensuite. Sans ce premier temps, découvrir un caractère par la
-    // reconnaissance revenait à le faire deviner — la carte n'avait jamais rien montré.
+    // Une carte qui enseigne montre d'abord. Sans ce premier temps, découvrir un caractère par
+    // la reconnaissance revenait à le faire deviner — la carte n'avait jamais rien montré. Un
+    // ré-enseignement demande ensuite ; une découverte s'arrête là (le « Retrouver » suit).
     var teaching by rememberSaveable(key) { mutableStateOf(loaded.card.phase.teaches) }
     val answered = solved || revealed
     val colors = LocalHanziColors.current
@@ -79,7 +81,18 @@ internal fun RecognitionCardContent(loaded: RecognitionCard, index: Int, mode: S
                 )
             }
             Button(
-                onClick = { teaching = false; viewModel.restartClock() },
+                onClick = {
+                    if (loaded.card.phase == Phase.DISCOVERY) {
+                        // Découverte : voir suffit ce jour-là, sans question ni note — le
+                        // « Retrouver » de quelques cartes plus loin pose la première. La carte
+                        // est close (le caractère est vu) et la séance avance du même appui.
+                        viewModel.judge(Rating.GOOD, failedChecks = 0, hintsUsed = 0)
+                        viewModel.next()
+                    } else {
+                        teaching = false
+                        viewModel.restartClock()
+                    }
+                },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
             ) { Text("Continuer") }
         } else if (answered) {

@@ -683,15 +683,20 @@ class SessionViewModel(
         // Une reprise rejoue une carte déjà ratée dans la séance : elle ne compte ni dans le
         // « % justes » ni deux fois dans « À revoir ».
         val retry = loaded.card.phase == Phase.RECOVERY
+        // Une découverte (hors phrase) ne pose pas de question : elle montre et fait repasser.
+        // Elle n'a donc ni note — c'est le « Retrouver » qui suit qui donne la première (voir
+        // [ReviewRecorder]) —, ni place dans le « % justes » ou dans « À revoir », ni reprise.
+        val taught = loaded.card.phase == Phase.DISCOVERY && loaded.card.itemType != ItemType.SENTENCE
+        val verdict = if (taught) Rating.GOOD else rating
         // Le même critère que le bandeau de la carte (voir [Conclusion]) : ce que l'écran de fin
         // liste « à revoir » est exactement ce qui a été montré comme tel.
-        val missedNow = rating == Rating.AGAIN || revealed
+        val missedNow = !taught && (verdict == Rating.AGAIN || revealed)
         // Ce que la séance sait d'elle-même change tout de suite, sans attendre l'écriture en
         // base : la carte est faite dès maintenant, et le compte des cartes restantes doit le
         // dire pendant qu'on lit la correction, pas seulement une fois « Continuer » pressé.
         _state.value = current.copy(
-            firstAnswers = current.firstAnswers + if (retry) 0 else 1,
-            firstRight = current.firstRight + if (!retry && !missedNow) 1 else 0,
+            firstAnswers = current.firstAnswers + if (retry || taught) 0 else 1,
+            firstRight = current.firstRight + if (!retry && !taught && !missedNow) 1 else 0,
             retries = current.retries + if (retry) 1 else 0,
             discovered = if (loaded.card.phase == Phase.DISCOVERY) {
                 current.discovered + loaded.card.itemId
@@ -707,7 +712,7 @@ class SessionViewModel(
             // d'être perdue pour la journée — deux fois au plus — et c'est là que la journée
             // recomposée la replace si l'on quitte avant de l'avoir reprise (voir
             // [SessionSplit.blockOf]).
-            plan = if (rating == Rating.AGAIN) {
+            plan = if (verdict == Rating.AGAIN) {
                 planner.requeueFailed(current.plan, loaded.card, current.index)
             } else {
                 current.plan
@@ -717,7 +722,7 @@ class SessionViewModel(
             // l'écriture rende la sienne.
             nextDueAt = null,
             answered = current.answered + 1,
-            correct = current.correct + if (rating != Rating.AGAIN) 1 else 0,
+            correct = current.correct + if (verdict != Rating.AGAIN) 1 else 0,
             secondsSpent = current.secondsSpent + (elapsed / 1000).toInt()
         )
         val recordedIndex = current.index
@@ -736,11 +741,11 @@ class SessionViewModel(
             // Le mode de la séance en cours, pas celui de l'écran : « Encore 5 min » peut lancer
             // une révision libre depuis la séance du jour, et elle ne doit toucher à aucun état.
             if (current.mode.isPractice) {
-                recorder.recordPractice(loaded.card, rating, attempt, Instant.now())
+                recorder.recordPractice(loaded.card, verdict, attempt, Instant.now())
             } else {
                 val next = recorder.record(
                     card = loaded.card,
-                    rating = rating,
+                    rating = verdict,
                     attempt = attempt,
                     level = loaded.level,
                     retention = settings.retention,
