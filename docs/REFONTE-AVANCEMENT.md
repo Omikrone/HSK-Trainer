@@ -19,6 +19,9 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - File en vagues (`SessionWaves`) : nouveautés et révisions mêlées, ouverture sur une nouveauté,
   cartes faciles (Sens, Son) qui coupent les séries de tracés, une carte sûre sur trois, fin sur
   une carte facile ; une séance reprise garde l'ordre du matin. Tests : `SessionWavesTest`.
+- `6d7fb0a` Reprise des erreurs : une carte ratée revient 4 cartes plus loin, deux fois au plus
+  (ensuite, demain) ; même place après une réouverture ; jamais hors de son bloc. Reste la forme
+  plus simple (côté écran).
 
 ## Reste à faire
 
@@ -28,7 +31,7 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [x] Supprimer toute description des tons.
 - [x] Traduction française entre parenthèses après chaque mot en caractères (après la réponse quand elle la donnerait).
 - [x] File en vagues : mélange, jamais deux fois le même exercice d'affilée, au plus 2 difficiles d'affilée, fin facile.
-- [ ] Erreur reprise 3 à 5 cartes plus loin, 2 fois au plus, forme plus simple.
+- [ ] Erreur reprise 3 à 5 cartes plus loin, 2 fois au plus, forme plus simple. (Logique faite, forme plus simple en cours.)
 - [ ] Nouveauté vue 3 fois (Découvrir, Repasser, Retrouver).
 - [ ] Nouveaux exercices : Retrouver, Son (choix), Paires, Phrase en étiquettes.
 - [ ] Choix proches (radical, décomposition, homophones).
@@ -102,7 +105,14 @@ Détails tranchés pendant l'implémentation :
 - « Déjà sûre » = stabilité FSRS d'au moins 7 jours ; dans chaque famille, une carte sur trois
   est prise parmi les sûres (s'il y en a), les autres de la plus fragile à la plus sûre.
 - Fin facile : la carte Sens ou Son la plus sûre du jour, placée après le bloc des phrases à trou
-  (qui reste groupé à la fin pour un seul changement de clavier). Le rattrapage des erreurs reste
-  après elle jusqu'à l'item « Erreur reprise 3 à 5 cartes plus loin ».
+  (qui reste groupé à la fin pour un seul changement de clavier).
 - Blocs : la fin facile appartient à la journée, donc au dernier bloc seulement ; en contrepartie
   chaque bloc reçoit maintenant sa part de nouveautés (avant, le premier bloc les avait toutes).
+- Reprise d'une erreur : 4 places plus loin (3 cartes entre les deux), ou en dernier s'il reste
+  moins de cartes ; 2 reprises au plus par carte et par jour, une 3e erreur attend demain (FSRS
+  la reprogramme déjà). Une reprise ratée revient à son tour, avec le même écart.
+- Réouverture : les reprises dues sont recomposées d'après l'ordre des réponses du jour, à la même
+  place que dans la séance quittée. Une reprise compte au prix de la carte ratée.
+- Blocs : seules les cartes prévues comptent pour la limite d'un bloc. Une reprise qui tombe après
+  la limite revient à la fin du bloc ; un bloc dont le travail prévu est fini n'est pas terminé
+  tant qu'il doit des reprises.
