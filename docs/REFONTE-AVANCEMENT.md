@@ -14,6 +14,8 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
   (français), « Continuer » manuel), étiquette d'exercice, aucune description des tons.
 - `e90a494` Écriture : tracé réussi visible (cadre vert, caractère en vert, coche) jusqu'à
   « Continuer », bouton « Indice », tutoiement, plus aucun passage automatique.
+- `3ad1f49` Séance : « Arrêter la séance ? Rien n'est perdu. », écran de fin (durée, cartes,
+  % justes, nouveaux, reprises, « À revoir »), « Encore 5 min », minutes restantes en haut.
 
 ## Reste à faire
 
@@ -28,8 +30,8 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [ ] Nouveaux exercices : Retrouver, Son (choix), Paires, Phrase en étiquettes.
 - [ ] Choix proches (radical, décomposition, homophones).
 - [ ] FSRS : 1re réponse du jour seulement ; juste et rapide = facile ; étalement ~5 % ; journée à 4 h.
-- [ ] Quitter : « Arrêter la séance ? Rien n'est perdu. »
-- [ ] Écran de fin : durée, cartes, à revoir.
+- [x] Quitter : « Arrêter la séance ? Rien n'est perdu. »
+- [x] Écran de fin : durée, cartes, à revoir.
 
 ### Étape 2 : les écrans
 - [ ] Onglets Aujourd'hui · Lexique · Progrès · Réglages.
@@ -70,3 +72,19 @@ Détails tranchés pendant l'implémentation :
 - La pratique du modèle après une erreur garde son effacement automatique (ce n'est pas une
   réussite à valider).
 - Phrase à compléter : « Pas encore : N caractère(s) attendu(s). »
+- Quitter : la croix et le retour ouvrent la feuille « Arrêter la séance ? » seulement quand une
+  carte est affichée (pendant le chargement et sur l'écran de fin, on sort directement).
+  « Arrêter » montre le bilan s'il y a au moins une carte faite (titre « Séance arrêtée »),
+  sinon sort.
+- Barre du haut : progression + « ≈ N min » restantes (coût estimé des cartes) ; cachée sur
+  l'écran de fin.
+- Écran de fin : « % justes » sur les premières réponses (hors reprises d'erreur), « – » s'il
+  n'y en a pas ; « nouveaux » = objets découverts ; « reprises » = erreurs rejouées ; singulier
+  et pluriel ; chiffres montrés seulement si au moins une carte a été faite ; durée en secondes
+  sous la minute. Lignes « À revoir » sans lien vers la fiche (pas encore de fiche refaite).
+- Pas de ligne « Demain · N cartes » : la calculer passe par une fonction qui écrit en base.
+- « Encore 5 min » : reprend le reste du jour, 5 min au plus (une carte au moins) ; journée
+  finie, 5 min de révision libre en mode entraînement (ni FSRS ni calendrier touchés). Les
+  chiffres du bilan repartent de zéro. Caché quand une révision libre n'a rien trouvé.
+- Blocs (encore réglables jusqu'à l'étape 2) : bilan minimal « Bloc N sur M fait », « Reste ≈ X
+  min aujourd'hui. » et « Bloc suivant » à la place de « Encore 5 min ».
