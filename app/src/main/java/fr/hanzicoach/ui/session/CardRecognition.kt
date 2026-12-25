@@ -20,7 +20,8 @@ import fr.hanzicoach.ui.LocalHanziColors
 import fr.hanzicoach.ui.tonedPinyin
 
 /**
- * Une carte « Sens » : le caractère ou le mot est montré, son sens est à désigner parmi quatre.
+ * Une carte « Sens » : le caractère ou le mot est montré, son sens est à désigner parmi quatre
+ * (deux pour une reprise).
  *
  * C'est la carte la plus courte de la séance, et c'est voulu. Elle sert surtout à vérifier les
  * déclarations du triage, qui se comptent par centaines : les faire toutes écrire de mémoire
@@ -33,6 +34,10 @@ import fr.hanzicoach.ui.tonedPinyin
  * d'éliminer fait partie de ce qu'on apprend, et chaque erreur rend la carte plus difficile
  * (voir [Conclusion]). Le sens n'est jamais écrit à côté du caractère avant la réponse : il la
  * donnerait. Il paraît dans le panneau de correction.
+ *
+ * Quand il ne reste plus que la bonne réponse, la carte s'arrête sur « À revoir » : l'appui qui
+ * restait ne mesurait plus rien. Sur une reprise à deux choix, c'est ce qui fait d'une erreur un
+ * échec, et non une réussite « après une erreur ».
  */
 @Composable
 internal fun RecognitionCardContent(loaded: RecognitionCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
@@ -98,7 +103,13 @@ internal fun RecognitionCardContent(loaded: RecognitionCard, index: Int, mode: S
                     row.forEach { option ->
                         val wrong = option in rejected
                         OutlinedButton(
-                            onClick = { if (option == loaded.answer) solved = true else rejected = rejected + option },
+                            onClick = {
+                                if (option == loaded.answer) solved = true
+                                else {
+                                    rejected = rejected + option
+                                    if (loaded.options.size - rejected.size <= 1) revealed = true
+                                }
+                            },
                             enabled = !wrong,
                             modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 54.dp),
                             shape = RoundedCornerShape(14.dp)

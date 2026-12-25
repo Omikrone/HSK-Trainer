@@ -13,6 +13,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -24,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.domain.CharacterValidator
 import fr.hanzicoach.domain.CharacterVerdict
+import fr.hanzicoach.domain.DailySessionPlanner
 import fr.hanzicoach.domain.ItemType
 import fr.hanzicoach.domain.Phase
 import fr.hanzicoach.domain.Rating
@@ -214,15 +221,16 @@ internal fun CardTitle(text: String) = Text(
 
 /**
  * L'étiquette de l'exercice, en haut de la carte : un mot, une couleur par exercice (maquette).
- * Une reprise — erreur qui revient, ou objet réappris depuis le début — porte l'ambre, pour qu'on
- * ne la prenne pas pour une répétition sans raison.
+ * Une reprise — erreur qui revient, ou objet réappris depuis le début — porte le rouge et un bord
+ * pointillé, pour qu'on ne la prenne pas pour une répétition sans raison.
  */
 @Composable
 internal fun PhaseLabel(card: fr.hanzicoach.domain.Card) {
     val colors = LocalHanziColors.current
+    val reprise = card.phase == Phase.RECOVERY || card.phase == Phase.RELEARNING
     val (label, color) = when (card.phase) {
         Phase.DISCOVERY -> "Découvrir" to colors.discover
-        Phase.RECOVERY, Phase.RELEARNING -> "Reprise" to colors.amber
+        Phase.RECOVERY, Phase.RELEARNING -> "Reprise" to colors.red
         Phase.VERIFICATION, Phase.REVIEW, Phase.PRACTICE -> when (card.skill) {
             Skill.RECOGNITION -> "Sens" to colors.meaning
             Skill.TONE -> "Pinyin" to colors.sound
@@ -230,7 +238,22 @@ internal fun PhaseLabel(card: fr.hanzicoach.domain.Card) {
             Skill.CLOZE -> "Phrase" to colors.sentence
         }
     }
-    Surface(shape = RoundedCornerShape(14.dp), color = colors.tint(color)) {
+    // Le pointillé se trace par-dessus le fond : dessiné dessous, le fond teinté le recouvrait.
+    val dashed = if (!reprise) Modifier else Modifier.drawWithContent {
+        drawContent()
+        val width = 1.5.dp.toPx()
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(width / 2, width / 2),
+            size = Size(size.width - width, size.height - width),
+            cornerRadius = CornerRadius(14.dp.toPx() - width / 2),
+            style = Stroke(
+                width = width,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))
+            )
+        )
+    }
+    Surface(modifier = dashed, shape = RoundedCornerShape(14.dp), color = colors.tint(color)) {
         Text(
             label,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
@@ -419,10 +442,14 @@ internal fun Conclusion(
     }
 
     val later = when {
-        // Une carte ratée revient dans la séance (rattrapage), en révision libre aussi.
-        rating == Rating.AGAIN -> "↻ plus loin dans la séance"
+        // Une carte ratée revient dans la séance (reprise), en révision libre aussi — deux fois
+        // au plus : la reprise ratée qui épuise ce compte attend demain (voir
+        // [DailySessionPlanner.requeueFailed]).
+        rating == Rating.AGAIN && loaded.card.retry < DailySessionPlanner.MAX_RECOVERIES ->
+            "↻ plus loin dans la séance"
         // En révision libre, annoncer une échéance serait mentir : rien n'est replanifié.
         practice -> "Entraînement : calendrier inchangé"
+        rating == Rating.AGAIN -> "↻ demain"
         // Le temps que l'écriture rende l'échéance. Une ligne vide plutôt qu'un chiffre
         // provisoire : celui d'avant serait faux, et un « … » clignoterait à chaque carte.
         days == null -> ""

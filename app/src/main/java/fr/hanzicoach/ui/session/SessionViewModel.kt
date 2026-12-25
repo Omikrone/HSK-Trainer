@@ -451,7 +451,7 @@ class SessionViewModel(
             .map(Meanings::option)
             .filter { it.isNotBlank() && it != answer }
             .distinct()
-            .take(RECOGNITION_OPTIONS - 1)
+            .take(rivalsFor(card))
         if (answer.isBlank() || rivals.isEmpty()) return null
         // Les exemples ne sont relevés que lorsqu'ils servent, c'est-à-dire quand la carte
         // enseigne : une révision les afficherait sans que personne ne les lise, et le catalogue
@@ -465,7 +465,7 @@ class SessionViewModel(
     }
 
     /**
-     * Un mot dont le sens est à retrouver parmi quatre.
+     * Un mot dont le sens est à retrouver parmi quatre (deux pour une reprise).
      *
      * C'est la carte des mots que le programme ne fait pas tracer, faute d'en demander tous les
      * caractères à l'écrit : leur carte de production ferait écrire des caractères que
@@ -479,7 +479,7 @@ class SessionViewModel(
             .map(Meanings::option)
             .filter { it.isNotBlank() && it != answer }
             .distinct()
-            .take(RECOGNITION_OPTIONS - 1)
+            .take(rivalsFor(card))
         if (answer.isBlank() || rivals.isEmpty()) return null
         return RecognitionCard(
             card, word.hanzi, word.pinyin, (rivals + answer).shuffled(), answer, word.level,
@@ -704,6 +704,20 @@ class SessionViewModel(
          * note « à revoir » qu'il en déduit décrit alors exactement ce qui s'est passé.
          */
         private const val RECOGNITION_OPTIONS = 4
+
+        /**
+         * Propositions d'une reprise : la bonne et un seul leurre.
+         *
+         * La reprise repose plus simplement ce qui vient d'être manqué : il s'agit de voir si le
+         * sens est revenu après la correction, pas de rejouer la même épreuve. Une erreur ne
+         * laisse alors que la bonne réponse, et la carte s'arrête là (voir
+         * [RecognitionCardContent]) : un second appui ne mesurerait plus rien.
+         */
+        private const val RECOVERY_OPTIONS = 2
+
+        /** Les leurres à poser à côté de la bonne réponse : un pour une reprise, trois sinon. */
+        private fun rivalsFor(card: Card): Int =
+            (if (card.phase == Phase.RECOVERY) RECOVERY_OPTIONS else RECOGNITION_OPTIONS) - 1
 
         /** Budget d'« Encore 5 min », en secondes. */
         private const val MORE_SECONDS = 300
