@@ -49,6 +49,12 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - `ec015db` Facile = juste, sans aide et plus rapide que le seuil de l'exercice, en révision
   seulement (`GradeEstimator.fastMillis`) ; la correction l'annonce : « Rapide → facile ».
   Tests : `GradeEstimatorTest` (fichier `StrokeValidatorTest.kt`), non compilés.
+- `1af96c2` Son parmi quatre et Phrase en étiquettes : un ton encore fragile (stabilité < 3 j)
+  se choisit parmi quatre lectures (carte « Son »), consolidé il se tape (« Pinyin ») ; une
+  phrase se complète en touchant un mot parmi quatre à la découverte et tant qu'elle n'est pas
+  acquise (< 21 j), au clavier ensuite. Tests : `PinyinDistractorTest`, `GradeEstimatorTest`
+  (fichier `StrokeValidatorTest.kt`), non compilés. Le message du commit dit « la reprise du
+  mardi » : lire « la reprise d'une séance interrompue ».
 
 ## Reste à faire
 
@@ -60,7 +66,7 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [x] File en vagues : mélange, jamais deux fois le même exercice d'affilée, au plus 2 difficiles d'affilée, fin facile.
 - [x] Erreur reprise 3 à 5 cartes plus loin, 2 fois au plus, forme plus simple. Hors calendrier : une reprise n'est plus notée dans FSRS.
 - [x] Nouveauté vue 3 fois (Découvrir, Repasser, Retrouver). Tests écrits, non compilés.
-- [ ] Nouveaux exercices : ~~Retrouver~~ (fait), Son (choix), Paires, Phrase en étiquettes.
+- [ ] Nouveaux exercices : ~~Retrouver~~, ~~Son (choix)~~, ~~Phrase en étiquettes~~ (faits), Paires.
 - [ ] Choix proches (radical, décomposition, homophones).
 - [x] FSRS : 1re réponse du jour seulement ; juste et rapide = facile ; étalement ~5 % ; journée à 4 h. Tests écrits, non compilés.
 - [x] Quitter : « Arrêter la séance ? Rien n'est perdu. »
@@ -220,3 +226,19 @@ Détails tranchés pendant l'implémentation :
   baisse jamais la note, la vitesse ne rachète aucune erreur. Pas de « facile » à la
   vérification (c'est la 1re note : environ 8 jours au lieu de 2 sur une seule réponse), à la
   découverte, au « Retrouver », au ré-enseignement ni en reprise.
+- Son parmi quatre : tant que la stabilité du ton est sous 3 jours, la carte propose quatre
+  lectures (la bonne et jusqu'à trois autres qui n'en diffèrent que par le ton d'une syllabe ;
+  sans leurre possible, comme `le`, le clavier), au-delà le pinyin se tape. Les tons semés au
+  premier lancement (3 jours) commencent donc au clavier. Lectures sans couleur ni
+  icône de ton. Titre « Quel ton ? » (choix) ou « Quel pinyin ? » (clavier), étiquette « Son »
+  ou « Pinyin ». « Je ne sais pas » reste. La reprise garde ses deux choix. Coût inchangé.
+- Phrase en étiquettes : à la découverte d'une phrase et tant qu'elle n'est pas acquise
+  (< 21 j), le trou se complète en touchant un mot parmi quatre (les autres : même longueur,
+  niveau au plus celui de la phrase) ; ensuite au clavier. Faute de mot rival, le clavier. Un
+  rival peut convenir à la phrase : « C'était juste » le rattrape. Pas d'explication ni de
+  traduction par étiquette. Les phrases restent groupées en fin de séance. Coût inchangé.
+- Choix (son et phrase) : une option fausse se barre et se grise ; quand il ne reste que la
+  bonne, la carte se termine sur « À revoir ». 0 erreur → juste (facile si rapide), 1 ou 2 →
+  difficile, 3 → à revoir. « C'était juste » s'offre après une erreur, jamais après
+  « À revoir ». Seuils de « facile » : 4 s pour le son, 7 s pour la phrase, estimés.
+  Non compilé.
