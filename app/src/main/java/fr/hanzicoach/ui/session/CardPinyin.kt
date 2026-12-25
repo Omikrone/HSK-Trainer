@@ -13,6 +13,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -20,21 +21,26 @@ import fr.hanzicoach.domain.Meanings
 import fr.hanzicoach.domain.PinyinCheck
 import fr.hanzicoach.domain.PinyinFormatter
 import fr.hanzicoach.domain.PinyinVerdict
+import fr.hanzicoach.ui.LocalHanziColors
 import fr.hanzicoach.ui.toneColor
 
 /**
- * Une carte de prononciation : l'objet est montré, sa lecture est à taper.
+ * Une carte de prononciation : l'objet est montré, sa lecture est à trouver.
  *
  * Le sens français suit l'objet entre parenthèses, comme partout dans l'application : il ne donne
  * pas la lecture, et un mot chinois sans sa traduction n'apprend rien (maquette, carte « Son »).
  *
- * Un accent manqué reçoit son propre message (« Presque »). C'est l'erreur la plus fréquente et la
- * plus corrigeable : dire « pas encore » à qui a écrit `wai3` pour `wài` cacherait qu'il n'y avait
- * qu'un chiffre à changer. Aucun message ne décrit les tons : l'accent et la couleur suffisent.
+ * Tant que le ton est fragile, la lecture se touche parmi quatre qui ne diffèrent que par l'accent :
+ * c'est la carte « Son » (voir [PinyinCard.choices]). Une lecture refusée reste à sa place, barrée
+ * en rouge, et l'on choisit parmi les autres ; quand il ne reste que la bonne, la carte s'arrête sur
+ * « À revoir ». Les lectures restent sans couleur : c'est l'accent qu'on regarde. En reprise, il
+ * n'y en a que deux, la bonne et la même au ton près : un appui faux est un échec, comme sur la
+ * carte « Sens » à deux choix.
  *
- * En reprise, la lecture ne se tape plus : deux lectures sont proposées, la bonne et la même au ton
- * près (voir [PinyinCard.choices]). Un appui suffit, comme sur la carte « Sens » à deux choix, et un
- * appui faux est un échec. Les lectures restent sans couleur : c'est l'accent qu'on regarde.
+ * Une fois le ton consolidé, la lecture se tape : c'est la carte « Pinyin ». Un accent manqué y
+ * reçoit son propre message (« Presque »). C'est l'erreur la plus fréquente et la plus corrigeable :
+ * dire « pas encore » à qui a écrit `wai3` pour `wài` cacherait qu'il n'y avait qu'un chiffre à
+ * changer. Aucun message ne décrit les tons : l'accent et la couleur suffisent.
  */
 @Composable
 internal fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
@@ -50,13 +56,18 @@ internal fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode
     var revealed by rememberSaveable(key) { mutableStateOf(false) }
     // La lecture a été trouvée au moins une fois, le ton fût-il resté faux : c'est ce qui empêche
     // la carte de retomber à « à revoir » quand elle se termine par un abandon ou par un essai de
-    // trop (voir [Attempt.readingFound]).
+    // trop (voir [Attempt.readingFound]). Au clavier seulement : parmi des choix, les lettres sont
+    // données, les trouver ne prouve rien.
     var readingFound by rememberSaveable(key) { mutableStateOf(false) }
+    // Les lectures proposées déjà refusées : elles restent affichées, barrées, mais ne se touchent
+    // plus. Ce sont des lectures et non des positions, car l'ordre des choix n'est pas conservé.
+    var rejected by rememberSaveable(key) { mutableStateOf(emptySet<String>()) }
     // La correction ne connaît que les lectures du catalogue : celle qu'elle refuse à tort se
     // rattrape à la main, comme un tracé refusé à tort.
     var overridden by rememberSaveable(key) { mutableStateOf(false) }
     val solved = verdict == PinyinVerdict.Correct || overridden
     val answered = solved || revealed
+    val colors = LocalHanziColors.current
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -64,7 +75,8 @@ internal fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         PhaseLabel(loaded.card)
-        if (!answered) CardTitle("Quel pinyin ?")
+        // Les lectures proposées ont toutes les mêmes lettres : la question ne porte que sur le ton.
+        if (!answered) CardTitle(if (loaded.choices.isNotEmpty()) "Quel ton ?" else "Quel pinyin ?")
         Text(loaded.hanzi, fontSize = 56.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
         val gloss = Meanings.first(loaded.meanings)
         if (!answered && gloss.isNotBlank()) Text(
@@ -89,7 +101,7 @@ internal fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode
                 readingFound = readingFound
             )
         } else if (loaded.choices.isNotEmpty()) {
-            // Les deux lectures ont les mêmes lettres : côte à côte si elles tiennent sur une
+            // Les lectures ont les mêmes lettres : deux par rangée si elles tiennent sur une
             // demi-largeur, l'une sous l'autre sinon. Une syllabe coupée en deux se lirait mal.
             val perRow = if (loaded.choices.all { PinyinFormatter.display(it).length <= CHOICES_SIDE_BY_SIDE_MAX_LENGTH }) 2 else 1
             loaded.choices.chunked(perRow).forEach { row ->
@@ -98,25 +110,44 @@ internal fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     row.forEach { choice ->
+                        val wrong = choice in rejected
                         OutlinedButton(
                             onClick = {
                                 if (PinyinCheck.check(loaded.readings, choice, loaded.hanzi) == PinyinVerdict.Correct) {
                                     verdict = PinyinVerdict.Correct
-                                    readingFound = true
                                 } else {
+                                    // Un appui faux compte comme un essai refusé, non comme un
+                                    // accent manqué : toutes les lectures ont les mêmes lettres,
+                                    // l'accent est la seule chose demandée.
+                                    rejected = rejected + choice
+                                    attempts++
                                     // Il ne reste que la bonne réponse : l'appui suivant ne
                                     // mesurerait plus rien, la carte s'arrête sur « À revoir ».
-                                    attempts++
-                                    revealed = true
+                                    if (loaded.choices.count { it !in rejected } <= 1) revealed = true
                                 }
                             },
+                            enabled = !wrong,
                             modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 54.dp),
                             shape = RoundedCornerShape(14.dp)
                         ) {
-                            Text(PinyinFormatter.display(choice), fontSize = 22.sp, textAlign = TextAlign.Center)
+                            Text(
+                                PinyinFormatter.display(choice),
+                                fontSize = 22.sp,
+                                textAlign = TextAlign.Center,
+                                color = if (wrong) colors.red else LocalContentColor.current,
+                                textDecoration = if (wrong) TextDecoration.LineThrough else null
+                            )
                         }
                     }
+                    if (row.size < perRow) Spacer(Modifier.weight(1f))
                 }
+            }
+            // Le catalogue peut ignorer une lecture juste (un ton neutre facultatif, l'autre
+            // lecture d'un caractère qui en a deux) : la refuser à tort se rattrape à la main.
+            if (rejected.isNotEmpty()) OverrideButton {
+                rejected = emptySet()
+                attempts = 0
+                overridden = true
             }
             TextButton({ revealed = true }) { Text("Je ne sais pas") }
         } else {
@@ -203,7 +234,7 @@ private fun TonePad(onTone: (Int) -> Unit) = Row(
 private val TONE_KEYS = listOf("ā", "á", "ǎ", "à", "a")
 
 /**
- * Longueur au-delà de laquelle deux lectures en reprise passent l'une sous l'autre : à 22 sp,
- * une demi-largeur de téléphone tient environ huit lettres (« báitiān » oui, « zhōngguórén » non).
+ * Longueur au-delà de laquelle les lectures proposées passent l'une sous l'autre : à 22 sp, une
+ * demi-largeur de téléphone tient environ huit lettres (« báitiān » oui, « zhōngguórén » non).
  */
 private const val CHOICES_SIDE_BY_SIDE_MAX_LENGTH = 8

@@ -289,4 +289,32 @@ class GradeEstimatorTest {
             assertEquals(skill.name, GradeEstimator.fastMillis(skill, 1), GradeEstimator.fastMillis(skill, 0))
         }
     }
+
+    @Test
+    fun `a reply touched among proposals has nothing left to type`() {
+        // Un ton choisi parmi quatre se fait d'un toucher, comme un sens, quelle que soit la longueur.
+        assertEquals(
+            GradeEstimator.fastMillis(Skill.RECOGNITION, 1),
+            GradeEstimator.fastMillis(Skill.TONE, 3, choices = true)
+        )
+        assertTrue(
+            GradeEstimator.fastMillis(Skill.TONE, 1, choices = true) < GradeEstimator.fastMillis(Skill.TONE, 1)
+        )
+        // La phrase se lit toujours en entier : seul le mot à taper devient un toucher.
+        assertEquals(
+            GradeEstimator.fastMillis(Skill.CLOZE, 1, choices = true),
+            GradeEstimator.fastMillis(Skill.CLOZE, 3, choices = true)
+        )
+        assertTrue(
+            GradeEstimator.fastMillis(Skill.CLOZE, 3, choices = true) < GradeEstimator.fastMillis(Skill.CLOZE, 3)
+        )
+        // Les exercices qui n'ont jamais de propositions gardent leur seuil.
+        for (skill in listOf(Skill.RECOGNITION, Skill.WRITING, Skill.WORD_PRODUCTION)) {
+            assertEquals(
+                skill.name,
+                GradeEstimator.fastMillis(skill, 10),
+                GradeEstimator.fastMillis(skill, 10, choices = true)
+            )
+        }
+    }
 }

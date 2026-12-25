@@ -50,7 +50,14 @@ data class Card(
      * Cette reprise rejoue un « Retrouver » raté : elle garde ce format (toucher le bon caractère),
      * à deux choix. Faux pour toute autre carte.
      */
-    val recall: Boolean = false
+    val recall: Boolean = false,
+    /**
+     * La réponse se touche parmi quatre au lieu de se taper : le ton d'un objet encore fragile,
+     * le mot d'une phrase qu'on découvre ou qu'on ne maîtrise pas encore (voir
+     * [DailySessionPlanner.asksChoice]). Faux pour toute autre carte, et pour les reprises et
+     * les « Retrouver », qui ont chacun leur forme.
+     */
+    val choices: Boolean = false
 ) {
     /** La carte demande de retrouver l'objet d'après son sens, au premier passage ou en reprise. */
     val asksRecall: Boolean get() = phase == Phase.RECALL || recall
@@ -375,7 +382,11 @@ class DailySessionPlanner(
                 // reste de la part de découverte.
                 withinShare(
                     discovered.filter { it.itemType == ItemType.SENTENCE } +
-                        newSentences.map { Card(it.id, ItemType.SENTENCE, Skill.CLOZE, Phase.DISCOVERY, CardCost.CLOZE) },
+                        newSentences.map {
+                            // Une phrase nouvelle se complète en touchant le mot parmi quatre :
+                            // personne ne le tape avant de l'avoir jamais vu à cette place.
+                            Card(it.id, ItemType.SENTENCE, Skill.CLOZE, Phase.DISCOVERY, CardCost.CLOZE, choices = true)
+                        },
                     sentenceBudget
                 )
             ),
@@ -463,7 +474,7 @@ class DailySessionPlanner(
                 if (sentenceSpent + cost > sentenceBudget) continue
                 sentenceSpent += cost
             }
-            cards += Card(state.itemId, state.itemType, state.skill, Phase.REVIEW, cost)
+            cards += Card(state.itemId, state.itemType, state.skill, Phase.REVIEW, cost, choices = asksChoice(state))
             scheduled += state.itemId
             remaining -= cost
             if (remaining <= 0) break
@@ -630,7 +641,7 @@ class DailySessionPlanner(
      * chaque journée, comme tout le reste de l'application.
      *
      * Les phrases à trou finissent la séance comme dans la séance du jour, et pour la même
-     * raison : elles se répondent au clavier chinois, qu'Android ne sait pas basculer par
+     * raison : maîtrisées, elles se répondent au clavier chinois, qu'Android ne sait pas basculer par
      * programme. Le choix des cartes, lui, reste fait sur la seule fragilité — le regroupement
      * n'est qu'un ordre de présentation.
      */
@@ -647,7 +658,7 @@ class DailySessionPlanner(
         for (state in input.states.sortedWith(order)) {
             val cost = CardCost.review(state.skill)
             if (remaining < cost) continue
-            cards += Card(state.itemId, state.itemType, state.skill, Phase.PRACTICE, cost)
+            cards += Card(state.itemId, state.itemType, state.skill, Phase.PRACTICE, cost, choices = asksChoice(state))
             remaining -= cost
         }
         val (cloze, rest) = cards.partition { it.skill == Skill.CLOZE }
@@ -665,6 +676,10 @@ class DailySessionPlanner(
      * Un « Retrouver » raté revient sous la même forme : la carte garde [Card.recall], si bien
      * que la nouveauté se cherche encore parmi ses voisines au lieu de passer à un exercice
      * qu'elle n'a pas encore abordé.
+     *
+     * Une carte à quatre choix ([Card.choices]) revient, elle, sous la forme de toute reprise :
+     * deux choix seulement. C'est aussi celle que [owedRecovery] lui redonne quand la séance se
+     * recompose, et une reprise doit rester la même carte d'une recomposition à l'autre.
      */
     fun requeueFailed(plan: SessionPlan, failed: Card, at: Int): SessionPlan {
         if (failed.retry >= MAX_RECOVERIES) return plan
@@ -672,7 +687,9 @@ class DailySessionPlanner(
         val cards = plan.cards.toMutableList()
         cards.add(
             place,
-            failed.copy(phase = Phase.RECOVERY, retry = failed.retry + 1, recall = failed.asksRecall)
+            failed.copy(
+                phase = Phase.RECOVERY, retry = failed.retry + 1, recall = failed.asksRecall, choices = false
+            )
         )
         return SessionPlan(cards)
     }
@@ -791,6 +808,22 @@ class DailySessionPlanner(
         Card(itemId, itemType, skill, Phase.RECALL, CardCost.RECOGNITION)
 
     /**
+     * La révision se répond en touchant parmi quatre plutôt qu'en tapant : ce sont les étapes de
+     * la refonte (docs/REFONTE.md). Le ton se choisit tant que l'objet est fragile — moins de
+     * [LearningState.FRAGILE_STABILITY_DAYS] de stabilité —, puis se tape. Le mot d'une phrase se
+     * choisit tant qu'elle n'est pas maîtrisée ([LearningState.isMastered]), puis se tape au
+     * clavier chinois. Les autres compétences se tracent ou se reconnaissent déjà d'un geste.
+     *
+     * L'étape se lit sur l'état d'avant la réponse, qui ne bouge pas tant que la carte n'est pas
+     * jouée : la séance recomposée redonne la même carte, sous la même forme.
+     */
+    private fun asksChoice(state: LearningState): Boolean = when (state.skill) {
+        Skill.TONE -> state.stabilityDays < LearningState.FRAGILE_STABILITY_DAYS
+        Skill.CLOZE -> !state.isMastered
+        else -> false
+    }
+
+    /**
      * Ordonne la journée pour l'apprentissage et rend ce qu'il en reste : les cartes tracées ou
      * reconnues en vagues, nouveautés et révisions mêlées (voir [SessionWaves]), puis les phrases à
      * trou et une carte facile pour finir. Les rattrapages n'y sont pas : ils se glissent ensuite à
@@ -807,8 +840,8 @@ class DailySessionPlanner(
         // ce qui les suit. Elles comptent pourtant dans les vagues, qui leur gardent leurs places.
         val isPlayed = IdentityHashMap<Card, Unit>().apply { played.forEach { put(it, Unit) } }
         val pending = cards.filterNot { isPlayed.containsKey(it) }
-        // Les phrases à trou sortent des vagues : elles se répondent au clavier chinois quand tout
-        // le reste se trace au doigt, et Android ne permet pas de changer d'IME par programme. Les
+        // Les phrases à trou sortent des vagues : maîtrisées, elles se répondent au clavier chinois
+        // quand tout le reste se trace au doigt, et Android ne permet pas de changer d'IME par programme. Les
         // grouper en fin de séance impose un seul changement de clavier, à un moment prévisible,
         // au lieu d'un toutes les trois cartes.
         val (cloze, waved) = pending.partition { it.skill == Skill.CLOZE }

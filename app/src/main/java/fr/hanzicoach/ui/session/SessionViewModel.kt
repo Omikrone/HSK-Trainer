@@ -153,8 +153,9 @@ data class WordCard(
  * juste. `strokeCount` vaut le nombre de caractères montrés : la note déduite y rapporte les
  * erreurs, une réponse tapée n'ayant pas de traits à compter.
  *
- * `choices` sert à la reprise : deux lectures à choisir, la bonne et la même au ton près (voir
- * [PinyinDistractor]). Vide, la lecture se tape comme d'habitude.
+ * `choices` porte les lectures à toucher au lieu de taper, la bonne et la même au ton près (voir
+ * [PinyinDistractor]) : quatre tant que l'objet est fragile (« Son », [Card.choices]), deux en
+ * reprise. Vide, la lecture se tape comme d'habitude.
  */
 data class PinyinCard(
     override val card: Card,
@@ -168,7 +169,7 @@ data class PinyinCard(
 }
 
 /**
- * Une phrase authentique dont un mot est masqué, à saisir au clavier.
+ * Une phrase authentique dont un mot est masqué, à toucher parmi d'autres ou à saisir au clavier.
  *
  * `strokeCount` vaut le nombre de caractères attendus et non un nombre de traits : c'est à lui
  * que [GradeEstimator] rapporte les erreurs, une réponse au clavier n'ayant pas de traits à
@@ -185,8 +186,9 @@ data class ClozeCard(
     val answerPinyin: String = "",
     val answerMeaning: String = "",
     /**
-     * En reprise, le bon mot et un leurre de même longueur, à toucher au lieu de taper ; vide
-     * sinon, ou quand le catalogue n'a pas de leurre à proposer.
+     * Le bon mot et des leurres de même longueur, à toucher au lieu de taper : quatre étiquettes
+     * tant que la phrase n'est pas maîtrisée ([Card.choices]), deux en reprise. Vide pour une
+     * phrase maîtrisée, qui se tape, ou quand le catalogue n'a pas de leurre à proposer.
      */
     val choices: List<String> = emptyList()
 ) : LoadedCard {
@@ -610,8 +612,9 @@ class SessionViewModel(
      * qui pour 的, 了 ou 行 n'est pas celle qu'on emploie. Un caractère sans entrée de vocabulaire
      * à lui seul — 乐, 觉 — retombe sur la sienne, faute de mieux.
      *
-     * En reprise, la carte propose deux lectures au lieu de faire taper : la forme est plus simple
-     * qu'au premier passage, comme pour le sens.
+     * Tant que l'objet est fragile, la lecture se choisit parmi quatre au lieu de se taper (« Son »,
+     * [Card.choices]) ; en reprise, parmi deux : la forme est plus simple qu'au premier passage,
+     * comme pour le sens. Sans leurre possible, la carte garde le clavier.
      */
     private suspend fun loadPinyin(card: Card): PinyinCard? {
         val loaded = when (card.itemType) {
@@ -632,8 +635,12 @@ class SessionViewModel(
             // n'étant amorcée que par l'écriture d'un caractère ou d'un mot.
             ItemType.SENTENCE -> null
         } ?: return null
-        if (card.phase != Phase.RECOVERY) return loaded
-        return loaded.copy(choices = PinyinDistractor.choices(loaded.readings, loaded.hanzi))
+        val count = when {
+            card.phase == Phase.RECOVERY -> RECOVERY_OPTIONS
+            card.choices -> SOUND_OPTIONS
+            else -> return loaded
+        }
+        return loaded.copy(choices = PinyinDistractor.choices(loaded.readings, loaded.hanzi, count))
     }
 
     private suspend fun loadSentence(card: Card): ClozeCard? {
@@ -649,14 +656,21 @@ class SessionViewModel(
             answerPinyin = word?.pinyin.orEmpty(),
             answerMeaning = word?.let { Meanings.first(it.meanings) }.orEmpty()
         )
-        if (card.phase != Phase.RECOVERY) return loaded
-        // Reprise : deux mots à toucher plutôt qu'un à taper. Sans leurre, la carte garde le
-        // clavier plutôt que de disparaître.
+        // Étiquettes à toucher plutôt qu'un mot à taper : quatre tant que la phrase n'est pas
+        // maîtrisée, deux en reprise. Sans leurre, la carte garde le clavier plutôt que de
+        // disparaître.
+        val count = when {
+            card.phase == Phase.RECOVERY -> RECOVERY_OPTIONS
+            card.choices -> BLANK_OPTIONS
+            else -> return loaded
+        }
         val answer = AnswerNormalizer.chinese(loaded.answer)
-        val rival = catalog.rivalBlankWords(sentence.level, loaded.answer.length, loaded.answer, BLANK_RIVALS)
-            .firstOrNull { AnswerNormalizer.chinese(it) != answer }
-            ?: return loaded
-        return loaded.copy(choices = listOf(loaded.answer, rival).shuffled())
+        val rivals = catalog.rivalBlankWords(sentence.level, loaded.answer.length, loaded.answer, BLANK_RIVALS)
+            .filter { AnswerNormalizer.chinese(it) != answer }
+            .distinctBy(AnswerNormalizer::chinese)
+            .take(count - 1)
+        if (rivals.isEmpty()) return loaded
+        return loaded.copy(choices = (listOf(loaded.answer) + rivals).shuffled())
     }
 
     /**
@@ -803,7 +817,11 @@ class SessionViewModel(
             GradeEstimator.fastMillis(
                 skill = loaded.card.skill,
                 size = loaded.strokeCount,
-                parts = (loaded as? WordCard)?.boxes?.size ?: 1
+                parts = (loaded as? WordCard)?.boxes?.size ?: 1,
+                // Ce qui est montré compte, et non ce que le planificateur demandait : faute de
+                // propositions, la carte retombe au clavier et le seuil avec elle.
+                choices = (loaded as? PinyinCard)?.choices?.isNotEmpty() == true ||
+                    (loaded as? ClozeCard)?.choices?.isNotEmpty() == true
             )
         } else null
         return GradeEstimator.estimate(
@@ -847,10 +865,19 @@ class SessionViewModel(
             (if (card.phase == Phase.RECOVERY) RECOVERY_OPTIONS else RECOGNITION_OPTIONS) - 1
 
         /**
-         * Mots tirés pour le leurre d'une phrase à trou reprise. Un seul sert ; les autres
-         * couvrent le cas où le premier ne se distinguerait pas du bon mot.
+         * Lectures d'une carte « Son », la bonne comprise : quatre, comme pour le sens. Un mot
+         * court peut en avoir moins — `hǎo` n'a que trois autres tons (voir [PinyinDistractor]).
          */
-        private const val BLANK_RIVALS = 4
+        private const val SOUND_OPTIONS = 4
+
+        /** Étiquettes d'une phrase à trou pas encore maîtrisée, le bon mot compris. */
+        private const val BLANK_OPTIONS = 4
+
+        /**
+         * Mots tirés pour les leurres d'une phrase à trou. Trois servent au plus ; les autres
+         * couvrent le cas où un tirage ne se distinguerait pas du bon mot ou d'un autre leurre.
+         */
+        private const val BLANK_RIVALS = 6
 
         /** Budget d'« Encore 5 min », en secondes. */
         private const val MORE_SECONDS = 300

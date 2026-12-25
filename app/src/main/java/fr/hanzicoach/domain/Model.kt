@@ -11,11 +11,12 @@ import java.time.Instant
  * à taper du français, dont les gloses issues de CFDict sont trop approximatives pour être
  * exigées au caractère près.
  *
- * [CLOZE] porte sur une phrase dont un mot est masqué, à retrouver au clavier. C'est la seule
- * compétence qui ne se trace pas, et la seule qui enseigne les particules : 的, 了, 吗 n'ont
- * aucun sens autonome à gloser, mais une phrase à trou les place exactement là où leur emploi se
- * décide. Comme Android ne permet pas de basculer le clavier par programme, ces cartes sont
- * regroupées en fin de séance, pour n'imposer qu'un seul changement de clavier.
+ * [CLOZE] porte sur une phrase dont un mot est masqué, à toucher parmi quatre tant que la phrase
+ * n'est pas maîtrisée, à taper au clavier ensuite. C'est la seule compétence qui ne se trace pas,
+ * et la seule qui enseigne les particules : 的, 了, 吗 n'ont aucun sens autonome à gloser, mais une
+ * phrase à trou les place exactement là où leur emploi se décide. Comme Android ne permet pas de
+ * basculer le clavier par programme, ces cartes sont regroupées en fin de séance, pour n'imposer
+ * qu'un seul changement de clavier.
  */
 enum class Skill { RECOGNITION, WRITING, TONE, WORD_PRODUCTION, CLOZE }
 
@@ -191,6 +192,14 @@ data class LearningState(
 
         /** Une semaine de stabilité : l'objet tient, sans être encore acquis. */
         const val SOLID_STABILITY_DAYS = 7.0
+
+        /**
+         * En dessous de trois jours de stabilité, l'objet est encore fragile : on le reconnaît
+         * parmi d'autres plutôt que de le produire. Ce sont les trois étapes de la refonte
+         * (docs/REFONTE.md) : fragile sous trois jours, en cours jusqu'à [MASTERED_STABILITY_DAYS],
+         * solide au-delà.
+         */
+        const val FRAGILE_STABILITY_DAYS = 3.0
 
         /**
          * En dessous de deux oublis, ce n'est pas encore une difficulté : c'est l'apprentissage.

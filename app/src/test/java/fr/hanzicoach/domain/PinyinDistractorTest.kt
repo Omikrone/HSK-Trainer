@@ -86,5 +86,34 @@ class PinyinDistractorTest {
     fun `without a decoy there is nothing to choose`() {
         assertEquals(emptyList<String>(), PinyinDistractor.choices(listOf("le", "liǎo")))
         assertEquals(emptyList<String>(), PinyinDistractor.choices(emptyList()))
+        assertEquals(emptyList<String>(), PinyinDistractor.choices(listOf("ma"), count = 4))
+    }
+
+    @Test
+    fun `four choices are distinct readings with the same letters`() {
+        for (seed in seeds) {
+            val choices = PinyinDistractor.choices(listOf("báitiān"), count = 4, random = Random(seed))
+            assertEquals(4, choices.size)
+            assertEquals(4, choices.toSet().size)
+            assertTrue("báitiān" in choices)
+            assertTrue(choices.all { letters(it) == "baitian" })
+        }
+    }
+
+    @Test
+    fun `a short word offers only the tones it has`() {
+        for (seed in seeds) {
+            val choices = PinyinDistractor.choices(listOf("hǎo", "hào"), "好", count = 4, random = Random(seed))
+            assertEquals(setOf("hǎo", "hāo", "háo"), choices.toSet())
+        }
+    }
+
+    @Test
+    fun `four choices never offer the sandhi as wrong`() {
+        for (seed in seeds) {
+            val choices = PinyinDistractor.choices(listOf("nǐhǎo"), "你好", count = 4, random = Random(seed))
+            assertTrue("nǐhǎo" in choices)
+            assertTrue("níhǎo" !in choices)
+        }
     }
 }

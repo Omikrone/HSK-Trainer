@@ -235,7 +235,8 @@ internal fun PhaseLabel(card: fr.hanzicoach.domain.Card) {
         Phase.RECOVERY, Phase.RELEARNING -> "Reprise" to colors.red
         Phase.VERIFICATION, Phase.REVIEW, Phase.PRACTICE -> when (card.skill) {
             Skill.RECOGNITION -> "Sens" to colors.meaning
-            Skill.TONE -> "Pinyin" to colors.sound
+            // Choisie parmi quatre, la lecture est un « Son » ; tapée, c'est un « Pinyin ».
+            Skill.TONE -> (if (card.choices) "Son" else "Pinyin") to colors.sound
             Skill.WRITING, Skill.WORD_PRODUCTION -> "Écrire" to colors.write
             Skill.CLOZE -> "Phrase" to colors.sentence
         }

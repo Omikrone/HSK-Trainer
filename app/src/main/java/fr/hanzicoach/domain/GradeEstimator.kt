@@ -127,16 +127,20 @@ object GradeEstimator {
      * taper — et, pour un mot écrit, ses [parts], le nombre de cases, chacune close par un
      * « Continuer ». Les valeurs sont volontairement sévères : elles visent la réponse qui ne
      * demande aucune recherche, pas la réponse simplement sans faute.
+     *
+     * Quand la réponse se touche parmi des propositions ([choices] : le ton encore fragile, la
+     * phrase pas encore maîtrisée), il n'y a plus rien à taper. Le ton se choisit alors d'un geste,
+     * comme un sens ; la phrase se lit toujours en entier, puis un seul toucher la complète.
      */
-    fun fastMillis(skill: Skill, size: Int, parts: Int = 1): Long {
+    fun fastMillis(skill: Skill, size: Int, parts: Int = 1, choices: Boolean = false): Long {
         val n = size.coerceAtLeast(1)
         return when (skill) {
             Skill.RECOGNITION -> RECOGNITION_FAST
-            Skill.TONE -> TONE_BASE + TONE_PER_CHAR * n
+            Skill.TONE -> if (choices) RECOGNITION_FAST else TONE_BASE + TONE_PER_CHAR * n
             Skill.WRITING -> WRITING_BASE + PER_STROKE * n
             Skill.WORD_PRODUCTION ->
                 WRITING_BASE + PER_STROKE * n + PER_EXTRA_BOX * (parts.coerceAtLeast(1) - 1)
-            Skill.CLOZE -> CLOZE_BASE + CLOZE_PER_CHAR * n
+            Skill.CLOZE -> CLOZE_BASE + CLOZE_PER_CHAR * (if (choices) 1 else n)
         }
     }
 

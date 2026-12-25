@@ -4,7 +4,8 @@ import java.text.Normalizer
 import kotlin.random.Random
 
 /**
- * Une lecture presque juste, à opposer à la bonne quand une carte de son revient en reprise.
+ * Une lecture presque juste, à opposer à la bonne quand une carte de son se répond en touchant :
+ * en reprise, ou tant que l'objet est encore fragile.
  *
  * Elle ne diffère que par le ton d'une syllabe : c'est l'erreur qu'on fait vraiment, les lettres
  * étant le plus souvent retenues avant le ton. Un leurre aux lettres différentes se reconnaîtrait
@@ -53,7 +54,35 @@ object PinyinDistractor {
         accepted: List<String> = listOf(reading),
         hanzi: String = "",
         random: Random = Random.Default
-    ): String? {
+    ): String? = candidatesOf(reading, accepted, hanzi).randomOrNull(random)
+
+    /**
+     * Les lectures à proposer, dans un ordre tiré au sort : la première lecture juste et jusqu'à
+     * `count - 1` leurres, tous différents. Vide quand il n'y a aucun leurre — la carte garde alors
+     * la saisie. Un mot court peut en avoir moins que demandé : `hǎo` n'a que trois autres tons, et
+     * moins encore quand l'un d'eux est une autre lecture du caractère.
+     *
+     * Les autres lectures d'un caractère polyphonique ne servent pas de modèle : un leurre tiré de
+     * la seconde lecture de 了 interrogerait sur une lecture qu'on n'a pas montrée.
+     *
+     * @param count le nombre de lectures voulu, la juste comprise : deux en reprise, quatre pour
+     *   un objet encore fragile.
+     */
+    fun choices(
+        accepted: List<String>,
+        hanzi: String = "",
+        count: Int = 2,
+        random: Random = Random.Default
+    ): List<String> {
+        val first = accepted.firstOrNull()?.split('/')?.first()?.trim().orEmpty()
+        val right = Normalizer.normalize(first, Normalizer.Form.NFC)
+        val wrong = candidatesOf(right, accepted, hanzi).shuffled(random).take((count - 1).coerceAtLeast(0))
+        if (wrong.isEmpty()) return emptyList()
+        return (listOf(right) + wrong).shuffled(random)
+    }
+
+    /** Tous les leurres possibles de [reading], sans doublon ; vide s'il n'y en a aucun. */
+    private fun candidatesOf(reading: String, accepted: List<String>, hanzi: String): List<String> {
         val model = Normalizer.normalize(reading.split('/').first().trim(), Normalizer.Form.NFC)
         val slots = slotsOf(model)
         val candidates = slots.flatMapIndexed { position, slot ->
@@ -64,21 +93,6 @@ object PinyinDistractor {
         }
         return candidates.distinct()
             .filter { PinyinCheck.check(accepted, it, hanzi) != PinyinVerdict.Correct }
-            .randomOrNull(random)
-    }
-
-    /**
-     * Les deux lectures à proposer, dans un ordre tiré au sort : la première lecture juste et son
-     * leurre. Vide quand il n'y a pas de leurre — la carte garde alors la saisie.
-     *
-     * Les autres lectures d'un caractère polyphonique ne servent pas de modèle : un leurre tiré de
-     * la seconde lecture de 了 interrogerait sur une lecture qu'on n'a pas montrée.
-     */
-    fun choices(accepted: List<String>, hanzi: String = "", random: Random = Random.Default): List<String> {
-        val first = accepted.firstOrNull()?.split('/')?.first()?.trim().orEmpty()
-        val right = Normalizer.normalize(first, Normalizer.Form.NFC)
-        val wrong = of(right, accepted, hanzi, random) ?: return emptyList()
-        return listOf(right, wrong).shuffled(random)
     }
 
     private fun slotsOf(reading: String): List<Slot> {
