@@ -25,6 +25,8 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
   « Reprise » rouge à bord pointillé ; « ↻ demain » quand les deux reprises sont épuisées.
 - `4b51792` Reprise, forme plus simple pour « Son » : deux lectures à choisir, la bonne et la
   même au ton près (`PinyinDistractor`). Tests : `PinyinDistractorTest`.
+- `14a168b` Reprise, forme plus simple pour « Phrase à trou » : deux mots à toucher, le bon et
+  un leurre de même longueur (`rivalBlankWords`), plus de clavier à changer.
 
 ## Reste à faire
 
@@ -34,7 +36,7 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [x] Supprimer toute description des tons.
 - [x] Traduction française entre parenthèses après chaque mot en caractères (après la réponse quand elle la donnerait).
 - [x] File en vagues : mélange, jamais deux fois le même exercice d'affilée, au plus 2 difficiles d'affilée, fin facile.
-- [ ] Erreur reprise 3 à 5 cartes plus loin, 2 fois au plus, forme plus simple. (Logique faite ; forme plus simple faite pour Sens et Son ; restent Phrase à trou, Écrire caractère et Écrire mot.)
+- [ ] Erreur reprise 3 à 5 cartes plus loin, 2 fois au plus, forme plus simple. (Logique faite ; forme plus simple faite pour Sens, Son et Phrase à trou ; restent Écrire caractère et Écrire mot : modèle à repasser.)
 - [ ] Nouveauté vue 3 fois (Découvrir, Repasser, Retrouver).
 - [ ] Nouveaux exercices : Retrouver, Son (choix), Paires, Phrase en étiquettes.
 - [ ] Choix proches (radical, décomposition, homophones).
@@ -130,3 +132,8 @@ Détails tranchés pendant l'implémentation :
   modèle est la première lecture. Lectures sans couleur, sans « C'était juste ». Côte à côte
   jusqu'à 8 lettres, l'une sous l'autre au-delà. Sans leurre possible (« le », « ma » : ton
   neutre seulement), la carte garde la saisie.
+- Reprise « Phrase à trou » : deux mots à toucher au lieu du clavier. Le leurre a la même
+  longueur que le bon mot (la taille du trou ne trahit rien), un niveau au plus égal à celui de
+  la phrase, et il est glossable (une particule irait souvent dans la phrase elle aussi). Tiré au
+  hasard ; la traduction française départage un leurre qui irait aussi. Un appui faux arrête la
+  carte sur « À revoir », sans « C'était juste ». Sans leurre, la carte garde le clavier.
