@@ -100,8 +100,8 @@ fun ModelPractice(glyphs: List<PracticeGlyph>, modifier: Modifier = Modifier) {
             textAlign = TextAlign.Center
         )
         Text(
-            if (round == 0) "Repassez-le autant de fois que vous voulez : rien ici n'est noté."
-            else "Repassé $round fois — rien de tout cela n'est noté.",
+            if (round == 0) "Repasse-le autant que tu veux : rien n'est noté."
+            else "Repassé $round fois : rien n'est noté.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center

@@ -1,22 +1,32 @@
 package fr.hanzicoach.ui.session
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.domain.CharacterValidator
 import fr.hanzicoach.domain.CharacterVerdict
 import fr.hanzicoach.domain.ItemType
 import fr.hanzicoach.domain.Phase
+import fr.hanzicoach.domain.Meanings
 import fr.hanzicoach.domain.Rating
+import fr.hanzicoach.domain.Skill
 import fr.hanzicoach.domain.StrokeVerdict
 import fr.hanzicoach.ui.LocalHanziColors
+import fr.hanzicoach.ui.tonedPinyin
 
 /**
  * Les deux temps d'une carte de découverte, enchaînés sans intervention : on repasse sur le
@@ -43,6 +53,10 @@ internal enum class DiscoveryStage { TRACE, FREE }
  *
  * `onVerdict(null)` annonce un tracé effacé : il n'y a plus rien à juger, et le rattrapage —
  * qui ne s'offre qu'après un refus — se retire avec lui.
+ *
+ * « Indice » (maquette) fait paraître le modèle en filigrane. Il n'est offert que tant que le
+ * modèle n'est pas déjà là, et l'appelant le compte comme une aide : la carte vaudra au mieux
+ * « difficile ».
  */
 @Composable
 internal fun FreeWriteControls(
@@ -51,21 +65,28 @@ internal fun FreeWriteControls(
     verdict: CharacterVerdict?,
     modelGiven: Boolean,
     onVerdict: (CharacterVerdict?) -> Unit,
-    onOverride: () -> Unit
+    onOverride: () -> Unit,
+    onHint: (() -> Unit)? = null
 ) {
     val medians = remember(mediansJson) { parseMedians(mediansJson) }
     val validator = remember { CharacterValidator() }
 
     FreeWriteStatus(verdict, writing.strokes.size, modelGiven)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(
+    // Trois gestes courts sur une ligne : l'intitulé long d'avant (« Effacer le dernier trait »)
+    // poussait « Tout effacer » sur deux lignes dès qu'un téléphone était étroit.
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(
             onClick = { writing.undo(); onVerdict(null) },
             enabled = !writing.isEmpty
-        ) { Text("Effacer le dernier trait") }
+        ) { Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = "Effacer le dernier trait") }
         TextButton(
             onClick = { writing.clear(); onVerdict(null) },
             enabled = !writing.isEmpty
-        ) { Text("Tout effacer") }
+        ) { Text("Effacer") }
+        if (onHint != null && !modelGiven) TextButton(onClick = onHint) { Text("Indice") }
     }
     Button(
         onClick = { onVerdict(validator.validate(medians, writing.strokes.toList())) },
@@ -89,24 +110,42 @@ internal fun Instruction(text: String) = Text(
     color = MaterialTheme.colorScheme.onSurfaceVariant
 )
 
+/** La question de la carte, en deux ou trois mots : « Quel sens ? », « Complète »… (maquette). */
+@Composable
+internal fun CardTitle(text: String) = Text(
+    text,
+    fontSize = 19.sp,
+    fontWeight = FontWeight.ExtraBold,
+    textAlign = TextAlign.Center
+)
+
+/**
+ * L'étiquette de l'exercice, en haut de la carte : un mot, une couleur par exercice (maquette).
+ * Une reprise — erreur qui revient, ou objet réappris depuis le début — porte l'ambre, pour qu'on
+ * ne la prenne pas pour une répétition sans raison.
+ */
 @Composable
 internal fun PhaseLabel(card: fr.hanzicoach.domain.Card) {
-    val (label, container) = when (card.phase) {
-        Phase.DISCOVERY -> when (card.itemType) {
-            ItemType.WORD -> "Nouveau mot"
-            ItemType.SENTENCE -> "Nouvelle phrase"
-            ItemType.CHARACTER -> "Nouveau caractère"
-        } to MaterialTheme.colorScheme.primaryContainer
-        Phase.VERIFICATION -> "À confirmer" to MaterialTheme.colorScheme.tertiaryContainer
-        Phase.REVIEW -> "Révision" to MaterialTheme.colorScheme.secondaryContainer
-        Phase.RECOVERY -> "On y revient" to MaterialTheme.colorScheme.errorContainer
-        Phase.PRACTICE -> "Révision libre" to MaterialTheme.colorScheme.surfaceVariant
-        // Le bandeau dit ce qui se passe, et ce qui se passe est inhabituel : la carte remontre
-        // le modèle d'un objet déjà rencontré. Sans cette annonce, on croit à une erreur — « je
-        // le connais, pourquoi me le remontre-t-on ? » — là où c'est justement l'inverse.
-        Phase.RELEARNING -> "On reprend depuis le début" to MaterialTheme.colorScheme.tertiaryContainer
+    val colors = LocalHanziColors.current
+    val (label, color) = when (card.phase) {
+        Phase.DISCOVERY -> "Découvrir" to colors.discover
+        Phase.RECOVERY, Phase.RELEARNING -> "Reprise" to colors.amber
+        Phase.VERIFICATION, Phase.REVIEW, Phase.PRACTICE -> when (card.skill) {
+            Skill.RECOGNITION -> "Sens" to colors.meaning
+            Skill.TONE -> "Pinyin" to colors.sound
+            Skill.WRITING, Skill.WORD_PRODUCTION -> "Écrire" to colors.write
+            Skill.CLOZE -> "Phrase" to colors.sentence
+        }
     }
-    AssistChip(onClick = {}, label = { Text(label) }, colors = AssistChipDefaults.assistChipColors(containerColor = container))
+    Surface(shape = RoundedCornerShape(14.dp), color = colors.tint(color)) {
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = color
+        )
+    }
 }
 
 /**
@@ -123,12 +162,11 @@ internal fun FreeWriteStatus(verdict: CharacterVerdict?, drawnStrokes: Int, mode
         // l'application quand c'est le découpage qui diffère : 出 s'écrit officiellement en cinq
         // traits, et beaucoup l'écrivent en six sans jamais savoir d'où vient le désaccord.
         is CharacterVerdict.WrongStrokeCount ->
-            "Vous avez tracé ${verdict.drawn} trait(s) ; le tracé officiel de ce caractère " +
-                "en compte ${verdict.expected}."
+            "${verdict.drawn} trait(s) tracé(s) ; le tracé officiel en compte ${verdict.expected}."
         is CharacterVerdict.Rejected -> if (verdict.misplacedStrokes > 0)
-            "Pas encore : ${verdict.misplacedStrokes} trait(s) tombent à côté du modèle."
-        else "Pas encore : l'ensemble ne ressemble pas assez au modèle."
-        else -> if (drawnStrokes == 0) "" else "$drawnStrokes trait(s) tracé(s)"
+            "Pas encore : ${verdict.misplacedStrokes} trait(s) à côté."
+        else "Pas encore : trop loin du modèle."
+        else -> if (drawnStrokes == 0) "" else "$drawnStrokes trait(s)"
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (message.isNotEmpty()) Text(
@@ -136,10 +174,7 @@ internal fun FreeWriteStatus(verdict: CharacterVerdict?, drawnStrokes: Int, mode
             color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
-        Instruction(
-            if (modelGiven) "Le modèle est de nouveau là : repassez dessus, puis vérifiez."
-            else "Écrivez le caractère en entier, à votre rythme, puis vérifiez."
-        )
+        if (modelGiven) Instruction("Repasse sur le modèle, puis vérifie.")
     }
 }
 
@@ -151,7 +186,7 @@ internal fun FreeWriteStatus(verdict: CharacterVerdict?, drawnStrokes: Int, mode
  * correction du pinyin ne connaît que les lectures du catalogue ; les gloses françaises de la
  * carte de reconnaissance viennent d'un dictionnaire, si bien que deux propositions disent
  * parfois la même chose ; et une phrase à trou accepte un seul mot là où la langue en accepte
- * deux. Sans porte de sortie, il ne reste qu'à s'accuser d'un « Je ne me souviens plus » qui
+ * deux. Sans porte de sortie, il ne reste qu'à s'accuser d'un « Je ne sais pas » qui
  * replanifie au plus tôt une carte qu'on savait. Elle est donc offerte par toutes les cartes,
  * et non par les seules cartes d'écriture.
  *
@@ -160,12 +195,12 @@ internal fun FreeWriteStatus(verdict: CharacterVerdict?, drawnStrokes: Int, mode
  */
 @Composable
 internal fun OverrideButton(onOverride: () -> Unit) =
-    TextButton(onOverride) { Text("C'était juste — valider quand même") }
+    TextButton(onOverride) { Text("C'était juste") }
 
 /** Rappel de ce que le rattrapage a fait, pour qu'une note clémente ne surprenne pas. */
 @Composable
 internal fun OverrideNote() = Text(
-    "Validé à la main : la carte compte comme une réussite exacte, sans échec ni indice.",
+    "Validé à la main.",
     style = MaterialTheme.typography.bodySmall,
     color = MaterialTheme.colorScheme.tertiary,
     textAlign = TextAlign.Center
@@ -182,12 +217,12 @@ internal fun OverrideNote() = Text(
 internal fun AcceptedNote(verdict: CharacterVerdict?) {
     val accepted = verdict as? CharacterVerdict.Accepted ?: return
     val notes = buildList {
-        if (accepted.orderErrors > 0) add("l'ordre des traits n'était pas celui du modèle")
-        if (accepted.reversedStrokes > 0) add("${accepted.reversedStrokes} trait(s) tracé(s) à l'envers")
+        if (accepted.orderErrors > 0) add("ordre des traits différent du modèle")
+        if (accepted.reversedStrokes > 0) add("${accepted.reversedStrokes} trait(s) à l'envers")
     }
     if (notes.isEmpty()) return
     Text(
-        "Caractère reconnu, mais ${notes.joinToString(" et ")}.",
+        "Reconnu, mais ${notes.joinToString(" et ")}.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.tertiary,
         textAlign = TextAlign.Center
@@ -203,9 +238,9 @@ internal fun VerdictMessage(verdict: StrokeVerdict?, progress: StrokeProgress) {
         null, StrokeVerdict.Accepted ->
             if (progress.isComplete) "Caractère complet"
             else "Trait ${progress.strokeIndex + 1} sur ${progress.total}"
-        StrokeVerdict.WrongDirection -> "Ce trait se trace dans l'autre sens"
+        StrokeVerdict.WrongDirection -> "Dans l'autre sens"
         is StrokeVerdict.WrongOrder -> "Bon trait, mais il vient plus tard"
-        StrokeVerdict.TooFar -> "Pas tout à fait — regardez le point de départ"
+        StrokeVerdict.TooFar -> "Pas tout à fait : pars du point orange"
     }
     val color = if (verdict == null || verdict == StrokeVerdict.Accepted)
         MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
@@ -213,15 +248,17 @@ internal fun VerdictMessage(verdict: StrokeVerdict?, progress: StrokeProgress) {
 }
 
 /**
- * Fin de carte : ce qui s'est passé, et le bouton qui fait avancer.
+ * Fin de carte : le panneau de correction, puis « Continuer ».
  *
- * La note FSRS n'est plus demandée. La V1 posait « Vous en souveniez-vous ? » et proposait
- * quatre boutons alors qu'elle venait de mesurer, trait par trait, la réponse à sa propre
- * question : traits ratés, indices consommés, temps passé. Elle est maintenant déduite.
+ * Le panneau dit « ✓ Juste » ou « À revoir », redonne la réponse — caractères, pinyin et
+ * (français) — puis, d'une ligne chacun, pourquoi la carte compte comme difficile et quand elle
+ * revient. La note FSRS n'est pas demandée : elle est déduite de ce que la carte a mesuré
+ * (essais ratés, indices, aide).
  *
- * La carte est enregistrée dès que cette conclusion paraît, et non au moment où « Continuer » est
- * pressé : ce bouton ne fait qu'avancer. Ce qui est fait est fait — quitter la séance sur une
- * correction affichée ne doit pas effacer la carte qu'on vient de travailler.
+ * La carte est enregistrée dès que ce panneau paraît, et non au moment où « Continuer » est
+ * pressé : ce bouton ne fait qu'avancer, et rien n'avance sans lui. Ce qui est fait est fait —
+ * quitter la séance sur une correction affichée ne doit pas effacer la carte qu'on vient de
+ * travailler.
  */
 @Composable
 internal fun Conclusion(
@@ -239,7 +276,7 @@ internal fun Conclusion(
     failedChecks: Int,
     hintsUsed: Int,
     revealed: Boolean,
-    /** Essais où seul le ton manquait : ils comptent pour moitié (voir [Attempt.toneSlips]). */
+    /** Essais presque justes, où seul l'accent manquait : ils comptent pour moitié (voir [Attempt.toneSlips]). */
     toneSlips: Int = 0,
     /** Les syllabes ont été trouvées : la carte ne descend pas plus bas (voir [Attempt.readingFound]). */
     readingFound: Boolean = false
@@ -248,31 +285,43 @@ internal fun Conclusion(
         viewModel.deducedRating(failedChecks, hintsUsed, revealed, toneSlips, readingFound)
     }
     LaunchedEffect(index, loaded, rating) { viewModel.judge(rating, failedChecks, hintsUsed, toneSlips) }
-    val subject = when (loaded.card.itemType) {
-        ItemType.WORD -> "le mot"
-        ItemType.SENTENCE -> "la phrase"
-        ItemType.CHARACTER -> "le caractère"
+    val colors = LocalHanziColors.current
+    // « À revoir » dès que la réponse a été donnée, même quand la carte garde la moitié du
+    // point (syllabes trouvées) : l'utilisateur n'a pas trouvé seul.
+    val missed = rating == Rating.AGAIN || revealed
+    val accent = if (missed) colors.red else colors.jade
+
+    // La réponse, pour toutes les cartes : caractères, pinyin, (français). Pour une phrase à
+    // trous, c'est le mot masqué : son sens n'est montré qu'ici, il aurait donné la réponse.
+    val (hanzi, reading, french) = when (loaded) {
+        is CharacterCard -> Triple(loaded.detail.glyph, loaded.detail.pinyin, Meanings.first(loaded.detail.meanings))
+        is RecognitionCard -> Triple(loaded.glyph, loaded.pinyin, loaded.answer)
+        is WordCard -> Triple(loaded.hanzi, loaded.pinyin, Meanings.first(loaded.meanings))
+        is PinyinCard -> Triple(loaded.hanzi, loaded.readings.joinToString(" / "), Meanings.first(loaded.meanings))
+        is ClozeCard -> Triple(loaded.answer, loaded.answerPinyin, loaded.answerMeaning)
     }
-    val (message, color) = when (rating) {
-        Rating.AGAIN -> "À revoir — ${subject} revient avant la fin de la séance." to MaterialTheme.colorScheme.error
-        // La note « difficile » ne se mérite plus que par de l'aide prise ou un essai manqué :
-        // la lenteur ne compte plus, faute de mesurer la mémoire plutôt que la situation. Le ton
-        // manqué a son propre mot : parler d'aide devant une lecture trouvée seul serait faux, et
-        // c'est la seule façon de voir que la moitié du point a bien été comptée.
-        Rating.HARD -> when {
-            // Renoncer sur un ton qu'on n'a pas retrouvé n'est pas tout oublier : les syllabes
-            // étaient là, et elles sont la moitié de ce que la carte demande.
-            readingFound && (revealed || failedChecks > 0) ->
-                "Syllabes trouvées, ton manqué — la moitié du point est gardée."
-            toneSlips > 0 && failedChecks == 0 && hintsUsed == 0 ->
-                "Lecture juste, ton manqué — la moitié du point est gardée."
-            else -> "Retrouvé, mais avec de l'aide."
-        } to MaterialTheme.colorScheme.tertiary
-        Rating.GOOD -> "${subject.replaceFirstChar { it.uppercase() }} est juste, du premier coup." to LocalHanziColors.current.jade
-        // Plus jamais déduit : cette note ne se gagnait que par la vitesse. Le cas reste écrit
-        // parce qu'une carte peut être relue depuis une sauvegarde qui en porte encore.
-        Rating.EASY -> "Sans la moindre hésitation." to LocalHanziColors.current.jade
+    val tonedReading = tonedPinyin(reading)
+    val answerLine = buildAnnotatedString {
+        withStyle(SpanStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold)) { append(hanzi) }
+        if (reading.isNotBlank()) {
+            append("  ")
+            append(tonedReading)
+        }
+        if (french.isNotBlank()) append("  ($french)")
     }
+
+    // Pourquoi « difficile » : la note ne se mérite plus que par de l'aide prise ou un essai
+    // manqué, la lenteur ne compte pas. Une lecture presque juste (syllabes trouvées) a son
+    // propre mot : parler d'aide devant elle serait faux.
+    val why = when {
+        rating != Rating.HARD -> null
+        toneSlips > 0 || readingFound -> "Presque → difficile"
+        failedChecks == 1 -> "Après une erreur → difficile"
+        failedChecks > 1 -> "Après $failedChecks erreurs → difficile"
+        hintsUsed > 0 -> "Avec indice → difficile"
+        else -> "Avec aide → difficile"
+    }
+
     // L'échéance annoncée est celle qui vient d'être **écrite**, et non une simulation refaite
     // ici : reconstruire un état FSRS neuf pour l'occasion promettait un ou deux jours à des
     // cartes replanifiées à trois semaines. Elle arrive avec l'écriture, d'où le temps — bref —
@@ -282,29 +331,48 @@ internal fun Conclusion(
         java.time.Duration.between(java.time.Instant.now(), it).toDays().coerceAtLeast(1)
     }
 
-    Column(
-        Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Text(message, color = color, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        Text(
-            when {
-                // En révision libre, annoncer une échéance serait mentir : rien n'est replanifié.
-                practice -> "Entraînement : votre calendrier de révision reste inchangé"
-                // Le temps que l'écriture rende l'échéance. Une ligne vide plutôt qu'un chiffre
-                // provisoire : celui d'avant serait faux, et un « … » clignoterait à chaque carte.
-                days == null -> ""
-                days >= 60 -> "Prochaine révision dans ${days / 30} mois"
-                days >= 30 -> "Prochaine révision dans un mois"
-                else -> "Prochaine révision dans $days j"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    val later = when {
+        // Une carte ratée revient dans la séance (rattrapage), en révision libre aussi.
+        rating == Rating.AGAIN -> "↻ plus loin dans la séance"
+        // En révision libre, annoncer une échéance serait mentir : rien n'est replanifié.
+        practice -> "Entraînement : calendrier inchangé"
+        // Le temps que l'écriture rende l'échéance. Une ligne vide plutôt qu'un chiffre
+        // provisoire : celui d'avant serait faux, et un « … » clignoterait à chaque carte.
+        days == null -> ""
+        days <= 1L -> "↻ demain"
+        days < 30L -> "↻ dans $days jours"
+        days < 60L -> "↻ dans un mois"
+        else -> "↻ dans ${days / 30} mois"
+    }
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            color = if (missed) colors.redSoft else colors.jadeSoft
+        ) {
+            Column(
+                Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    if (missed) "À revoir" else "✓ Juste",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = accent
+                )
+                Text(answerLine, style = MaterialTheme.typography.bodyLarge)
+                if (why != null) {
+                    Text(why, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (later.isNotEmpty()) {
+                    Text(later, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
         Button(
             onClick = viewModel::next,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
         ) {
             Text("Continuer")
         }

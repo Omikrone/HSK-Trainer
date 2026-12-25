@@ -19,19 +19,17 @@ import fr.hanzicoach.domain.Meanings
 import fr.hanzicoach.domain.PinyinCheck
 import fr.hanzicoach.domain.PinyinFormatter
 import fr.hanzicoach.domain.PinyinVerdict
-import fr.hanzicoach.ui.LocalHanziColors
 import fr.hanzicoach.ui.toneColor
 
 /**
  * Une carte de prononciation : l'objet est montré, sa lecture est à taper.
  *
- * Le sens français n'est pas affiché tant qu'on cherche. Il ne sert à rien pour répondre — la
- * question porte sur le son, pas sur la traduction — mais il donnerait la moitié d'un rappel
- * qu'on ne demande pas ici, et brouillerait ce que la carte mesure.
+ * Le sens français suit l'objet entre parenthèses, comme partout dans l'application : il ne donne
+ * pas la lecture, et un mot chinois sans sa traduction n'apprend rien (maquette, carte « Son »).
  *
- * Un ton manqué reçoit son propre message. C'est l'erreur la plus fréquente et la plus
- * corrigeable : dire « ce n'est pas la lecture attendue » à qui a écrit `wai3` pour `wài`
- * cacherait qu'il n'y avait qu'un chiffre à changer.
+ * Un accent manqué reçoit son propre message (« Presque »). C'est l'erreur la plus fréquente et la
+ * plus corrigeable : dire « pas encore » à qui a écrit `wai3` pour `wài` cacherait qu'il n'y avait
+ * qu'un chiffre à changer. Aucun message ne décrit les tons : l'accent et la couleur suffisent.
  */
 @Composable
 internal fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode, viewModel: SessionViewModel) {
@@ -61,20 +59,18 @@ internal fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         PhaseLabel(loaded.card)
-        AssistChip({}, { Text("Prononciation") })
+        if (!answered) CardTitle("Quel pinyin ?")
         Text(loaded.hanzi, fontSize = 56.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        val gloss = Meanings.first(loaded.meanings)
+        if (!answered && gloss.isNotBlank()) Text(
+            "($gloss)",
+            style = MaterialTheme.typography.bodyLarge,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         if (answered) {
-            Text(
-                loaded.readings.joinToString(" ou ") { PinyinFormatter.display(it) },
-                style = MaterialTheme.typography.headlineSmall,
-                color = if (solved) LocalHanziColors.current.jade else MaterialTheme.colorScheme.error
-            )
-            Text(
-                Meanings.summary(loaded.meanings),
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center
-            )
+            // La lecture et le sens sont redonnés par le panneau de correction : rien à répéter ici.
             if (overridden) OverrideNote()
             Conclusion(
                 loaded = loaded,
@@ -91,17 +87,15 @@ internal fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode
             OutlinedTextField(
                 value = typed,
                 onValueChange = { typed = it; verdict = null },
-                label = { Text("Prononciation") },
+                label = { Text("Pinyin") },
                 singleLine = true,
                 isError = verdict != null,
                 supportingText = {
                     Text(
                         when (verdict) {
-                            PinyinVerdict.WrongTone ->
-                                "Les syllabes sont bonnes — c'est le ton qui ne va pas. " +
-                                    "La moitié du point est gardée."
-                            PinyinVerdict.Wrong -> "Ce n'est pas la lecture attendue."
-                            else -> "Tapez la syllabe, puis touchez son ton. Le chiffre reste accepté : wai4 vaut wài."
+                            PinyinVerdict.WrongTone -> "Presque : l'accent n'est pas le bon."
+                            PinyinVerdict.Wrong -> "Pas encore."
+                            else -> "Tape, puis touche l'accent. wai4 = wài."
                         }
                     )
                 },
@@ -135,7 +129,7 @@ internal fun PinyinCardContent(loaded: PinyinCard, index: Int, mode: SessionMode
                 toneSlips = 0
                 overridden = true
             }
-            TextButton({ revealed = true }) { Text("Je ne me souviens plus") }
+            TextButton({ revealed = true }) { Text("Je ne sais pas") }
         }
     }
 }
@@ -169,5 +163,5 @@ private fun TonePad(onTone: (Int) -> Unit) = Row(
     }
 }
 
-/** Les cinq tons dans l'ordre, portés par un `a` : plat, montant, creux, descendant, neutre. */
+/** Les cinq accents dans l'ordre des chiffres 1 à 5, portés par un `a` (le dernier : sans accent). */
 private val TONE_KEYS = listOf("ā", "á", "ǎ", "à", "a")

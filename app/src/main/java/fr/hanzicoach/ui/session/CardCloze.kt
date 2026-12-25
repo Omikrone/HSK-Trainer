@@ -43,6 +43,7 @@ internal fun ClozeCardContent(loaded: ClozeCard, index: Int, mode: SessionMode, 
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         PhaseLabel(loaded.card)
+        if (!answered) CardTitle("Complète")
         Text(
             loaded.before + (if (answered) loaded.answer else BLANK) + loaded.after,
             fontSize = 30.sp,
@@ -51,7 +52,7 @@ internal fun ClozeCardContent(loaded: ClozeCard, index: Int, mode: SessionMode, 
             fontWeight = if (answered) FontWeight.Bold else FontWeight.Normal
         )
         Text(
-            loaded.french,
+            "(${loaded.french})",
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -59,11 +60,6 @@ internal fun ClozeCardContent(loaded: ClozeCard, index: Int, mode: SessionMode, 
 
         if (answered) {
             if (overridden) OverrideNote()
-            if (revealed && !solved) Text(
-                "La réponse était ${loaded.answer}.",
-                color = MaterialTheme.colorScheme.error,
-                textAlign = TextAlign.Center
-            )
             Conclusion(
                 loaded = loaded,
                 index = index,
@@ -82,8 +78,8 @@ internal fun ClozeCardContent(loaded: ClozeCard, index: Int, mode: SessionMode, 
                 isError = attempts > 0,
                 supportingText = {
                     Text(
-                        if (attempts == 0) "Passez sur votre clavier chinois pour répondre."
-                        else "Ce n'est pas le mot attendu — il en faut un de ${loaded.blankLength} caractère${if (loaded.blankLength > 1) "s" else ""}."
+                        if (attempts == 0) "Passe sur ton clavier chinois."
+                        else "Pas encore : ${loaded.blankLength} caractère${if (loaded.blankLength > 1) "s" else ""} attendu${if (loaded.blankLength > 1) "s" else ""}."
                     )
                 },
                 modifier = Modifier.fillMaxWidth()
@@ -101,7 +97,7 @@ internal fun ClozeCardContent(loaded: ClozeCard, index: Int, mode: SessionMode, 
                 solved = true
                 overridden = true
             }
-            TextButton({ revealed = true }) { Text("Je ne me souviens plus") }
+            TextButton({ revealed = true }) { Text("Je ne sais pas") }
         }
     }
 }

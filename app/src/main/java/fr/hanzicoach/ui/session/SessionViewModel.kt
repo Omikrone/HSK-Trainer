@@ -149,7 +149,10 @@ data class ClozeCard(
     val french: String,
     override val level: Int,
     val blankStart: Int,
-    val blankLength: Int
+    val blankLength: Int,
+    /** Pinyin et sens du mot masqué : montrés après la réponse seulement, ils la donneraient. */
+    val answerPinyin: String = "",
+    val answerMeaning: String = ""
 ) : LoadedCard {
     override val strokeCount: Int get() = blankLength
 
@@ -370,7 +373,7 @@ class SessionViewModel(
         val detail = catalog.detail(card.itemId) ?: return null
         val graphics = catalog.graphics(card.itemId) ?: return null
         val examples = catalog.wordsContaining(card.itemId, limit = 3)
-            .map { "${it.hanzi} — ${Meanings.first(it.meanings)}" }
+            .map { "${it.hanzi} (${Meanings.first(it.meanings)})" }
         return CharacterCard(card, detail, graphics.strokesJson, graphics.mediansJson, examples)
     }
 
@@ -398,7 +401,7 @@ class SessionViewModel(
         // enseigne : une révision les afficherait sans que personne ne les lise, et le catalogue
         // n'a pas à être interrogé pour rien à chaque carte.
         val examples = if (card.phase.teaches) catalog.wordsContaining(card.itemId, limit = 3)
-            .map { "${it.hanzi} — ${Meanings.first(it.meanings)}" } else emptyList()
+            .map { "${it.hanzi} (${Meanings.first(it.meanings)})" } else emptyList()
         return RecognitionCard(
             card, detail.glyph, detail.pinyin, (rivals + answer).shuffled(), answer, detail.level,
             meanings = detail.meanings, examples = examples
@@ -481,9 +484,12 @@ class SessionViewModel(
         // Une phrase dont le trou déborde ne se corrigerait pas : on la saute plutôt que de
         // planter au premier `substring`.
         if (sentence.blankStart < 0 || end > sentence.hanzi.length) return null
+        val word = catalog.wordDetail(sentence.blankVocabId)
         return ClozeCard(
             card, sentence.hanzi, sentence.french, sentence.level,
-            sentence.blankStart, sentence.blankLength
+            sentence.blankStart, sentence.blankLength,
+            answerPinyin = word?.pinyin.orEmpty(),
+            answerMeaning = word?.let { Meanings.first(it.meanings) }.orEmpty()
         )
     }
 
