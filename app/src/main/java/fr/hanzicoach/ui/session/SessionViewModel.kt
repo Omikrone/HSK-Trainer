@@ -92,6 +92,33 @@ data class RecognitionCard(
     override val strokeCount: Int get() = 1
 }
 
+/**
+ * « Retrouver » : le sens est montré, on choisit le caractère — ou le mot — parmi des voisins.
+ *
+ * C'est le sens inverse de [RecognitionCard], et c'est lui qui donne sa première note à une
+ * nouveauté : la découverte montre et fait tracer, mais seul ce rappel, quelques cartes plus loin,
+ * dit si quelque chose est resté. Un essai, pas davantage : un deuxième choix parmi quatre ne
+ * mesurerait plus que l'élimination.
+ *
+ * Le pinyin n'est montré qu'avec la correction : des voisins qui ne se lisent pas pareil se
+ * départageraient à l'oreille, et ce n'est pas ce qu'on demande.
+ */
+data class RecallCard(
+    override val card: Card,
+    /** Le caractère ou le mot à retrouver. */
+    val answer: String,
+    val pinyin: String,
+    /** La question : les sens de l'objet, bruts, tels que le catalogue les donne. */
+    val meanings: String,
+    /** Les propositions dans l'ordre d'affichage, la bonne comprise. */
+    val options: List<String>,
+    override val level: Int,
+    /** Pour chaque leurre, son propre sens : ce qu'on montre quand on l'a choisi. */
+    val explanations: Map<String, String> = emptyMap()
+) : LoadedCard {
+    override val strokeCount: Int get() = 1
+}
+
 /** Une case de la carte mot : un caractère du mot et son modèle. */
 data class WordBox(val detail: CharacterDetail, val strokesJson: String, val mediansJson: String)
 
@@ -180,6 +207,7 @@ data class ShownAnswer(val hanzi: String, val pinyin: String, val french: String
 fun LoadedCard.shownAnswer(): ShownAnswer = when (this) {
     is CharacterCard -> ShownAnswer(detail.glyph, detail.pinyin, Meanings.first(detail.meanings))
     is RecognitionCard -> ShownAnswer(glyph, pinyin, answer)
+    is RecallCard -> ShownAnswer(answer, pinyin, Meanings.first(meanings))
     is WordCard -> ShownAnswer(hanzi, pinyin, Meanings.first(meanings))
     is PinyinCard -> ShownAnswer(hanzi, readings.joinToString(" / "), Meanings.first(meanings))
     is ClozeCard -> ShownAnswer(answer, answerPinyin, answerMeaning)
@@ -416,7 +444,10 @@ class SessionViewModel(
             }
             // La compétence passe avant la nature : la prononciation se demande de la même façon
             // pour un caractère et pour un mot, quand tout le reste diffère de l'une à l'autre.
+            // Le rappel passe avant les deux : quelle que soit la compétence enseignée, on vérifie
+            // d'abord que l'objet se retrouve à partir de son sens.
             val loaded = when {
+                card.asksRecall -> loadRecall(card)
                 card.skill == Skill.TONE -> loadPinyin(card)
                 card.skill == Skill.RECOGNITION -> loadRecognition(card)
                 card.itemType == ItemType.WORD -> loadWord(card)
@@ -495,6 +526,61 @@ class SessionViewModel(
             meanings = word.meanings
         )
     }
+
+    /**
+     * « Retrouver » : le sens est donné, l'objet se désigne parmi des voisins.
+     *
+     * Un voisin qui partagerait un sens avec la réponse serait une seconde bonne réponse : il est
+     * écarté. Faute de leurres, la carte est sautée, comme celles de reconnaissance.
+     */
+    private suspend fun loadRecall(card: Card): RecallCard? =
+        if (card.itemType == ItemType.WORD) loadWordRecall(card) else loadCharacterRecall(card)
+
+    private suspend fun loadCharacterRecall(card: Card): RecallCard? {
+        val detail = catalog.detail(card.itemId) ?: return null
+        if (Meanings.first(detail.meanings).isBlank()) return null
+        val answerSenses = senses(detail.meanings)
+        val rivals = catalog.rivalCharacters(detail.level, detail.id, RECOGNITION_OPTIONS * 4)
+            .filter { it.glyph != detail.glyph && senses(it.meanings).none(answerSenses::contains) }
+            .distinctBy { it.glyph }
+            .take(rivalsFor(card))
+        if (rivals.isEmpty()) return null
+        return RecallCard(
+            card, detail.glyph, detail.pinyin, detail.meanings,
+            (rivals.map { it.glyph } + detail.glyph).shuffled(), detail.level,
+            rivals.associate { it.glyph to Meanings.first(it.meanings) }
+        )
+    }
+
+    /**
+     * Les leurres d'un mot ont sa longueur, pour que la taille ne trahisse rien. Un mot sans
+     * voisin de même longueur à son niveau ou en deçà en cherche au-delà : mieux vaut un leurre
+     * encore inconnu qu'une carte sautée.
+     */
+    private suspend fun loadWordRecall(card: Card): RecallCard? {
+        val word = catalog.wordDetail(card.itemId) ?: return null
+        if (Meanings.first(word.meanings).isBlank()) return null
+        val answerSenses = senses(word.meanings)
+        val length = word.hanzi.length
+        val candidates = catalog.rivalWords(word.level, length, word.hanzi, RECOGNITION_OPTIONS * 4)
+            .ifEmpty {
+                catalog.rivalWords(LevelProgression.LAST_LEVEL, length, word.hanzi, RECOGNITION_OPTIONS * 4)
+            }
+        val rivals = candidates
+            .filter { it.hanzi != word.hanzi && senses(it.meanings).none(answerSenses::contains) }
+            .distinctBy { it.hanzi }
+            .take(rivalsFor(card))
+        if (rivals.isEmpty()) return null
+        return RecallCard(
+            card, word.hanzi, word.pinyin, word.meanings,
+            (rivals.map { it.hanzi } + word.hanzi).shuffled(), word.level,
+            rivals.associate { it.hanzi to Meanings.first(it.meanings) }
+        )
+    }
+
+    /** Les sens d'un objet, comparables d'un objet à l'autre. */
+    private fun senses(meanings: String): Set<String> =
+        Meanings.parts(meanings).map { it.lowercase() }.toSet()
 
     /**
      * Une case de tracé par caractère du mot, dans l'ordre d'écriture.

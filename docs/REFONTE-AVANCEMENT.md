@@ -42,9 +42,9 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [ ] Nouveauté vue 3 fois (Découvrir, Repasser, Retrouver). En cours (choix plus bas) : fait,
   leurres (`799f2da`), `Phase.RECALL`, `Card.recall` (`f6b54a4`), état provisoire de la
   découverte (`ReviewRecorder`, testé), insertion des « Retrouver » (planificateur, budget,
-  reprise de séance, écran du jour, tests) ; reste le chargement (`RecallCard` dans
-  `SessionViewModel`), la carte (`CardRecall.kt`) et la découverte sans écriture de mémoire
-  (cartes caractère, mot, reconnaissance).
+  reprise de séance, écran du jour, tests), chargement (`RecallCard` dans `SessionViewModel`)
+  et carte (`CardRecall.kt`) ; reste la découverte sans écriture de mémoire ni note (`judge`,
+  cartes caractère, mot, reconnaissance), puis les tests du chargement.
 - [ ] Nouveaux exercices : Retrouver, Son (choix), Paires, Phrase en étiquettes.
 - [ ] Choix proches (radical, décomposition, homophones).
 - [ ] FSRS : 1re réponse du jour seulement ; juste et rapide = facile ; étalement ~5 % ; journée à 4 h.
@@ -163,11 +163,14 @@ Détails tranchés pendant l'implémentation :
   compte comme vu, il ne revient pas en découverte), et c'est « Retrouver » qui donne la 1re
   note FSRS (juste → revu dans ~3 jours, faux → reprise puis demain). Le ré-enseignement ne
   change pas (repasser puis écrire de mémoire). Une phrase découverte reste notée comme avant.
-- « Retrouver » : titre « Lequel ? » suivi du sens, lecture en pinyin en dessous, 4 caractères
-  (ou mots) à toucher, 2 en reprise. Un seul essai : un appui faux montre la bonne réponse et
-  ce qu'était le leurre (caractère, pinyin, sens), puis « À revoir ». Pas de « C'était juste ».
-  Leurres : caractères du même niveau au sens différent ; pour un mot, mots de même longueur,
-  de niveau au plus égal, glossables.
+- « Retrouver » : titre « Lequel ? » puis le sens (jusqu'à 3, sans parenthèses : c'est la
+  question, pas une traduction), 4 caractères (ou mots) à toucher en 2 colonnes, 2 en reprise.
+  Pas de pinyin avant la réponse : il ferait choisir à l'oreille. Un seul essai : un appui faux
+  redonne le leurre en rouge avec son propre sens, puis « À revoir » et la bonne réponse avec
+  son pinyin. « Je ne sais pas » compte comme faux. Pas de « C'était juste ».
+  Leurres : caractères du même niveau ; pour un mot, mots de même longueur, de niveau au plus
+  égal, glossables (au-delà du niveau s'il n'y en a pas). Un leurre qui partage un sens avec la
+  réponse est écarté (ce serait une 2e bonne réponse). Sans leurre, la carte est sautée.
 - Séance reprise après une fermeture : un « Retrouver » encore dû (découverte faite, pas encore
   retrouvée) est remis à sa place. Sur l'écran du jour, « Nouveaux » compte une nouveauté
   jusqu'à son « Retrouver » (une seule fois par objet), et la durée affichée inclut les
