@@ -143,6 +143,7 @@ internal fun CardContent(loaded: LoadedCard, index: Int, mode: SessionMode, view
             is CharacterCard -> CharacterCardContent(loaded, index, mode, viewModel)
             is RecognitionCard -> RecognitionCardContent(loaded, index, mode, viewModel)
             is RecallCard -> RecallCardContent(loaded, index, mode, viewModel)
+            is PairsCard -> PairsCardContent(loaded, index, mode, viewModel)
             is WordCard -> WordCardContent(loaded, index, mode, viewModel)
             is ClozeCard -> ClozeCardContent(loaded, index, mode, viewModel)
             is PinyinCard -> PinyinCardContent(loaded, index, mode, viewModel)

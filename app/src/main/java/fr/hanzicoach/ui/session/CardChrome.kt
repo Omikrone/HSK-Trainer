@@ -224,9 +224,13 @@ internal fun CardTitle(text: String) = Text(
  * L'étiquette de l'exercice, en haut de la carte : un mot, une couleur par exercice (maquette).
  * Une reprise — erreur qui revient, ou objet réappris depuis le début — porte le rouge et un bord
  * pointillé, pour qu'on ne la prenne pas pour une répétition sans raison.
+ *
+ * [pairs] vient de la carte affichée, et non de [fr.hanzicoach.domain.Card.pairs] : faute de
+ * voisins à relier, des paires demandées retombent sur un « Sens » parmi quatre, qui ne doit pas
+ * porter l'étiquette « Paires ».
  */
 @Composable
-internal fun PhaseLabel(card: fr.hanzicoach.domain.Card) {
+internal fun PhaseLabel(card: fr.hanzicoach.domain.Card, pairs: Boolean = false) {
     val colors = LocalHanziColors.current
     val reprise = card.phase == Phase.RECOVERY || card.phase == Phase.RELEARNING
     val (label, color) = when (card.phase) {
@@ -234,7 +238,7 @@ internal fun PhaseLabel(card: fr.hanzicoach.domain.Card) {
         Phase.RECALL -> "Retrouver" to colors.find
         Phase.RECOVERY, Phase.RELEARNING -> "Reprise" to colors.red
         Phase.VERIFICATION, Phase.REVIEW, Phase.PRACTICE -> when (card.skill) {
-            Skill.RECOGNITION -> "Sens" to colors.meaning
+            Skill.RECOGNITION -> if (pairs) "Paires" to colors.pairs else "Sens" to colors.meaning
             // Choisie parmi quatre, la lecture est un « Son » ; tapée, c'est un « Pinyin ».
             Skill.TONE -> (if (card.choices) "Son" else "Pinyin") to colors.sound
             Skill.WRITING, Skill.WORD_PRODUCTION -> "Écrire" to colors.write

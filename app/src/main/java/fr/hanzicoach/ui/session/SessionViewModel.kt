@@ -119,6 +119,40 @@ data class RecallCard(
     override val strokeCount: Int get() = 1
 }
 
+/**
+ * « Paires » : l'objet révisé et trois voisins à gauche, leurs sens mêlés à droite, à relier.
+ *
+ * C'est la révision du sens d'un objet déjà solide ([Card.pairs]) : choisir un sens parmi quatre
+ * ne lui apprend plus grand-chose, relier quatre objets à leurs sens le fait revoir parmi d'autres
+ * et coûte à peine plus. Seul l'objet dû est noté : ses voisins sont tirés au chargement, sans
+ * échéance à eux, et une erreur entre deux voisins ne dit rien de lui. Le pinyin n'est montré
+ * qu'avec la correction, comme pour « Sens » : la colonne de gauche ne montre que les caractères.
+ *
+ * [strokeCount] vaut 1 comme pour les autres cartes de choix ; [links] donne à
+ * [fr.hanzicoach.domain.GradeEstimator.fastMillis] le nombre de liens à faire, qui fixe le seuil
+ * de « facile ».
+ */
+data class PairsCard(
+    override val card: Card,
+    /** L'objet révisé, le seul qui soit noté. */
+    val glyph: String,
+    val pinyin: String,
+    /** Sa glose, telle qu'elle s'affiche dans la colonne des sens. */
+    val answer: String,
+    override val level: Int,
+    /** La colonne de gauche, dans l'ordre d'affichage : l'objet et ses voisins. */
+    val items: List<String>,
+    /** La colonne de droite, dans l'ordre d'affichage : les gloses des mêmes, mêlées. */
+    val senses: List<String>,
+    /** Pour chaque objet de la colonne de gauche, sa glose. */
+    val pairs: Map<String, String>
+) : LoadedCard {
+    override val strokeCount: Int get() = 1
+
+    /** Liens à faire : un par objet. */
+    val links: Int get() = items.size
+}
+
 /** Une case de la carte mot : un caractère du mot et son modèle. */
 data class WordBox(val detail: CharacterDetail, val strokesJson: String, val mediansJson: String)
 
@@ -210,6 +244,7 @@ fun LoadedCard.shownAnswer(): ShownAnswer = when (this) {
     is CharacterCard -> ShownAnswer(detail.glyph, detail.pinyin, Meanings.first(detail.meanings))
     is RecognitionCard -> ShownAnswer(glyph, pinyin, answer)
     is RecallCard -> ShownAnswer(answer, pinyin, Meanings.first(meanings))
+    is PairsCard -> ShownAnswer(glyph, pinyin, answer)
     is WordCard -> ShownAnswer(hanzi, pinyin, Meanings.first(meanings))
     is PinyinCard -> ShownAnswer(hanzi, readings.joinToString(" / "), Meanings.first(meanings))
     is ClozeCard -> ShownAnswer(answer, answerPinyin, answerMeaning)
@@ -447,9 +482,12 @@ class SessionViewModel(
             // La compétence passe avant la nature : la prononciation se demande de la même façon
             // pour un caractère et pour un mot, quand tout le reste diffère de l'une à l'autre.
             // Le rappel passe avant les deux : quelle que soit la compétence enseignée, on vérifie
-            // d'abord que l'objet se retrouve à partir de son sens.
+            // d'abord que l'objet se retrouve à partir de son sens. Les paires ne sont qu'une autre
+            // façon de réviser le sens : faute d'assez de voisins à relier, la carte retombe sur le
+            // choix parmi quatre plutôt que d'être sautée.
             val loaded = when {
                 card.asksRecall -> loadRecall(card)
+                card.pairs && card.skill == Skill.RECOGNITION -> loadPairs(card) ?: loadRecognition(card)
                 card.skill == Skill.TONE -> loadPinyin(card)
                 card.skill == Skill.RECOGNITION -> loadRecognition(card)
                 card.itemType == ItemType.WORD -> loadWord(card)
@@ -583,6 +621,86 @@ class SessionViewModel(
     /** Les sens d'un objet, comparables d'un objet à l'autre. */
     private fun senses(meanings: String): Set<String> =
         Meanings.parts(meanings).map { it.lowercase() }.toSet()
+
+    /**
+     * « Paires » : l'objet dû et trois voisins de son niveau, à relier à leurs sens.
+     *
+     * Les voisins se choisissent comme les leurres de « Retrouver » : un voisin qui partagerait un
+     * sens avec un objet déjà retenu donnerait deux liens justes pour une même glose, et la carte
+     * compterait faux un lien que la langue tient pour bon. Faute de trois voisins nets, la carte
+     * n'est pas posée en paires (null) : l'appelant la retombe sur le choix parmi quatre.
+     */
+    private suspend fun loadPairs(card: Card): PairsCard? =
+        if (card.itemType == ItemType.WORD) loadWordPairs(card) else loadCharacterPairs(card)
+
+    private suspend fun loadCharacterPairs(card: Card): PairsCard? {
+        val detail = catalog.detail(card.itemId) ?: return null
+        val neighbours = catalog.rivalCharacters(detail.level, detail.id, PAIRS_ITEMS * 4)
+            .map { it.glyph to it.meanings }
+        return pairsOf(card, detail.glyph, detail.pinyin, detail.meanings, detail.level, neighbours)
+    }
+
+    /**
+     * Les voisins d'un mot ont sa longueur, comme ses leurres de « Retrouver » : un mot de deux
+     * caractères au milieu de mots d'un seul se relierait à sa glose la plus longue sans être lu.
+     */
+    private suspend fun loadWordPairs(card: Card): PairsCard? {
+        val word = catalog.wordDetail(card.itemId) ?: return null
+        val length = word.hanzi.length
+        val neighbours = catalog.rivalWords(word.level, length, word.hanzi, PAIRS_ITEMS * 4)
+            .ifEmpty { catalog.rivalWords(LevelProgression.LAST_LEVEL, length, word.hanzi, PAIRS_ITEMS * 4) }
+            .map { it.hanzi to it.meanings }
+        return pairsOf(card, word.hanzi, word.pinyin, word.meanings, word.level, neighbours)
+    }
+
+    /**
+     * Les quatre paires, mêlées : la colonne de gauche dans un ordre tiré au sort, celle de droite
+     * dans un autre, sans qu'une glose reste en face de son objet — une première ligne déjà
+     * alignée se relierait sans être lue.
+     *
+     * Les gloses sont plus courtes que celles de « Sens » ([PAIR_WIDTH]) : elles tiennent dans une
+     * demi-largeur d'écran.
+     */
+    private fun pairsOf(
+        card: Card,
+        item: String,
+        pinyin: String,
+        meanings: String,
+        level: Int,
+        neighbours: List<Pair<String, String>>
+    ): PairsCard? {
+        val answer = Meanings.option(meanings, PAIR_WIDTH)
+        if (answer.isBlank()) return null
+        val taken = senses(meanings).toMutableSet()
+        val pairs = linkedMapOf(item to answer)
+        for ((other, otherMeanings) in neighbours) {
+            if (pairs.size == PAIRS_ITEMS) break
+            val gloss = Meanings.option(otherMeanings, PAIR_WIDTH)
+            val otherSenses = senses(otherMeanings)
+            if (other in pairs || gloss.isBlank() || gloss in pairs.values || otherSenses.any(taken::contains)) continue
+            pairs[other] = gloss
+            taken += otherSenses
+        }
+        if (pairs.size < PAIRS_ITEMS) return null
+        val items = pairs.keys.shuffled()
+        return PairsCard(
+            card, item, pinyin, answer, level,
+            items = items,
+            senses = deranged(items.map(pairs::getValue)),
+            pairs = pairs.toMap()
+        )
+    }
+
+    /**
+     * Les gloses dans un ordre où aucune ne fait face à son objet. Une vingtaine de tirages
+     * suffisent largement — un sur trois environ convient, pour quatre lignes — et le dernier
+     * recours, un tirage quelconque, ne fait que laisser une ligne alignée.
+     */
+    private fun deranged(glosses: List<String>): List<String> =
+        generateSequence { glosses.shuffled() }
+            .take(20)
+            .firstOrNull { shuffled -> shuffled.indices.none { shuffled[it] == glosses[it] } }
+            ?: glosses.shuffled()
 
     /**
      * Une case de tracé par caractère du mot, dans l'ordre d'écriture.
@@ -816,12 +934,15 @@ class SessionViewModel(
         val fast = if (loaded.card.phase == Phase.REVIEW && !_state.value.mode.isPractice) {
             GradeEstimator.fastMillis(
                 skill = loaded.card.skill,
-                size = loaded.strokeCount,
+                // Des paires se comptent en liens : quatre objets à relier prennent plus qu'un toucher.
+                size = (loaded as? PairsCard)?.links ?: loaded.strokeCount,
                 parts = (loaded as? WordCard)?.boxes?.size ?: 1,
                 // Ce qui est montré compte, et non ce que le planificateur demandait : faute de
-                // propositions, la carte retombe au clavier et le seuil avec elle.
+                // propositions, la carte retombe au clavier et le seuil avec elle — et faute de
+                // voisins à relier, des paires retombent sur le choix parmi quatre.
                 choices = (loaded as? PinyinCard)?.choices?.isNotEmpty() == true ||
-                    (loaded as? ClozeCard)?.choices?.isNotEmpty() == true
+                    (loaded as? ClozeCard)?.choices?.isNotEmpty() == true,
+                pairs = loaded is PairsCard
             )
         } else null
         return GradeEstimator.estimate(
@@ -878,6 +999,18 @@ class SessionViewModel(
          * couvrent le cas où un tirage ne se distinguerait pas du bon mot ou d'un autre leurre.
          */
         private const val BLANK_RIVALS = 6
+
+        /**
+         * Lignes d'une carte « Paires » : l'objet révisé et trois voisins. Autant que de
+         * propositions pour « Sens », et quatre lignes tiennent sans faire défiler l'écran.
+         */
+        private const val PAIRS_ITEMS = 4
+
+        /**
+         * Longueur des gloses d'une carte « Paires », en caractères : la moitié de celle de
+         * « Sens », puisque la colonne des sens n'a que la moitié de l'écran — deux lignes au plus.
+         */
+        private const val PAIR_WIDTH = 28
 
         /** Budget d'« Encore 5 min », en secondes. */
         private const val MORE_SECONDS = 300
