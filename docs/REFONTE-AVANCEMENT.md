@@ -20,8 +20,11 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
   cartes faciles (Sens, Son) qui coupent les séries de tracés, une carte sûre sur trois, fin sur
   une carte facile ; une séance reprise garde l'ordre du matin. Tests : `SessionWavesTest`.
 - `6d7fb0a` Reprise des erreurs : une carte ratée revient 4 cartes plus loin, deux fois au plus
-  (ensuite, demain) ; même place après une réouverture ; jamais hors de son bloc. Reste la forme
-  plus simple (côté écran).
+  (ensuite, demain) ; même place après une réouverture ; jamais hors de son bloc.
+- `ebb6ed3` Reprise, forme plus simple pour « Sens » : deux choix seulement ; étiquette
+  « Reprise » rouge à bord pointillé ; « ↻ demain » quand les deux reprises sont épuisées.
+- `4b51792` Reprise, forme plus simple pour « Son » : deux lectures à choisir, la bonne et la
+  même au ton près (`PinyinDistractor`). Tests : `PinyinDistractorTest`.
 
 ## Reste à faire
 
@@ -31,7 +34,7 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [x] Supprimer toute description des tons.
 - [x] Traduction française entre parenthèses après chaque mot en caractères (après la réponse quand elle la donnerait).
 - [x] File en vagues : mélange, jamais deux fois le même exercice d'affilée, au plus 2 difficiles d'affilée, fin facile.
-- [ ] Erreur reprise 3 à 5 cartes plus loin, 2 fois au plus, forme plus simple. (Logique faite, forme plus simple en cours.)
+- [ ] Erreur reprise 3 à 5 cartes plus loin, 2 fois au plus, forme plus simple. (Logique faite ; forme plus simple faite pour Sens et Son ; restent Phrase à trou, Écrire caractère et Écrire mot.)
 - [ ] Nouveauté vue 3 fois (Découvrir, Repasser, Retrouver).
 - [ ] Nouveaux exercices : Retrouver, Son (choix), Paires, Phrase en étiquettes.
 - [ ] Choix proches (radical, décomposition, homophones).
@@ -116,3 +119,14 @@ Détails tranchés pendant l'implémentation :
 - Blocs : seules les cartes prévues comptent pour la limite d'un bloc. Une reprise qui tombe après
   la limite revient à la fin du bloc ; un bloc dont le travail prévu est fini n'est pas terminé
   tant qu'il doit des reprises.
+- Reprise « Sens » : deux choix, la bonne réponse et un leurre. Un appui faux arrête la carte
+  sur « À revoir » (il ne reste que la réponse) ; le bouton « C'était juste » n'est donc pas
+  proposé dans ce cas.
+- Étiquette « Reprise » rouge à bord pointillé, aussi pour le ré-enseignement (maquette).
+- Retour d'une reprise ratée : « ↻ demain » quand la carte a déjà eu ses deux reprises.
+- Reprise « Son » : deux lectures, la bonne et la même avec un seul ton changé (l'erreur
+  réelle) ; jamais un 3e ton changé en 2e devant un autre 3e ton, jamais une lecture que la
+  correction accepterait (autre lecture du caractère, ton de 不 ou 一 en tête de mot). Le
+  modèle est la première lecture. Lectures sans couleur, sans « C'était juste ». Côte à côte
+  jusqu'à 8 lettres, l'une sous l'autre au-delà. Sans leurre possible (« le », « ma » : ton
+  neutre seulement), la carte garde la saisie.
