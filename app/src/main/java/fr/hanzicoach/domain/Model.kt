@@ -54,8 +54,13 @@ enum class ItemType { CHARACTER, WORD, SENTENCE }
  * remontre donc le modèle et le fait repasser avant de le demander de mémoire, exactement comme
  * une découverte — mais elle porte un état FSRS existant, elle compte pour la validation du
  * niveau, et elle ne consomme pas le quota de nouveautés du jour.
+ *
+ * `RECALL` (« Retrouver ») suit la découverte de quelques cartes, le jour même : le sens est
+ * montré, on touche le bon caractère (ou le bon mot) parmi des proches. C'est elle, et non la
+ * découverte, qui donne au nouvel objet sa première note FSRS. Elle ne mesure pas la rétention
+ * (quelques minutes seulement la séparent de la leçon).
  */
-enum class Phase { VERIFICATION, DISCOVERY, REVIEW, RECOVERY, PRACTICE, RELEARNING }
+enum class Phase { VERIFICATION, DISCOVERY, REVIEW, RECOVERY, PRACTICE, RELEARNING, RECALL }
 
 /**
  * Cette phase montre le modèle avant de demander la réponse.

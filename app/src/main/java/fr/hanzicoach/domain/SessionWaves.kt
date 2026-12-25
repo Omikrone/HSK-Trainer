@@ -33,6 +33,9 @@ internal object SessionWaves {
         companion object {
             fun of(card: Card): Kind = when {
                 card.phase.teaches -> TEACH
+                // « Retrouver » se joue en touchant un choix, comme « Sens », quelle que soit la
+                // compétence qu'il note.
+                card.asksRecall -> MEANING
                 card.skill == Skill.RECOGNITION -> MEANING
                 card.skill == Skill.TONE -> SOUND
                 else -> WRITE

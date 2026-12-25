@@ -39,7 +39,10 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [x] Traduction française entre parenthèses après chaque mot en caractères (après la réponse quand elle la donnerait).
 - [x] File en vagues : mélange, jamais deux fois le même exercice d'affilée, au plus 2 difficiles d'affilée, fin facile.
 - [x] Erreur reprise 3 à 5 cartes plus loin, 2 fois au plus, forme plus simple. (Attention : une reprise est encore notée dans FSRS comme une 1re réponse ; corrigé avec la ligne FSRS ci-dessous.)
-- [ ] Nouveauté vue 3 fois (Découvrir, Repasser, Retrouver).
+- [ ] Nouveauté vue 3 fois (Découvrir, Repasser, Retrouver). En cours (choix plus bas) : fait,
+  leurres (`799f2da`), `Phase.RECALL`, `Card.recall` ; reste l'état provisoire de la découverte
+  (`ReviewRecorder`), l'insertion des « Retrouver » (planificateur, `SessionSplit`), la carte
+  (`RecallCard`, `CardRecall.kt`), la découverte sans écriture de mémoire, les tests.
 - [ ] Nouveaux exercices : Retrouver, Son (choix), Paires, Phrase en étiquettes.
 - [ ] Choix proches (radical, décomposition, homophones).
 - [ ] FSRS : 1re réponse du jour seulement ; juste et rapide = facile ; étalement ~5 % ; journée à 4 h.
@@ -144,3 +147,19 @@ Détails tranchés pendant l'implémentation :
   3e fois. La correction s'affiche sous le tracé réussi, toujours encadré, avec son propre
   « Continuer ». Pas de « Je ne sais pas » pendant le repassage. Pour un mot, toutes les cases
   sont repassées (la reprise ne sait pas lesquelles étaient fausses).
+- Nouveauté vue 3 fois : « Découvrir » montre le caractère (ou le mot) et le fait repasser,
+  sans réécriture de mémoire ce jour-là (la grille la place aux étapes suivantes). Le tracé
+  complet affiche « ✓ Bien tracé » puis « Continuer », sans note. « Retrouver » arrive 3 cartes
+  plus loin, hors temps prévu (comme une reprise).
+- Une découverte n'est plus notée : elle crée un état provisoire, dû tout de suite (l'objet
+  compte comme vu, il ne revient pas en découverte), et c'est « Retrouver » qui donne la 1re
+  note FSRS (juste → revu dans ~3 jours, faux → reprise puis demain). Le ré-enseignement ne
+  change pas (repasser puis écrire de mémoire). Une phrase découverte reste notée comme avant.
+- « Retrouver » : titre « Lequel ? » suivi du sens, lecture en pinyin en dessous, 4 caractères
+  (ou mots) à toucher, 2 en reprise. Un seul essai : un appui faux montre la bonne réponse et
+  ce qu'était le leurre (caractère, pinyin, sens), puis « À revoir ». Pas de « C'était juste ».
+  Leurres : caractères du même niveau au sens différent ; pour un mot, mots de même longueur,
+  de niveau au plus égal, glossables.
+- Séance reprise après une fermeture : un « Retrouver » encore dû (découverte faite, pas encore
+  retrouvée) est remis à sa place. L'écran du jour ne compte pas les « Retrouver » (ils ne
+  s'ajoutent qu'à des nouveautés déjà annoncées).

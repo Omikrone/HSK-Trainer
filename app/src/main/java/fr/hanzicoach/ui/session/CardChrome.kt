@@ -230,6 +230,7 @@ internal fun PhaseLabel(card: fr.hanzicoach.domain.Card) {
     val reprise = card.phase == Phase.RECOVERY || card.phase == Phase.RELEARNING
     val (label, color) = when (card.phase) {
         Phase.DISCOVERY -> "Découvrir" to colors.discover
+        Phase.RECALL -> "Retrouver" to colors.find
         Phase.RECOVERY, Phase.RELEARNING -> "Reprise" to colors.red
         Phase.VERIFICATION, Phase.REVIEW, Phase.PRACTICE -> when (card.skill) {
             Skill.RECOGNITION -> "Sens" to colors.meaning

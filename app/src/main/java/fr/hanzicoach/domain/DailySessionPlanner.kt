@@ -45,8 +45,16 @@ data class Card(
      * pour toute carte qui n'en est pas une. C'est ce qui borne les reprises à
      * [DailySessionPlanner.MAX_RECOVERIES] par jour : passé ce nombre, la carte attend demain.
      */
-    val retry: Int = 0
-)
+    val retry: Int = 0,
+    /**
+     * Cette reprise rejoue un « Retrouver » raté : elle garde ce format (toucher le bon caractère),
+     * à deux choix. Faux pour toute autre carte.
+     */
+    val recall: Boolean = false
+) {
+    /** La carte demande de retrouver l'objet d'après son sens, au premier passage ou en reprise. */
+    val asksRecall: Boolean get() = phase == Phase.RECALL || recall
+}
 
 data class SessionPlan(val cards: List<Card>) {
     val estimatedSeconds: Int get() = cards.sumOf { it.estimatedSeconds }
