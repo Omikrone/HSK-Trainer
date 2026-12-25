@@ -69,14 +69,18 @@ class SessionViewModelTest {
         count: Int = 3,
         withGraphics: Set<Int> = (1..count).toSet(),
         mode: SessionMode = SessionMode.DAILY,
-        progress: FakeProgressDao = FakeProgressDao(states = (1..count).map { dueState(it) })
+        progress: FakeProgressDao = FakeProgressDao(states = (1..count).map { dueState(it) }),
+        /** Des caractères de plus, rangés après les autres : ils ne servent que de voisins. */
+        extra: List<CharacterEntity> = emptyList()
     ): Pair<SessionViewModel, FakeProgressDao> {
         val catalog = FakeCatalogDao(
-            characters = (1..count).map { character(it) },
+            characters = (1..count).map { character(it) } + extra,
             graphics = withGraphics.map { graphics(it) }
         )
         val settings = FakeSettingsRepository(
-            // Aucune nouveauté : la séance ne doit contenir que les révisions qu'on lui donne.
+            // Une nouveauté par jour au plus. Avec les états par défaut, tous les caractères sont
+            // déjà couverts : la séance ne contient que les révisions qu'on lui donne. Sans état,
+            // elle découvre le premier caractère, et lui seul.
             UserSettings(charPace = 1, sentencesEnabled = false, goalLevel = 1)
         )
         val progression = ProgressionRepository(catalog, progress)
@@ -305,5 +309,85 @@ class SessionViewModelTest {
         assertEquals(1, vm.state.value.answered)
         assertEquals(1, vm.state.value.correct)
         assertEquals(0, vm.state.value.remaining)
+    }
+
+    // --- Une nouveauté vue trois fois -------------------------------------------------------------
+
+    @Test
+    fun `a discovery shows and has the model traced, without a grade`() = runTest(dispatcher) {
+        // Rien n'a encore été demandé de mémoire : même un tracé laborieux ne fait ni reprise, ni
+        // « à revoir », ni place dans le « % justes ». C'est « Retrouver » qui donne la première note.
+        val (vm, progress) = viewModel(progress = FakeProgressDao())
+        vm.start(0); advanceUntilIdle()
+
+        val shown = vm.state.value.loaded
+        assertTrue(shown is CharacterCard)
+        assertEquals(Phase.DISCOVERY, shown!!.card.phase)
+        assertEquals("char-1", shown.card.itemId)
+        assertTrue(vm.state.value.plan.cards.any { it.phase == Phase.RECALL && it.itemId == "char-1" })
+        val planned = vm.state.value.plan.cards.size
+
+        vm.judge(Rating.AGAIN, failedChecks = 3, hintsUsed = 0)
+        advanceUntilIdle()
+
+        with(vm.state.value) {
+            assertEquals(planned, plan.cards.size)
+            assertEquals(1, correct)
+            assertEquals(0, firstAnswers)
+            assertEquals(0, firstRight)
+            assertTrue(missed.isEmpty())
+            assertTrue("char-1" in discovered)
+        }
+        // Un état provisoire, vierge : il retire le caractère des nouveautés sans rien planifier.
+        val state = progress.listStates().single { it.itemId == "char-1" && it.skill == Skill.WRITING.name }
+        assertNull(state.lastReviewEpochMillis)
+        assertEquals(0.0, state.stabilityDays, 0.0)
+        val event = progress.listEvents().single()
+        assertEquals(Phase.DISCOVERY.name, event.phase)
+        assertTrue(event.success)
+    }
+
+    @Test
+    fun `retrieving offers the answer among neighbours that cannot also be right`() = runTest(dispatcher) {
+        // Un voisin qui partage un sens avec la réponse serait une seconde bonne réponse, et un
+        // voisin de même glyphe serait la réponse elle-même : ni l'un ni l'autre n'est proposé.
+        val sameSense = CharacterEntity(
+            id = "char-9", glyph = "同", level = 1, writeLevel = 1, pinyin = "tong",
+            meanings = "autre; sens 1", strokeCount = 5, radical = null, decomposition = null, introOrder = 9
+        )
+        val sameGlyph = CharacterEntity(
+            id = "char-10", glyph = "字1", level = 1, writeLevel = 1, pinyin = "zi",
+            meanings = "double", strokeCount = 5, radical = null, decomposition = null, introOrder = 10
+        )
+        val (vm, _) = viewModel(progress = FakeProgressDao(), extra = listOf(sameSense, sameGlyph))
+        vm.start(0); advanceUntilIdle()
+        vm.judge(Rating.GOOD, 0, 0); advanceUntilIdle()
+
+        vm.next(); advanceUntilIdle()
+
+        val recall = vm.state.value.loaded
+        assertTrue(recall is RecallCard)
+        recall as RecallCard
+        assertEquals(Phase.RECALL, recall.card.phase)
+        assertEquals("字1", recall.answer)
+        assertEquals("sens 1", recall.meanings)
+        assertEquals(3, recall.options.size)
+        assertEquals(setOf("字1", "字2", "字3"), recall.options.toSet())
+        // Chaque leurre garde son propre sens, pour dire ce qu'on a choisi à la place.
+        assertEquals(mapOf("字2" to "sens 2", "字3" to "sens 3"), recall.explanations)
+    }
+
+    @Test
+    fun `a recall with no neighbour to offer is skipped`() = runTest(dispatcher) {
+        // Un seul caractère au niveau : aucune proposition à côté de la réponse. La carte est
+        // sautée plutôt que posée avec une seule réponse possible.
+        val (vm, _) = viewModel(count = 1, progress = FakeProgressDao())
+        vm.start(0); advanceUntilIdle()
+        vm.judge(Rating.GOOD, 0, 0); advanceUntilIdle()
+
+        vm.next(); advanceUntilIdle()
+
+        assertTrue(vm.state.value.finished)
+        assertNull(vm.state.value.loaded)
     }
 }
