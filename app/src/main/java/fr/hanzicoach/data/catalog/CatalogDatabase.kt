@@ -335,6 +335,31 @@ interface CatalogDao {
     )
     suspend fun rivalBlankWords(maxLevel: Int, length: Int, exclude: String, limit: Int): List<String>
 
+    /**
+     * Les leurres de « Retrouver » pour un caractère : le sens est montré et le caractère se
+     * choisit parmi d'autres du même niveau, lus d'un œil aussi exercé. La ligne entière revient,
+     * sens compris : un leurre au même sens que le bon ferait une seconde bonne réponse, et
+     * l'appelant l'écarte.
+     */
+    @Query(
+        """SELECT * FROM characters
+           WHERE level = :level AND id != :exclude ORDER BY RANDOM() LIMIT :limit"""
+    )
+    suspend fun rivalCharacters(level: Int, exclude: String, limit: Int): List<CharacterEntity>
+
+    /**
+     * Le pendant de [rivalCharacters] pour un mot : des mots de même longueur, pour que la taille
+     * ne trahisse rien, d'un niveau déjà abordé. Les mots non glossables en sont écartés, comme
+     * dans [rivalWordMeanings].
+     */
+    @Query(
+        """SELECT * FROM vocabulary
+           WHERE level <= :maxLevel AND LENGTH(hanzi) = :length AND hanzi != :exclude
+             AND glossable = 1
+           ORDER BY RANDOM() LIMIT :limit"""
+    )
+    suspend fun rivalWords(maxLevel: Int, length: Int, exclude: String, limit: Int): List<VocabularyEntity>
+
     @Query(
         """SELECT v.* FROM vocabulary v
            INNER JOIN character_words w ON w.vocabId = v.id
