@@ -609,11 +609,11 @@ class LearningRepositoryTest {
         val settings = FakeSettingsRepository(opened)
         val repository = repository(catalog, FakeProgressDao(), settings)
         // Écrit après la lecture que la journée a faite, avant qu'elle n'écrive son rythme.
-        settings.edit { it.copy(darkTheme = true) }
+        settings.edit { it.copy(theme = ThemeMode.DARK) }
 
         repository.openDay(opened, now)
 
-        assertTrue(settings.current.darkTheme)
+        assertEquals(ThemeMode.DARK, settings.current.theme)
         assertEquals(today.toEpochDay(), settings.current.paceUpdatedEpochDay)
     }
 }

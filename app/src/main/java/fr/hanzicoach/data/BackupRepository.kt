@@ -60,7 +60,10 @@ class BackupRepository(
                     .put("retention", settings.retention)
                     .put("reminderEnabled", settings.reminderEnabled)
                     .put("reminderHour", settings.reminderHour)
-                    .put("darkTheme", settings.darkTheme)
+                    .put("theme", settings.theme.name)
+                    // Gardé pour qu'une version antérieure relise au moins le clair ou le sombre.
+                    .put("darkTheme", settings.theme == ThemeMode.DARK)
+                    .put("soundEnabled", settings.soundEnabled)
                     .put("triageComplete", settings.triageComplete)
             )
         root.put("states", JSONArray().also { array ->
@@ -201,7 +204,13 @@ class BackupRepository(
                     retention = row.optDouble("retention", .9).coerceIn(.7, .99),
                     reminderEnabled = row.optBoolean("reminderEnabled"),
                     reminderHour = row.optInt("reminderHour", 19).coerceIn(0, 23),
-                    darkTheme = row.optBoolean("darkTheme"),
+                    // Une sauvegarde d'avant le thème « Auto » ne connaît que l'interrupteur sombre.
+                    theme = themeOf(row.optString("theme")) ?: when {
+                        !row.has("darkTheme") -> ThemeMode.SYSTEM
+                        row.optBoolean("darkTheme") -> ThemeMode.DARK
+                        else -> ThemeMode.LIGHT
+                    },
+                    soundEnabled = row.optBoolean("soundEnabled", true),
                     // Pendant l'installation, l'import ne clôt pas l'installation : il reste
                     // l'étape de la durée, qui n'a de sens qu'une fois la progression connue.
                     onboardingComplete = !keepGoal,

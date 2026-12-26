@@ -19,6 +19,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.HanziCoachApp
 import fr.hanzicoach.data.BackupRepository
+import fr.hanzicoach.ui.GhostButton
+import fr.hanzicoach.ui.Panel
+import fr.hanzicoach.ui.PanelTitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,7 +51,7 @@ class BackupViewModel(
     private val _state = MutableStateFlow(BackupUiState())
     val state: StateFlow<BackupUiState> = _state.asStateFlow()
 
-    fun export(target: Uri) = perform("Export impossible") {
+    fun export(target: Uri) = perform("Sauvegarde impossible") {
         val bytes = backup.export()
         // Mode « wt » : le sélecteur peut rendre un fichier existant, qu'il faut tronquer.
         // Sans cela, réécrire par-dessus une sauvegarde plus longue laisserait sa fin en place
@@ -56,16 +59,15 @@ class BackupViewModel(
         val written = resolver.openOutputStream(target, "wt")
             ?: error("fichier inaccessible en écriture")
         written.use { it.write(bytes) }
-        "Progression exportée (${bytes.size / 1024} ko)."
+        "Sauvegarde enregistrée."
     }
 
     fun import(source: Uri, keepGoal: Boolean = false, onImported: () -> Unit) =
-        perform("Import impossible", onImported) {
+        perform("Restauration impossible", onImported) {
         val bytes = resolver.openInputStream(source)?.use { it.readBytes() }
             ?: error("fichier illisible")
-        val report = backup.import(bytes, keepGoal)
-        "Progression restaurée : ${report.states} états, ${report.events} révisions, " +
-            "${report.claims} déclarations."
+        backup.import(bytes, keepGoal)
+        "Progression restaurée."
     }
 
     private fun perform(failure: String, onSuccess: () -> Unit = {}, block: suspend () -> String) {
@@ -92,9 +94,14 @@ class BackupViewModel(
     }
 }
 
+/**
+ * « Mes données », dans les réglages : sauvegarder la progression dans un fichier, ou la
+ * restaurer depuis un fichier — au même format qu'avant la refonte.
+ */
 @Composable
 fun BackupSection(
     onImported: () -> Unit,
+    modifier: Modifier = Modifier,
     viewModel: BackupViewModel = viewModel(factory = BackupViewModel.Factory)
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -111,57 +118,53 @@ fun BackupSection(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { viewModel.import(it, onImported = onImported) } }
 
-    Section("Sauvegarde") {
-        Text(
-            "L'export écrit dans un fichier JSON l'intégralité de la progression — états de " +
-                "révision, historique et réglages. L'import le relit : c'est ce qui permet de " +
-                "réinstaller l'application sans repartir de zéro.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    Panel(modifier) {
+        PanelTitle("Mes données")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(
+            GhostButton(
+                "Sauvegarder",
                 onClick = { exportPicker.launch(defaultFileName()) },
-                enabled = !state.busy,
-                modifier = Modifier.weight(1f)
-            ) { Text("Exporter") }
-            OutlinedButton(
+                modifier = Modifier.weight(1f),
+                enabled = !state.busy
+            )
+            GhostButton(
+                "Restaurer",
                 onClick = { confirming = true },
-                enabled = !state.busy,
-                modifier = Modifier.weight(1f)
-            ) { Text("Importer") }
-        }
-        if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        state.message?.let { message ->
-            Text(
-                message,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (state.failed) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.onSurfaceVariant
+                modifier = Modifier.weight(1f),
+                enabled = !state.busy
             )
         }
+        BackupStatus(state)
     }
 
     if (confirming) AlertDialog(
         onDismissRequest = { confirming = false },
         title = { Text("Remplacer la progression ?") },
-        text = {
-            Text(
-                "L'import efface la progression actuelle — révisions, historique et réglages — " +
-                    "et la remplace par celle du fichier choisi. Exportez d'abord si vous tenez " +
-                    "à la conserver."
-            )
-        },
+        text = { Text("La progression actuelle sera remplacée par celle du fichier.") },
         confirmButton = {
             TextButton(onClick = {
                 confirming = false
                 importPicker.launch(arrayOf("*/*"))
-            }) { Text("Choisir un fichier") }
+            }) { Text("Choisir le fichier") }
         },
         dismissButton = {
             TextButton(onClick = { confirming = false }) { Text("Annuler") }
         }
     )
+}
+
+/** La barre pendant le travail, puis une ligne : fait, ou pourquoi c'est impossible. */
+@Composable
+private fun BackupStatus(state: BackupUiState) {
+    if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    state.message?.let { message ->
+        Text(
+            message,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (state.failed) MaterialTheme.colorScheme.error
+            else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }
 
 /** Nom proposé au sélecteur : daté, pour que plusieurs sauvegardes cohabitent sans se noyer. */
@@ -171,9 +174,7 @@ private fun defaultFileName() = "hanzi-coach-${LocalDate.now()}.json"
  * Le bouton d'import seul, avec sa confirmation, pour les écrans qui n'ont pas d'export à offrir.
  *
  * C'est le triage qui s'en sert : déclarer ce qu'on sait en cochant des centaines de cases n'a
- * aucun intérêt quand on a déjà un fichier qui le dit, et la sauvegarde vivait jusqu'ici tout au
- * fond de l'onglet Progrès, c'est-à-dire à l'endroit exact où quelqu'un qui installe
- * l'application ne va pas.
+ * aucun intérêt quand on a déjà un fichier qui le dit.
  */
 @Composable
 fun ImportControl(
@@ -190,20 +191,8 @@ fun ImportControl(
     ) { uri -> uri?.let { viewModel.import(it, keepGoal, onImported) } }
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(
-            onClick = { confirming = true },
-            enabled = !state.busy,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Importer une sauvegarde") }
-        if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        state.message?.let { message ->
-            Text(
-                message,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (state.failed) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        GhostButton("Importer une sauvegarde", onClick = { confirming = true }, enabled = !state.busy)
+        BackupStatus(state)
     }
 
     if (confirming) AlertDialog(
@@ -211,16 +200,15 @@ fun ImportControl(
         title = { Text("Importer une sauvegarde ?") },
         text = {
             Text(
-                "La progression du fichier remplacera l'actuelle. L'objectif que vous avez fixé " +
-                    "est conservé, et la durée de séance vous sera reproposée d'après ce que la " +
-                    "sauvegarde contient."
+                if (keepGoal) "La progression du fichier remplacera l'actuelle. Votre objectif est gardé."
+                else "La progression du fichier remplacera l'actuelle."
             )
         },
         confirmButton = {
             TextButton(onClick = {
                 confirming = false
                 importPicker.launch(arrayOf("*/*"))
-            }) { Text("Choisir un fichier") }
+            }) { Text("Choisir le fichier") }
         },
         dismissButton = { TextButton(onClick = { confirming = false }) { Text("Annuler") } }
     )

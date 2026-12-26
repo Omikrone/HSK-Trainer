@@ -69,7 +69,10 @@ data class UserSettings(
     val retention: Double = .9,
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 19,
-    val darkTheme: Boolean = false,
+    /** Clair, sombre, ou comme le téléphone — le défaut d'une installation neuve. */
+    val theme: ThemeMode = ThemeMode.SYSTEM,
+    /** La voix chinoise du téléphone lit les caractères ; coupée, aucun haut-parleur n'apparaît. */
+    val soundEnabled: Boolean = true,
     val onboardingComplete: Boolean = false,
     /** Le triage initial a été parcouru au moins une fois ; il reste relançable. */
     val triageComplete: Boolean = false,
@@ -100,6 +103,9 @@ data class UserSettings(
     /** Le découpage réellement applicable : une séance courte se fait d'une traite. */
     val sessionBlocks: Int get() = SessionSplit.blocks(sessionMinutes, dailyBlocks)
 }
+
+/** Le thème choisi dans les réglages : « Auto » suit le téléphone. */
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 /**
  * Les mots et les phrases que la journée introduira, arrêtés à sa première ouverture.
@@ -162,7 +168,10 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
         val retention = doublePreferencesKey("retention")
         val reminder = booleanPreferencesKey("reminder")
         val hour = intPreferencesKey("reminder_hour")
+        /** L'ancien interrupteur clair/sombre : seulement relu, tant que [theme] n'a pas été écrit. */
         val dark = booleanPreferencesKey("dark_theme")
+        val theme = stringPreferencesKey("theme")
+        val sound = booleanPreferencesKey("sound")
         val onboarding = booleanPreferencesKey("onboarding_complete")
         val triage = booleanPreferencesKey("triage_complete")
         val goalLevel = intPreferencesKey("goal_level")
@@ -196,7 +205,14 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
             retention = it[Keys.retention] ?: .9,
             reminderEnabled = it[Keys.reminder] ?: false,
             reminderHour = it[Keys.hour] ?: 19,
-            darkTheme = it[Keys.dark] ?: false,
+            // Qui avait touché l'ancien interrupteur garde son thème ; une installation neuve, comme
+            // un profil qui ne l'avait jamais enregistré, suit le téléphone.
+            theme = it[Keys.theme]?.let(::themeOf) ?: when (it[Keys.dark]) {
+                true -> ThemeMode.DARK
+                false -> ThemeMode.LIGHT
+                null -> ThemeMode.SYSTEM
+            },
+            soundEnabled = it[Keys.sound] ?: true,
             onboardingComplete = it[Keys.onboarding] ?: false,
             triageComplete = it[Keys.triage] ?: false,
             goalLevel = it[Keys.goalLevel] ?: 0,
@@ -226,7 +242,8 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
         it[Keys.retention] = value.retention
         it[Keys.reminder] = value.reminderEnabled
         it[Keys.hour] = value.reminderHour
-        it[Keys.dark] = value.darkTheme
+        it[Keys.theme] = value.theme.name
+        it[Keys.sound] = value.soundEnabled
         it[Keys.onboarding] = value.onboardingComplete
         it[Keys.triage] = value.triageComplete
         it[Keys.goalLevel] = value.goalLevel
@@ -245,3 +262,6 @@ class DataStoreSettingsRepository(private val context: Context) : SettingsReposi
  */
 internal fun intensityOf(name: String): Intensity =
     Intensity.entries.firstOrNull { it.name == name } ?: Intensity.NORMAL
+
+/** Relit un thème enregistré ; inconnu, il ne vaut rien et l'appelant retombe sur son défaut. */
+internal fun themeOf(name: String): ThemeMode? = ThemeMode.entries.firstOrNull { it.name == name }

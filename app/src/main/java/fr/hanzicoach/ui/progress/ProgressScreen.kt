@@ -104,8 +104,6 @@ fun ProgressScreen(
         }
 
         ExamHistory(state.exams)
-
-        BackupSection(onImported = viewModel::refresh)
     }
 }
 

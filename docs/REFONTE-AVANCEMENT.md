@@ -92,7 +92,7 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [ ] Lexique : caractères et mots, une recherche, segments, légende.
 - [ ] Fiche : sens, son, mots.
 - [ ] Progrès : niveau, semaine, jours cochés, sans série.
-- [ ] Réglages simplifiés, examen blanc dedans.
+- [x] Réglages simplifiés, examen blanc dedans. Non compilé.
 
 ### Étape 3 : les finitions
 - [x] Thème de la maquette (palette claire/sombre, sans-serif).
@@ -315,3 +315,25 @@ Détails tranchés pendant l'implémentation :
   L'examen blanc quitte l'accueil pour les Réglages. Coût : tous les états sont lus à chaque
   retour sur l'écran (quelques milliers de lignes), `lastMissedIn` reçoit 60 objets au plus.
   Le test du ViewModel ne vérifie que `hasWork`, `doneForToday` et `newCount`. Non compilé.
+- Réglages : un onglet en panneaux, dans l'ordre Objectif (niveau 1 à 6, date, une ligne
+  « Dans les temps · N min par jour », « N jours de retard · … », « Date très serrée · … » ou
+  « Niveau acquis »), Séance (durée en puces 10 · 15 · 20 · 30 min, plus la valeur d'avant si
+  elle n'y est pas ; interrupteur « Phrases »), Rappel (interrupteur, puis l'heure avec − et +,
+  de 6 h à 23 h ; « Notifications refusées dans Android. » si Android refuse), Thème (Auto ·
+  Clair · Sombre), Mes données (Sauvegarder, Restaurer), puis « Examen blanc HSK N » et
+  « Reprendre le triage ». L'examen porte sur le niveau de l'objectif, sinon sur le niveau
+  en cours. Ne se montrent plus : intensité, rythmes, rétention, blocs et textes d'aide ; ces
+  valeurs restent enregistrées et continuent de se régler seules. Le rappel se replanifie seul
+  quand on change ces réglages (comme avant).
+- Thème : `theme` (Auto, Clair, Sombre ; Auto par défaut) remplace l'interrupteur sombre.
+  L'ancienne clé `dark_theme` n'est plus que lue : vraie → Sombre, fausse → Clair, absente →
+  Auto. La sauvegarde écrit `theme` et encore `darkTheme`, pour qu'une ancienne version de
+  l'application la relise ; une ancienne sauvegarde sans `theme` suit la même règle. Test
+  `an old dark switch becomes a theme`, non compilé.
+- `soundEnabled` (vrai par défaut) est ajouté aux réglages et à la sauvegarde dès maintenant ;
+  son interrupteur « Son » n'apparaîtra qu'avec la voix (étape 3).
+- La sauvegarde quitte Progrès pour Réglages, en panneau « Mes données », avec des messages
+  courts (« Sauvegarde enregistrée. », « Progression restaurée. ») ; la confirmation avant de
+  remplacer la progression reste. Le triage garde son bouton d'import.
+- Panneaux et boutons partagés dans `ui/Cards.kt` : `Panel`, `PanelTitle` (`CardTitle` existe
+  déjà dans la séance), `BigButton`, `GhostButton`, `plural`.

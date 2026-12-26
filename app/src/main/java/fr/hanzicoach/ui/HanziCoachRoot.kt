@@ -2,6 +2,7 @@ package fr.hanzicoach.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import fr.hanzicoach.data.ThemeMode
 import fr.hanzicoach.ui.characters.CharacterSheet
 import fr.hanzicoach.ui.exam.ExamScreen
 import fr.hanzicoach.ui.lexicon.LexiconScreen
@@ -86,7 +88,13 @@ fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
         else -> Stage.MAIN
     }
 
-    HanziCoachTheme(darkTheme = settings?.darkTheme ?: false) {
+    // « Auto » suit le téléphone, y compris quand il bascule pendant que l'application est ouverte.
+    val darkTheme = when (settings?.theme) {
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+        else -> isSystemInDarkTheme()
+    }
+    HanziCoachTheme(darkTheme = darkTheme) {
         // Une seule application des encarts système, ici, pour toute l'application.
         //
         // `windowInsetsPadding` les consomme au passage : les Scaffold et la barre de navigation
@@ -208,7 +216,7 @@ private fun MainScaffold(
                 Tab.TODAY -> TodayScreen(onStartSession = onStartSession, onOpenCharacter = onOpenCharacter)
                 Tab.LEXICON -> LexiconScreen(onOpenCharacter = onOpenCharacter)
                 Tab.PROGRESS -> ProgressScreen()
-                Tab.SETTINGS -> SettingsScreen(onRestartTriage = onRestartTriage)
+                Tab.SETTINGS -> SettingsScreen(onRestartTriage = onRestartTriage, onStartExam = onStartExam)
             }
             openedCharacter?.let { charId ->
                 CharacterSheet(charId = charId, onDismiss = onDismissSheet)

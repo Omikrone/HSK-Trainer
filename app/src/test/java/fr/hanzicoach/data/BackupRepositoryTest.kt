@@ -84,7 +84,7 @@ class BackupRepositoryTest {
             targetLevel = 3, sessionMinutes = 25, dailyBlocks = 2, charPace = 9,
             sentencePace = 4, sentencesEnabled = false, intensity = Intensity.SOUTENU,
             paceUpdatedEpochDay = 20_100, retention = .95, reminderEnabled = true,
-            reminderHour = 7, darkTheme = true, triageComplete = true,
+            reminderHour = 7, theme = ThemeMode.DARK, soundEnabled = false, triageComplete = true,
             goalLevel = 4, goalEpochDay = 20_500
         )
         val bytes = repository(FakeProgressDao(), FakeSettingsRepository(saved)).export()
@@ -231,6 +231,26 @@ class BackupRepositoryTest {
         assertEquals(23, settings.current.reminderHour)
         assertEquals(6, settings.current.targetLevel)
         assertEquals(6, settings.current.goalLevel)
+    }
+
+    /** L'ancien interrupteur sombre garde son choix ; sans lui, le thème suit le téléphone. */
+    @Test
+    fun `an old dark switch becomes a theme`() = runTest {
+        val dark = FakeSettingsRepository()
+        repository(FakeProgressDao(), dark)
+            .import(legacy(7, """"states": [], "events": [], "settings": {"darkTheme": true}"""))
+        assertEquals(ThemeMode.DARK, dark.current.theme)
+
+        val light = FakeSettingsRepository()
+        repository(FakeProgressDao(), light)
+            .import(legacy(7, """"states": [], "events": [], "settings": {"darkTheme": false}"""))
+        assertEquals(ThemeMode.LIGHT, light.current.theme)
+
+        val unknown = FakeSettingsRepository()
+        repository(FakeProgressDao(), unknown)
+            .import(legacy(7, """"states": [], "events": [], "settings": {}"""))
+        assertEquals(ThemeMode.SYSTEM, unknown.current.theme)
+        assertTrue(unknown.current.soundEnabled)
     }
 
     // --- L'objectif pendant l'installation --------------------------------------------------

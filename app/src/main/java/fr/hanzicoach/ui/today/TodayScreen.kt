@@ -1,6 +1,5 @@
 package fr.hanzicoach.ui.today
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,7 +28,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import fr.hanzicoach.ui.BigButton
+import fr.hanzicoach.ui.GhostButton
 import fr.hanzicoach.ui.LocalHanziColors
+import fr.hanzicoach.ui.Panel
+import fr.hanzicoach.ui.PanelTitle
+import fr.hanzicoach.ui.plural
 import fr.hanzicoach.ui.session.SessionMode
 import fr.hanzicoach.ui.tonedPinyin
 
@@ -95,27 +99,6 @@ private fun Header(goalLevel: Int) = Row(
     }
 }
 
-/** Le cadre commun des cartes de l'accueil : un filet, pas d'ombre. */
-@Composable
-private fun Panel(content: @Composable ColumnScope.() -> Unit) = Surface(
-    shape = MaterialTheme.shapes.medium,
-    color = MaterialTheme.colorScheme.surface,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    modifier = Modifier.fillMaxWidth()
-) {
-    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
-}
-
-@Composable
-private fun CardTitle(text: String, modifier: Modifier = Modifier) = Text(
-    text,
-    style = MaterialTheme.typography.titleMedium,
-    fontWeight = FontWeight.Bold,
-    modifier = modifier.semantics { heading() }
-)
-
-private val BigButtonShape = RoundedCornerShape(26.dp)
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SessionCard(state: TodayUiState, onStartSession: (SessionMode) -> Unit) = Panel {
@@ -125,7 +108,7 @@ private fun SessionCard(state: TodayUiState, onStartSession: (SessionMode) -> Un
         val block = state.block?.takeIf { state.splitDay }
         val minutes = block?.estimatedMinutes ?: state.estimatedMinutes
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CardTitle("Séance du jour", Modifier.weight(1f))
+            PanelTitle("Séance du jour", Modifier.weight(1f))
             Text(
                 "≈ ${minutes.coerceAtLeast(1)} min",
                 style = MaterialTheme.typography.bodyMedium,
@@ -137,38 +120,25 @@ private fun SessionCard(state: TodayUiState, onStartSession: (SessionMode) -> Un
             if (state.reviewCount > 0) Count(plural(state.reviewCount, "révision", "révisions"), colors.meaning)
             if (state.retakeCount > 0) Count("${state.retakeCount} à reprendre", colors.red)
         }
-        Button(
-            onClick = { onStartSession(SessionMode.DAILY) },
-            shape = BigButtonShape,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-        ) {
-            Text(
-                when {
-                    block != null -> "Commencer le bloc ${block.number}"
-                    state.answeredToday > 0 -> "Reprendre"
-                    else -> "Commencer"
-                },
-                style = MaterialTheme.typography.titleSmall
-            )
-        }
+        BigButton(
+            when {
+                block != null -> "Commencer le bloc ${block.number}"
+                state.answeredToday > 0 -> "Reprendre"
+                else -> "Commencer"
+            },
+            onClick = { onStartSession(SessionMode.DAILY) }
+        )
     } else {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = colors.jade)
-            CardTitle(if (state.doneForToday) "Séance faite" else "À jour")
+            PanelTitle(if (state.doneForToday) "Séance faite" else "À jour")
         }
         if (state.tomorrowCount > 0) Text(
             "Demain · ${plural(state.tomorrowCount, "carte", "cartes")}",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        OutlinedButton(
-            onClick = { onStartSession(SessionMode.MORE) },
-            shape = BigButtonShape,
-            border = BorderStroke(1.dp, colors.line),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-        ) {
-            Text("Encore 5 min", style = MaterialTheme.typography.titleSmall)
-        }
+        GhostButton("Encore 5 min", onClick = { onStartSession(SessionMode.MORE) })
     }
 }
 
@@ -188,7 +158,7 @@ private val WeekLetters = listOf("L", "M", "M", "J", "V", "S", "D")
 private fun WeekCard(state: TodayUiState) = Panel {
     val colors = LocalHanziColors.current
     val days = state.practisedDays
-    CardTitle("Cette semaine")
+    PanelTitle("Cette semaine")
     Row(
         Modifier.fillMaxWidth().clearAndSetSemantics {
             contentDescription = when (days) {
@@ -229,7 +199,7 @@ private fun WeekCard(state: TodayUiState) = Panel {
 /** Les éléments ratés plusieurs fois, dont la dernière réponse était fausse. */
 @Composable
 private fun RetakeCard(rows: List<RetakeRow>, onOpenCharacter: (String) -> Unit) = Panel {
-    CardTitle("À reprendre")
+    PanelTitle("À reprendre")
     Column {
         rows.forEachIndexed { index, row ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -272,5 +242,3 @@ private fun RetakeLine(row: RetakeRow, onClick: (() -> Unit)?) {
         )
     }
 }
-
-private fun plural(count: Int, one: String, many: String) = "$count ${if (count > 1) many else one}"
