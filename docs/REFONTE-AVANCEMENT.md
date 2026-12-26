@@ -63,6 +63,9 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
   la réponse, par parties communes (clé, décomposition) et par lecture (`CloseRivals`) ; pour
   un mot, les mots qui partagent un de ses caractères passent d'abord. Tests :
   `CloseRivalsTest`, non compilés. Pas de test du ViewModel pour les voisins d'un mot.
+- `b1fc0cd` Onglets : barre du bas Aujourd'hui · Lexique · Progrès · Réglages, pastille rouge
+  pâle et libellé en gras pour l'onglet ouvert ; les réglages deviennent un onglet ; « Lexique »
+  bascule pour l'instant entre les grilles d'avant. Non compilé.
 
 ## Reste à faire
 
@@ -81,7 +84,7 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [x] Écran de fin : durée, cartes, à revoir.
 
 ### Étape 2 : les écrans
-- [ ] Onglets Aujourd'hui · Lexique · Progrès · Réglages.
+- [x] Onglets Aujourd'hui · Lexique · Progrès · Réglages.
 - [ ] Aujourd'hui : une carte, un bouton ; « Séance faite » + « Encore 5 min ».
 - [ ] Lexique : caractères et mots, une recherche, segments, légende.
 - [ ] Fiche : sens, son, mots.
@@ -285,3 +288,10 @@ Détails tranchés pendant l'implémentation :
   main pourrait compléter. Le calcul tourne sur le fil principal (quelques centaines de
   candidats par carte) : le passer sur `Dispatchers.Default` si l'affichage saccade.
   « Paires » garde des voisins tirés au hasard. Non compilé.
+- Onglets : « Réglages » devient un onglet (plus de roue dentée, d'écran à part ni de barre du
+  haut). « Retour » ramène à « Aujourd'hui » avant de quitter l'application. La barre reste
+  cachée pendant une séance et un examen (plein écran). Un triage relancé depuis les réglages
+  ramène sur l'onglet « Réglages ». Pastille de l'onglet ouvert à la taille Material par défaut
+  (64 × 32 au lieu de 56 × 28), barre de 80 dp. Provisoire : « Lexique » montre un titre et une
+  bascule Caractères / Mots au-dessus des anciennes grilles (avec leurs onglets HSK) ; l'examen
+  blanc se lance encore depuis « Aujourd'hui », en attendant Progrès › « S'entraîner ».
