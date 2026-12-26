@@ -66,6 +66,9 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - `b1fc0cd` Onglets : barre du bas Aujourd'hui · Lexique · Progrès · Réglages, pastille rouge
   pâle et libellé en gras pour l'onglet ouvert ; les réglages deviennent un onglet ; « Lexique »
   bascule pour l'instant entre les grilles d'avant. Non compilé.
+- `efcf6d1` Aujourd'hui : carte « Séance du jour » (un bouton), « Séance faite » +
+  « Demain · N cartes » + « Encore 5 min », jours pratiqués de la semaine, « À reprendre » ;
+  examen blanc retiré de l'accueil (va dans Réglages). Non compilé.
 
 ## Reste à faire
 
