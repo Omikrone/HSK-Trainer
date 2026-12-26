@@ -155,6 +155,17 @@ interface ProgressDao {
     )
     fun masteryForLevel(level: Int, itemType: String): Flow<List<MasteryRow>>
 
+    /** Les états de tous les niveaux pour une nature, comme [masteryForLevel] : lexique et progrès. */
+    @Query(
+        """SELECT s.itemId, s.skill, s.stabilityDays, s.lapses, s.dueEpochMillis,
+                  COALESCE((SELECT e.success FROM review_events e
+                            WHERE e.itemId = s.itemId AND e.skill = s.skill AND e.phase <> 'PRACTICE'
+                            ORDER BY e.id DESC LIMIT 1), 1) = 0 AS lastMissed
+           FROM learning_states s
+           WHERE s.itemType = :itemType"""
+    )
+    suspend fun masteryAll(itemType: String): List<MasteryRow>
+
     @Query("SELECT * FROM learning_states WHERE itemId = :itemId")
     suspend fun statesFor(itemId: String): List<LearningStateEntity>
 

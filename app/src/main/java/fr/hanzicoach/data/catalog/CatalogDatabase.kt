@@ -128,6 +128,12 @@ data class WordCell(
     val written: Boolean
 )
 
+/** Projection pour le lexique : de quoi afficher et chercher un caractère, sans ses tracés. */
+data class LexiconCharacterRow(
+    val id: String, val glyph: String, val level: Int, val writeLevel: Int?,
+    val pinyin: String, val meanings: String, val introOrder: Int
+)
+
 /** Projection minimale utilisée par le planificateur. */
 data class CharacterRefRow(
     val id: String, val level: Int, val writeLevel: Int?, val introOrder: Int, val strokeCount: Int
@@ -411,6 +417,29 @@ interface CatalogDao {
            ORDER BY MAX(c.introOrder), v.id"""
     )
     fun wordCellsForLevel(level: Int, goalLevel: Int): Flow<List<WordCell>>
+
+    /** Tous les caractères pour le lexique, niveau par niveau dans l'ordre du programme. */
+    @Query(
+        """SELECT id, glyph, level, writeLevel, pinyin, meanings, introOrder
+           FROM characters ORDER BY level, introOrder"""
+    )
+    suspend fun lexiconCharacters(): List<LexiconCharacterRow>
+
+    /**
+     * Tous les mots à carte pour le lexique : ceux de [wordCellsForLevel], tous niveaux
+     * confondus, niveau par niveau.
+     */
+    @Query(
+        """SELECT v.id, v.hanzi, v.pinyin, v.meanings, v.level,
+                  MIN(CASE WHEN c.writeLevel IS NOT NULL AND c.writeLevel <= :goalLevel THEN 1 ELSE 0 END) AS written
+           FROM vocabulary v
+           INNER JOIN character_words w ON w.vocabId = v.id
+           INNER JOIN characters c ON c.id = w.charId
+           WHERE v.glossable = 1 AND LENGTH(v.hanzi) > 1
+           GROUP BY v.id, v.hanzi, v.pinyin, v.meanings, v.level
+           ORDER BY v.level, MAX(c.introOrder), v.id"""
+    )
+    suspend fun lexiconWords(goalLevel: Int): List<WordCell>
 
     /**
      * Les caractères désignés par leurs glyphes.

@@ -9,6 +9,7 @@ import fr.hanzicoach.data.catalog.CharacterRefRow
 import fr.hanzicoach.data.catalog.CharacterWordEntity
 import fr.hanzicoach.data.catalog.ExamSentenceRow
 import fr.hanzicoach.data.catalog.ExamWordRow
+import fr.hanzicoach.data.catalog.LexiconCharacterRow
 import fr.hanzicoach.data.catalog.SentenceEntity
 import fr.hanzicoach.data.catalog.SentenceItemEntity
 import fr.hanzicoach.data.catalog.VocabularyEntity
@@ -163,6 +164,16 @@ class FakeCatalogDao(
         flowOf(cardWords().filter { it.level == level }.map {
             WordCell(it.id, it.hanzi, it.pinyin, it.meanings, it.level, writtenAt(it.id, goalLevel))
         })
+
+    override suspend fun lexiconCharacters(): List<LexiconCharacterRow> =
+        characters.sortedWith(compareBy({ it.level }, { it.introOrder })).map {
+            LexiconCharacterRow(it.id, it.glyph, it.level, it.writeLevel, it.pinyin, it.meanings, it.introOrder)
+        }
+
+    override suspend fun lexiconWords(goalLevel: Int): List<WordCell> =
+        cardWords().sortedBy { it.level }.map {
+            WordCell(it.id, it.hanzi, it.pinyin, it.meanings, it.level, writtenAt(it.id, goalLevel))
+        }
 
     override suspend fun rivalBlankWords(maxLevel: Int, length: Int, exclude: String, limit: Int): List<String> =
         vocabulary.filter { it.level <= maxLevel && it.hanzi.length == length && it.hanzi != exclude && it.glossable }
