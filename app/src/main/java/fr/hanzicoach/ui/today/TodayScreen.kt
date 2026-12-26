@@ -1,45 +1,52 @@
 package fr.hanzicoach.ui.today
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.LocalFireDepartment
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import fr.hanzicoach.domain.GoalOutlook
-import fr.hanzicoach.domain.Intensity
-import fr.hanzicoach.domain.SessionSplit
 import fr.hanzicoach.ui.LocalHanziColors
-import fr.hanzicoach.ui.formatGoalDate
-import fr.hanzicoach.ui.formatShortDate
-import fr.hanzicoach.ui.formatWhen
-import fr.hanzicoach.ui.formatWorkload
 import fr.hanzicoach.ui.session.SessionMode
+import fr.hanzicoach.ui.tonedPinyin
 
+/**
+ * L'accueil : une carte, un bouton. Avant la séance, ce qu'elle contient et « Commencer » ; une
+ * fois faite, « Séance faite », ce qui attend demain et « Encore 5 min ». Dessous, les jours de
+ * pratique de la semaine et, s'il y en a, les quelques éléments qui résistent.
+ */
 @Composable
 fun TodayScreen(
     onStartSession: (SessionMode) -> Unit,
-    onStartExam: (Int) -> Unit,
+    onOpenCharacter: (String) -> Unit,
     viewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory)
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    // Recalculé à chaque retour sur l'onglet, comme celui des progrès : la séance du jour a pu
-    // changer entre-temps — un import de sauvegarde, notamment, remplace tout ce qu'elle compte.
-    // Et à chaque retour au premier plan : rouverte le lendemain, l'application annonçait encore
-    // « Séance terminée, le programme reprend demain ».
+    // Recalculé à chaque retour sur l'onglet ou au premier plan : la séance du jour a pu changer
+    // entre-temps (import de sauvegarde, changement de jour).
     LifecycleResumeEffect(Unit) {
         viewModel.refresh()
         onPauseOrDispose {}
@@ -51,363 +58,219 @@ fun TodayScreen(
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("你好 !", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        Text("HSK ${state.level.level}", style = MaterialTheme.typography.headlineMedium)
-        // Une piste discrète : avec celle par défaut, la barre paraissait plus remplie qu'elle ne
-        // l'est, et plus que celle de l'onglet des caractères pour le même niveau.
-        LinearProgressIndicator(
-            progress = { state.level.ratio },
-            modifier = Modifier.fillMaxWidth(),
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-            drawStopIndicator = {}
-        )
-        // Les deux moitiés du niveau, dites séparément : la barre les additionne, mais un niveau
-        // se franchit sur les deux, et c'est celle qui traîne qu'on a besoin de voir.
-        // Les trois exigences du niveau, dites séparément. La barre les additionne, mais le HSK
-        // demande trois choses différentes — tracer, reconnaître, savoir le vocabulaire — et c'est
-        // celle qui traîne qu'on a besoin de voir. La part « à écrire » disparaît quand le
-        // standard n'en demande aucune : c'est le cas du HSK 1 pour qui ne vise pas plus haut, et
-        // annoncer « 0 / 0 à écrire » se lirait comme une panne.
+        Header(state.goalLevel)
+        SessionCard(state, onStartSession)
+        WeekCard(state)
+        if (state.retakes.isNotEmpty()) RetakeCard(state.retakes, onOpenCharacter)
+    }
+}
+
+@Composable
+private fun Header(goalLevel: Int) = Row(
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp)
+) {
+    Box(
+        Modifier.size(34.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(9.dp))
+            .clearAndSetSemantics {},
+        contentAlignment = Alignment.Center
+    ) {
+        Text("汉", color = MaterialTheme.colorScheme.onPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    }
+    Column {
         Text(
-            buildList {
-                if (state.level.toWrite > 0) add("${state.level.written} / ${state.level.toWrite} à écrire")
-                add("${state.level.read} / ${state.level.toRead} à lire")
-                add("${state.level.validatedWords} / ${state.level.totalWords} mots")
-            }.joinToString("  ·  ") + state.nextLevelNote,
+            "Hanzi Coach",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.semantics { heading() }
+        )
+        if (goalLevel > 0) Text(
+            "Objectif HSK $goalLevel",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-
-        state.goal?.let { goal ->
-            GoalCard(
-                goal = goal,
-                budgetMinutes = state.budgetMinutes,
-                blocks = state.dailyBlocks,
-                onPostpone = viewModel::postponeGoal,
-                onLengthen = viewModel::lengthenSession,
-                onRaiseIntensity = viewModel::raiseIntensity
-            )
-        }
-
-        if (state.goalReached) state.goal?.let { ExamCard(it.goalLevel) { onStartExam(it.goalLevel) } }
-
-        DailySessionCard(state, onStart = { onStartSession(SessionMode.DAILY) })
-
-        FreeReviewCard(state, onStart = { onStartSession(SessionMode.PRACTICE) })
-
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Metric(state.newCount.toString(), "Nouveaux", Modifier.weight(1f))
-            Metric(state.reviewCount.toString(), "À revoir", Modifier.weight(1f))
-            Metric(state.verificationCount.toString(), "À confirmer", Modifier.weight(1f))
-        }
     }
 }
 
-/**
- * L'objectif, et l'écart entre ce qu'il demande et ce que le rythme tient.
- *
- * Les deux nombres sont donnés côte à côte parce que ce sont deux grandeurs différentes et qu'on
- * ne peut pas les réconcilier en douce : « demandé » sort d'une division — ce qui reste, par les
- * jours qui restent —, « tenu » sort de la mesure du retard et des oublis. Les afficher l'un sur
- * l'autre est tout ce que l'application peut honnêtement faire ; choisir à la place de
- * l'utilisateur lequel a raison serait, dans un sens, lui promettre une date qu'elle ne tiendra
- * pas, et dans l'autre, lui faire une séance qu'il n'encaissera pas.
- *
- * Quand tout va bien, la carte se réduit à une ligne : un objectif dans les temps n'appelle
- * aucune décision, et trois boutons de remède permanents feraient douter d'un retard imaginaire.
- */
+/** Le cadre commun des cartes de l'accueil : un filet, pas d'ombre. */
 @Composable
-private fun GoalCard(
-    goal: GoalOutlook,
-    budgetMinutes: Int,
-    blocks: Int,
-    onPostpone: (Long) -> Unit,
-    onLengthen: (Int, Int) -> Unit,
-    onRaiseIntensity: (Intensity) -> Unit
-) {
-    val late = !goal.onTrack && !goal.done
-    val container =
-        if (late) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceVariant
-    val onContainer =
-        if (late) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant
-
-    Card(
-        colors = CardDefaults.cardColors(containerColor = container, contentColor = onContainer),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                "Objectif HSK ${goal.goalLevel} — ${formatGoalDate(goal.goalEpochDay)}",
-                style = MaterialTheme.typography.titleMedium
-            )
-
-            when {
-                // Les phrases à trou, elles, continuent d'arriver : leur stock est sans fin et
-                // elles n'entrent pas dans la progression de niveau. Annoncer « plus rien de
-                // neuf » tout court démentait la séance juste en dessous, qui en proposait six.
-                goal.done -> Text(
-                    "Niveau acquis : plus aucun caractère ni mot nouveau ne sera introduit avant " +
-                        "le HSK blanc. Les révisions continuent, et les phrases à trou avec.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-
-                !late -> Text(
-                    "${formatWhen(goal.daysLeft)}, au rythme de ${goal.actualCharPace} " +
-                        "caractère${if (goal.actualCharPace > 1) "s" else ""} par jour. " +
-                        "Il reste ${formatWorkload(goal.remainingChars, goal.remainingWords)}.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-
-                else -> {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                        GoalFigure("Demandé", goal.requiredCharPace)
-                        GoalFigure("Tenu", goal.actualCharPace)
-                    }
-                    Text(
-                        "À ce rythme, vous y seriez le ${formatGoalDate(goal.projectedEpochDay)}, " +
-                            "soit ${goal.lateDays} jour${if (goal.lateDays > 1) "s" else ""} après " +
-                            "la date visée.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-
-                    // Seuls les remèdes qui soignent quelque chose sont offerts. Un objectif que
-                    // le plafond d'intensité rend impossible ne se règle pas en allongeant la
-                    // séance : proposer les trois boutons tout le temps aurait laissé appuyer sur
-                    // celui qui ne changerait rien, et l'écart serait resté le même le lendemain.
-                    Button(
-                        onClick = { onPostpone(goal.projectedEpochDay) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Repousser au ${formatShortDate(goal.projectedEpochDay)}") }
-
-                    if (goal.recommendedMinutes > budgetMinutes) {
-                        // Un découpage déjà choisi est conservé ; sinon on propose celui qui
-                        // ramène chaque bloc sous le seuil. Une demi-heure d'un coup n'est pas
-                        // la même demande qu'une demi-heure en deux fois, et le bouton doit
-                        // annoncer celle qu'il fait.
-                        val proposed =
-                            if (blocks > 1) blocks
-                            else SessionSplit.recommendedBlocks(goal.recommendedMinutes)
-                        OutlinedButton(
-                            onClick = { onLengthen(goal.recommendedMinutes, proposed) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                "Allonger la séance : $budgetMinutes → ${goal.recommendedMinutes} min" +
-                                    if (proposed > 1) ", en $proposed fois" else ""
-                            )
-                        }
-                    }
-
-                    goal.suggestedIntensity?.let { intensity ->
-                        OutlinedButton(
-                            onClick = { onRaiseIntensity(intensity) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) { Text("Passer en intensité ${intensityWord(intensity)}") }
-                    }
-
-                    if (!goal.reachable) Text(
-                        "Même au maximum, cette date ne peut plus être tenue : c'est la date " +
-                            "qu'il faut déplacer.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GoalFigure(label: String, value: Int) = Column {
-    Text(label, style = MaterialTheme.typography.labelMedium)
-    Text(
-        "$value / jour",
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold
-    )
-}
-
-private fun intensityWord(intensity: Intensity) = when (intensity) {
-    Intensity.PRUDENT -> "prudente"
-    Intensity.NORMAL -> "normale"
-    Intensity.SOUTENU -> "soutenue"
-}
-
-/**
- * Le HSK blanc, offert dès que le niveau visé est acquis.
- *
- * Il apparaît là et pas ailleurs parce que c'est là qu'on vient chaque jour, et parce qu'il
- * remplace quelque chose : à partir de ce moment la séance du jour n'introduit plus rien, et une
- * carte qui n'annonce que des révisions a besoin de dire vers quoi elle mène.
- */
-@Composable
-private fun ExamCard(level: Int, onStart: () -> Unit) = Card(
-    colors = CardDefaults.cardColors(
-        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-    ),
+private fun Panel(content: @Composable ColumnScope.() -> Unit) = Surface(
+    shape = MaterialTheme.shapes.medium,
+    color = MaterialTheme.colorScheme.surface,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     modifier = Modifier.fillMaxWidth()
 ) {
-    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("HSK $level blanc", style = MaterialTheme.typography.titleMedium)
-        Text(
-            "Trente questions de compréhension écrite, vingt minutes, sans correction avant la " +
-                "remise. Il ne compte pas dans vos révisions : il ne fait que constater.",
-            style = MaterialTheme.typography.bodySmall
-        )
-        Button(onStart, Modifier.fillMaxWidth().heightIn(min = 46.dp)) { Text("Passer l'examen") }
-    }
+    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 }
 
-/**
- * La séance du jour, dans l'un de ses trois états : à faire, terminée, ou sans objet.
- *
- * Terminée, la carte passe au vert et perd son bouton plutôt que d'afficher un « Commencer »
- * grisé : la journée s'est bien passée, ce n'est pas un blocage. Ce qui reste possible se trouve
- * juste en dessous, dans la révision libre.
- */
 @Composable
-private fun DailySessionCard(state: TodayUiState, onStart: () -> Unit) {
-    val done = state.doneForToday
-    // Une carte sobre, comme dans la maquette : le rouge pour ce qui reste à faire, le vert pour
-    // une journée réussie, et le texte en gris.
-    val accent = if (done) LocalHanziColors.current.jade else MaterialTheme.colorScheme.primary
-    val onContainer = MaterialTheme.colorScheme.onSurfaceVariant
+private fun CardTitle(text: String, modifier: Modifier = Modifier) = Text(
+    text,
+    style = MaterialTheme.typography.titleMedium,
+    fontWeight = FontWeight.Bold,
+    modifier = modifier.semantics { heading() }
+)
 
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Icon(
-                if (done) Icons.Outlined.CheckCircle else Icons.Outlined.LocalFireDepartment,
-                null,
-                Modifier.size(30.dp),
-                tint = accent
-            )
+private val BigButtonShape = RoundedCornerShape(26.dp)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SessionCard(state: TodayUiState, onStartSession: (SessionMode) -> Unit) = Panel {
+    val colors = LocalHanziColors.current
+    if (state.hasWork) {
+        // Un jour coupé en blocs : la durée est celle du bloc que le bouton ouvre.
+        val block = state.block?.takeIf { state.splitDay }
+        val minutes = block?.estimatedMinutes ?: state.estimatedMinutes
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CardTitle("Séance du jour", Modifier.weight(1f))
             Text(
-                if (done) "Séance terminée" else "Séance du jour",
-                style = MaterialTheme.typography.titleLarge
+                "≈ ${minutes.coerceAtLeast(1)} min",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (state.newCount > 0) Count(plural(state.newCount, "nouveau", "nouveaux"), colors.discover)
+            if (state.reviewCount > 0) Count(plural(state.reviewCount, "révision", "révisions"), colors.meaning)
+            if (state.retakeCount > 0) Count("${state.retakeCount} à reprendre", colors.red)
+        }
+        Button(
+            onClick = { onStartSession(SessionMode.DAILY) },
+            shape = BigButtonShape,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+        ) {
             Text(
                 when {
-                    state.hasWork -> buildString {
-                        val parts = buildList {
-                            if (state.newCount > 0) add("${state.newCount} nouveau${if (state.newCount > 1) "x" else ""}")
-                            if (state.reviewCount > 0) add("${state.reviewCount} révision${if (state.reviewCount > 1) "s" else ""}")
-                            if (state.verificationCount > 0) add("${state.verificationCount} à confirmer")
-                        }
-                        append(parts.joinToString(" · "))
-                        append("  ·  ~${state.estimatedMinutes} min")
-                        // La séance reprise n'annonce que ce qu'il lui reste : le budget du jour
-                        // est entamé, et le dire évite de croire la séance repartie de zéro.
-                        if (state.answeredToday > 0) append(" restantes")
-                    }
-                    done -> "${state.answeredToday} carte${if (state.answeredToday > 1) "s" else ""} " +
-                        "travaillée${if (state.answeredToday > 1) "s" else ""} aujourd'hui. " +
-                        "Le programme reprend demain."
-                    else -> "Tout est à jour. Revenez demain."
+                    block != null -> "Commencer le bloc ${block.number}"
+                    state.answeredToday > 0 -> "Reprendre"
+                    else -> "Commencer"
                 },
-                color = onContainer
+                style = MaterialTheme.typography.titleSmall
             )
-            // L'avancement de la journée, en toutes lettres et en barre : « il en reste douze »
-            // ne dit pas si l'on est au début ou à la fin, et c'est pourtant la seule question
-            // qu'on se pose en cours de séance.
-            if (state.hasSession) {
-                LinearProgressIndicator(
-                    { state.sessionRatio },
-                    Modifier.fillMaxWidth().height(8.dp),
-                    color = accent,
-                    trackColor = LocalHanziColors.current.line,
-                    strokeCap = StrokeCap.Round,
-                    gapSize = 0.dp,
-                    drawStopIndicator = {}
-                )
-                Text(
-                    "${state.sessionPercent} % de la séance du jour",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = onContainer
-                )
-            }
-            // Le découpage se dit ici, sous l'avancement du jour et au-dessus du bouton : c'est
-            // exactement entre ce que la journée demande et ce que ce geste-ci en ouvre.
-            state.block?.takeIf { state.splitDay }?.let { block ->
-                Text(
-                    if (block.hasLater)
-                        "En ${block.count} fois : le bloc ${block.number} prend " +
-                            "~${block.estimatedMinutes} min, et les ~${block.laterMinutes} min " +
-                            "qui suivent attendront le moment qui vous ira."
-                    else "Dernier bloc de la journée : ~${block.estimatedMinutes} min, et le " +
-                        "programme reprend demain.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = onContainer
-                )
-            }
-            state.paceNote?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = onContainer)
-            }
-            if (state.shorterThanBudget) Text(
-                "C'est tout ce que le programme a à proposer aujourd'hui : vos " +
-                    "${state.budgetMinutes} min sont un plafond, pas un quota à remplir. " +
-                    "La révision libre prend le relais si vous voulez continuer.",
-                style = MaterialTheme.typography.bodySmall,
-                color = onContainer
-            )
-            // Le bouton disparaît quand il n'y a plus rien à faire : un bouton grisé donne
-            // l'impression d'une porte fermée, alors que la journée est simplement finie.
-            if (state.hasWork) {
-                Button(onStart, Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
-                    Icon(Icons.Outlined.PlayArrow, null)
-                    Spacer(Modifier.width(8.dp))
-                    val block = state.block?.takeIf { state.splitDay }
-                    Text(
-                        when {
-                            block != null -> "Commencer le bloc ${block.number}"
-                            state.answeredToday > 0 -> "Reprendre"
-                            else -> "Commencer"
-                        }
-                    )
-                }
-            }
         }
-    }
-}
-
-/**
- * La révision libre : autant de séances qu'on veut, sur ce qu'on connaît déjà.
- *
- * Elle est délibérément présentée comme secondaire — carte sobre, bouton contour — parce qu'elle
- * ne fait pas avancer le programme. Le dire explicitement évite qu'on la prenne pour un raccourci
- * vers le niveau suivant.
- */
-@Composable
-private fun FreeReviewCard(state: TodayUiState, onStart: () -> Unit) = OutlinedCard(Modifier.fillMaxWidth()) {
-    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Révision libre", style = MaterialTheme.typography.titleMedium)
-        Text(
-            if (state.canPractise)
-                "Reprenez tout ce que vous avez déjà rencontré — tracé, sens, prononciation, " +
-                    "phrases à trou —, les plus difficiles d'abord. Sans effet sur votre " +
-                    "progression ni sur vos échéances."
-            else "Rien à reprendre pour l'instant : commencez par une séance.",
-            style = MaterialTheme.typography.bodySmall,
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = colors.jade)
+            CardTitle(if (state.doneForToday) "Séance faite" else "À jour")
+        }
+        if (state.tomorrowCount > 0) Text(
+            "Demain · ${plural(state.tomorrowCount, "carte", "cartes")}",
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         OutlinedButton(
-            onClick = onStart,
-            enabled = state.canPractise,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
+            onClick = { onStartSession(SessionMode.MORE) },
+            shape = BigButtonShape,
+            border = BorderStroke(1.dp, colors.line),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
         ) {
-            Icon(Icons.Outlined.Refresh, null)
-            Spacer(Modifier.width(8.dp))
-            Text("Réviser librement")
+            Text("Encore 5 min", style = MaterialTheme.typography.titleSmall)
         }
     }
 }
 
 @Composable
-private fun Metric(value: String, label: String, modifier: Modifier) = OutlinedCard(modifier) {
-    Column(Modifier.padding(14.dp)) {
-        Text(value, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(label, style = MaterialTheme.typography.bodySmall)
+private fun Count(text: String, color: Color) = Row(
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(6.dp)
+) {
+    Box(Modifier.size(8.dp).background(color, CircleShape))
+    Text(text, style = MaterialTheme.typography.bodyMedium)
+}
+
+private val WeekLetters = listOf("L", "M", "M", "J", "V", "S", "D")
+
+/** Lundi → dimanche : un rond plein par jour où une réponse a été donnée. Pas de série. */
+@Composable
+private fun WeekCard(state: TodayUiState) = Panel {
+    val colors = LocalHanziColors.current
+    val days = state.practisedDays
+    CardTitle("Cette semaine")
+    Row(
+        Modifier.fillMaxWidth().clearAndSetSemantics {
+            contentDescription = when (days) {
+                0 -> "Aucun jour de pratique cette semaine"
+                1 -> "1 jour de pratique cette semaine"
+                else -> "$days jours de pratique cette semaine"
+            }
+        },
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        state.week.forEachIndexed { index, practised ->
+            val today = index == state.todayIndex
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    WeekLetters[index],
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (today) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (today) FontWeight.Bold else FontWeight.Normal
+                )
+                Box(
+                    Modifier.size(28.dp)
+                        .background(if (practised) colors.jade else Color.Transparent, CircleShape)
+                        .border(
+                            width = if (today) 2.dp else 1.dp,
+                            color = when {
+                                practised -> colors.jade
+                                today -> MaterialTheme.colorScheme.onSurface
+                                else -> colors.line
+                            },
+                            shape = CircleShape
+                        )
+                )
+            }
+        }
     }
 }
+
+/** Les éléments ratés plusieurs fois, dont la dernière réponse était fausse. */
+@Composable
+private fun RetakeCard(rows: List<RetakeRow>, onOpenCharacter: (String) -> Unit) = Panel {
+    CardTitle("À reprendre")
+    Column {
+        rows.forEachIndexed { index, row ->
+            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            // Les mots n'ont pas encore de fiche : leur ligne ne s'ouvre pas.
+            RetakeLine(row, onClick = if (row.isWord) null else ({ onOpenCharacter(row.itemId) }))
+        }
+    }
+}
+
+@Composable
+private fun RetakeLine(row: RetakeRow, onClick: (() -> Unit)?) {
+    val pinyin = tonedPinyin(row.pinyin)
+    val tap = if (onClick != null) Modifier.clickable(onClickLabel = "Ouvrir la fiche", onClick = onClick) else Modifier
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 58.dp).then(tap).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(row.hanzi, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+        Column(Modifier.weight(1f)) {
+            Text(
+                buildAnnotatedString {
+                    append(pinyin)
+                    if (row.meaning.isNotBlank()) append("  (${row.meaning})")
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                "raté ${row.lapses}×",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (onClick != null) Icon(
+            Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+private fun plural(count: Int, one: String, many: String) = "$count ${if (count > 1) many else one}"

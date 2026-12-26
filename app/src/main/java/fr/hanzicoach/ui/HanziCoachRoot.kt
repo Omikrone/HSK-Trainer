@@ -205,7 +205,7 @@ private fun MainScaffold(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
-                Tab.TODAY -> TodayScreen(onStartSession, onStartExam)
+                Tab.TODAY -> TodayScreen(onStartSession = onStartSession, onOpenCharacter = onOpenCharacter)
                 Tab.LEXICON -> LexiconScreen(onOpenCharacter = onOpenCharacter)
                 Tab.PROGRESS -> ProgressScreen()
                 Tab.SETTINGS -> SettingsScreen(onRestartTriage = onRestartTriage)

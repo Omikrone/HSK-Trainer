@@ -167,6 +167,13 @@ interface ProgressDao {
     suspend fun answeredSince(dayStart: Long): Int
 
     /**
+     * Heures des réponses données depuis [since], révision libre comprise : de quoi cocher les
+     * jours de pratique (« Cette semaine », « 4 semaines ») sans relire tout le journal.
+     */
+    @Query("SELECT reviewedAt FROM review_events WHERE reviewedAt >= :since")
+    suspend fun answerTimesSince(since: Long): List<Long>
+
+    /**
      * Les cartes de la séance du jour déjà jouées aujourd'hui, dans l'ordre où elles l'ont été.
      *
      * Une seule lecture répond à tout ce que le planificateur doit savoir de la journée écoulée :

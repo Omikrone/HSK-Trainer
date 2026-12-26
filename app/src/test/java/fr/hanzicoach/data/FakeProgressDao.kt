@@ -111,6 +111,9 @@ class FakeProgressDao(
     override suspend fun answeredSince(dayStart: Long): Int =
         events.count { it.reviewedAt >= dayStart && it.phase != "PRACTICE" }
 
+    override suspend fun answerTimesSince(since: Long): List<Long> =
+        events.filter { it.reviewedAt >= since }.map { it.reviewedAt }
+
     override suspend fun playedSince(dayStart: Long): List<PlayedCardRow> =
         events.filter { it.reviewedAt >= dayStart && it.phase != "PRACTICE" }
             .map { PlayedCardRow(it.itemId, it.itemType, it.skill, it.phase, it.success) }

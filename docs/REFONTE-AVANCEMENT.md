@@ -85,7 +85,7 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 
 ### Étape 2 : les écrans
 - [x] Onglets Aujourd'hui · Lexique · Progrès · Réglages.
-- [ ] Aujourd'hui : une carte, un bouton ; « Séance faite » + « Encore 5 min ».
+- [x] Aujourd'hui : une carte, un bouton ; « Séance faite » + « Encore 5 min ». Non compilé.
 - [ ] Lexique : caractères et mots, une recherche, segments, légende.
 - [ ] Fiche : sens, son, mots.
 - [ ] Progrès : niveau, semaine, jours cochés, sans série.
@@ -133,7 +133,8 @@ Détails tranchés pendant l'implémentation :
   n'y en a pas ; « nouveaux » = objets découverts ; « reprises » = erreurs rejouées ; singulier
   et pluriel ; chiffres montrés seulement si au moins une carte a été faite ; durée en secondes
   sous la minute. Lignes « À revoir » sans lien vers la fiche (pas encore de fiche refaite).
-- Pas de ligne « Demain · N cartes » : la calculer passe par une fonction qui écrit en base.
+- Écran de fin sans ligne « Demain · N cartes » : la calculer passe par une fonction qui écrit
+  en base. L'accueil en montre une estimation en lecture seule (voir « Aujourd'hui »).
 - « Encore 5 min » : reprend le reste du jour, 5 min au plus (une carte au moins) ; journée
   finie, 5 min de révision libre en mode entraînement (ni FSRS ni calendrier touchés). Les
   chiffres du bilan repartent de zéro. Caché quand une révision libre n'a rien trouvé.
@@ -295,3 +296,19 @@ Détails tranchés pendant l'implémentation :
   (64 × 32 au lieu de 56 × 28), barre de 80 dp. Provisoire : « Lexique » montre un titre et une
   bascule Caractères / Mots au-dessus des anciennes grilles (avec leurs onglets HSK) ; l'examen
   blanc se lance encore depuis « Aujourd'hui », en attendant Progrès › « S'entraîner ».
+- Aujourd'hui : comme la maquette, en-tête (sceau 汉, « Hanzi Coach », « Objectif HSK N »),
+  carte « Séance du jour », « Cette semaine », « À reprendre » (3 lignes au plus, cachée si
+  vide). Retirés : carte d'examen, révision libre, chiffres, leviers de rythme et d'objectif.
+  Compteurs : « nouveaux » = objets à découvrir, « révisions » = révisions et vérifications,
+  « à reprendre » = reprises et réapprentissages ; un compteur à zéro est caché. Journée en
+  blocs : durée du bloc suivant, compteurs de toute la journée, bouton « Commencer le bloc N ».
+  « Reprendre » si une carte a déjà été faite aujourd'hui. Plus rien à faire : « Séance faite »
+  (au moins une réponse aujourd'hui) ou « À jour », puis « Demain · N cartes » (objets dus d'ici
+  la fin de la journée de demain, nouveaux non comptés) et « Encore 5 min », qui fait comme le
+  bouton de l'écran de fin (mode de séance `MORE`). Semaine : lundi à dimanche de la semaine
+  d'étude (journée à 4 h) ; un jour est coché dès une réponse, révision libre comprise ; pas de
+  série. « À reprendre » : objets en difficulté (2 ratés au moins, dernière réponse ratée), les
+  plus ratés d'abord ; une ligne de caractère ouvre sa fiche, une ligne de mot pas encore.
+  L'examen blanc quitte l'accueil pour les Réglages. Coût : tous les états sont lus à chaque
+  retour sur l'écran (quelques milliers de lignes), `lastMissedIn` reçoit 60 objets au plus.
+  Le test du ViewModel ne vérifie que `hasWork`, `doneForToday` et `newCount`. Non compilé.

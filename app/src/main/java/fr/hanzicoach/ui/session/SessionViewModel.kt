@@ -260,6 +260,13 @@ enum class SessionMode {
     /** La séance composée par le planificateur : découverte, vérification, révision. */
     DAILY,
 
+    /**
+     * « Encore 5 min » lancé depuis l'accueil : la même chose que le bouton de l'écran de fin
+     * (voir [SessionViewModel.more]). Ce n'est pas un entraînement — la suite de la journée,
+     * quand il en reste, s'enregistre comme la séance du jour.
+     */
+    MORE,
+
     /** Reprise libre de ce qui est déjà connu, toutes compétences, les plus fragiles d'abord. */
     PRACTICE;
 
@@ -385,7 +392,7 @@ class SessionViewModel(
     fun start(runId: Int) {
         if (startedRun == runId) return
         startedRun = runId
-        compose()
+        compose(extra = mode == SessionMode.MORE)
     }
 
     /**

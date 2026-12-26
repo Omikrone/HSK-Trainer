@@ -81,7 +81,7 @@ class TodayViewModelTest {
         advanceUntilIdle()
         assertEquals(listOf(Phase.RECOVERY), reopened.state.value.plan.cards.map { it.phase })
 
-        val today = TodayViewModel(learning(), progression, recorder, settings)
+        val today = TodayViewModel(learning(), recorder, settings, progress, catalog)
         advanceUntilIdle()
 
         assertTrue(today.state.value.hasWork)
@@ -120,7 +120,7 @@ class TodayViewModelTest {
         advanceUntilIdle()
         assertEquals(listOf(Phase.RECALL), reopened.state.value.plan.cards.map { it.phase })
 
-        val today = TodayViewModel(learning(), progression, recorder, settings)
+        val today = TodayViewModel(learning(), recorder, settings, progress, catalog)
         advanceUntilIdle()
 
         assertEquals(1, today.state.value.newCount)

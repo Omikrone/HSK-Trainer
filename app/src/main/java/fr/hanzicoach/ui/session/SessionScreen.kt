@@ -37,8 +37,9 @@ fun SessionScreen(
      * cela la deuxième séance de la journée rouvrirait la première, son plan épuisé et son
      * résumé déjà affiché.
      *
-     * La clé, elle, ne porte que le mode : les deux natures de séance ne partagent pas leur
-     * état, mais chacune garde un seul ViewModel quel que soit le nombre de lancements.
+     * La clé, elle, ne porte que le mode : séance du jour, « Encore 5 min » et entraînement ne
+     * partagent pas leur état, mais chacun garde un seul ViewModel quel que soit le nombre de
+     * lancements.
      */
     runId: Int = 0,
     viewModel: SessionViewModel = viewModel(
