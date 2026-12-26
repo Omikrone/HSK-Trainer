@@ -69,6 +69,9 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - `efcf6d1` Aujourd'hui : carte « Séance du jour » (un bouton), « Séance faite » +
   « Demain · N cartes » + « Encore 5 min », jours pratiqués de la semaine, « À reprendre » ;
   examen blanc retiré de l'accueil (va dans Réglages). Non compilé.
+- `d35665c` Réglages : objectif, durée, phrases, rappel, thème Auto/Clair/Sombre, mes données
+  (sauvegarde venue de Progrès), examen blanc, triage ; `soundEnabled` prêt pour la voix ;
+  `ui/Cards.kt` partagé. Non compilé.
 
 ## Reste à faire
 
