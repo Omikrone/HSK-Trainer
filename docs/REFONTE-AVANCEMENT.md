@@ -72,6 +72,9 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - `d35665c` Réglages : objectif, durée, phrases, rappel, thème Auto/Clair/Sombre, mes données
   (sauvegarde venue de Progrès), examen blanc, triage ; `soundEnabled` prêt pour la voix ;
   `ui/Cards.kt` partagé. Non compilé.
+- `f530371` Lexique : un onglet pour les caractères et les mots, segments Caractères · Mots ·
+  À reprendre, pastilles HSK, une recherche, légende Fragile · En cours · Solide ; stades dans
+  `ui/ItemStage.kt` (test `ItemStageTest`) ; anciennes grilles retirées. Non compilé.
 
 ## Reste à faire
 
@@ -92,7 +95,7 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 ### Étape 2 : les écrans
 - [x] Onglets Aujourd'hui · Lexique · Progrès · Réglages.
 - [x] Aujourd'hui : une carte, un bouton ; « Séance faite » + « Encore 5 min ». Non compilé.
-- [ ] Lexique : caractères et mots, une recherche, segments, légende.
+- [x] Lexique : caractères et mots, une recherche, segments, légende. Non compilé.
 - [ ] Fiche : sens, son, mots.
 - [ ] Progrès : niveau, semaine, jours cochés, sans série.
 - [x] Réglages simplifiés, examen blanc dedans. Non compilé.
@@ -340,3 +343,19 @@ Détails tranchés pendant l'implémentation :
   remplacer la progression reste. Le triage garde son bouton d'import.
 - Panneaux et boutons partagés dans `ui/Cards.kt` : `Panel`, `PanelTitle` (`CardTitle` existe
   déjà dans la séance), `BigButton`, `GhostButton`, `plural`.
+- Stades (lexique, fiche, progrès, `ui/ItemStage.kt`) : jamais vu → « Nouveau » (pas de
+  marque) ; à reprendre (2 ratés au moins, dernière réponse ratée, la règle d'Aujourd'hui) →
+  « Fragile » ; sinon la meilleure stabilité parmi les compétences qui satisfont ce que le
+  programme demande (l'écriture vaut lecture) : moins de 3 jours → « Fragile », de 3 à
+  21 jours → « En cours », 21 jours et plus → « Solide ». Reconnu mais jamais tracé quand le
+  tracé est demandé → « En cours ». Marques : point ambre, anneau jade, point jade.
+- Lexique : sans recherche, un niveau à la fois (pastilles HSK 1 à 6, niveau en cours au
+  départ) ; une recherche porte sur tous les niveaux du segment et cache les pastilles.
+  Recherche : un caractère chinois cherche dans les hanzi, sinon dans le pinyin (tons et espaces
+  ignorés, « lv » et « lu » trouvent « lü ») et le français (accents ignorés) ; ordre : hanzi, puis pinyin, puis
+  français, puis niveau. Pas de compteur de résultats. « À reprendre » réunit caractères et
+  mots de tous niveaux, sans pastilles ; vide : « Rien à reprendre ». Sans résultat :
+  « Rien trouvé ». Une case : hanzi, pinyin en couleurs de tons, premier sens entre
+  parenthèses, marque du stade dans le coin. Les mots s'ouvriront avec la fiche (bloc suivant).
+  Coût : catalogue lu une fois (gardé tant que l'objectif ne change pas), états relus à chaque
+  retour sur l'onglet.
