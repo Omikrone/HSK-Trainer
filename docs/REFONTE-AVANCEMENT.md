@@ -85,6 +85,9 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
   `ProgressViewModelTest`). Non compilé.
 - `13ade9d` Voix : voix du téléphone en chinois, haut-parleur dans la fiche, au repassage d'une
   nouveauté et dans la barre de résultat ; interrupteur « Son » dans Réglages. Non compilé.
+- `58a5e26` Premier lancement : objectif en trois dates proposées + « Autre date », triage
+  « Je débute » / « Continuer », durée sans question de découpage, « Commencer » lance
+  directement la première séance. Non compilé.
 
 ## Reste à faire
 
@@ -113,7 +116,7 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 ### Étape 3 : les finitions
 - [x] Thème de la maquette (palette claire/sombre, sans-serif).
 - [x] Son : voix du téléphone (TTS), désactivable. Non compilé.
-- [ ] Premier lancement allégé.
+- [x] Premier lancement allégé. Non compilé.
 
 ## Choix faits à la place de Roman
 
@@ -415,3 +418,14 @@ Détails tranchés pendant l'implémentation :
   l'application). La langue est vérifiée à chaque lecture : une voix chinoise installée entre
   deux appuis sert tout de suite ; sans moteur, l'appui suivant réessaie. Déclaration
   `<queries>` du service de synthèse, exigée depuis Android 11. Non compilé.
+- Premier lancement : aucune maquette ne le montrait. Les trois écrans restent (objectif,
+  triage, durée), dans cet ordre parce que chacun sert au suivant, mais avec bien moins de texte
+  et au tutoiement. Objectif : trois dates proposées (1, 3, 6 mois) et une puce « Autre date »
+  qui ouvre le calendrier ; « Niveau déjà atteint » quand il ne reste rien. Triage : à
+  l'installation, « Je débute » tant que rien n'est coché, « Continuer » ensuite ; relancé
+  depuis les réglages, « Terminer » et retour arrière comme avant. Durée : plus de question de
+  découpage (décision 4 : une séance par jour, « Encore 5 min ») ; l'écran n'écrit plus
+  `dailyBlocks`, si bien qu'un ancien utilisateur ou une sauvegarde importée garde ses blocs.
+  « Commencer » étale les vérifications du triage sur la durée choisie, demande la séance, puis
+  clôt l'installation : on arrive dans la séance, sans passer par Aujourd'hui. Pareil après un
+  import lancé depuis le triage, qui repasse par la durée. Non compilé.
