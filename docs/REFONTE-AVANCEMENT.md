@@ -83,6 +83,8 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
   4 semaines, cartes dues sur 7 jours, « Difficiles » (ouvre la fiche), 3 derniers examens
   blancs ; requête `answersSince` ; ancien `DayChart` retiré (tests `ProgressReportTest`,
   `ProgressViewModelTest`). Non compilé.
+- `13ade9d` Voix : voix du téléphone en chinois, haut-parleur dans la fiche, au repassage d'une
+  nouveauté et dans la barre de résultat ; interrupteur « Son » dans Réglages. Non compilé.
 
 ## Reste à faire
 
@@ -104,13 +106,13 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [x] Onglets Aujourd'hui · Lexique · Progrès · Réglages.
 - [x] Aujourd'hui : une carte, un bouton ; « Séance faite » + « Encore 5 min ». Non compilé.
 - [x] Lexique : caractères et mots, une recherche, segments, légende. Non compilé.
-- [x] Fiche : sens, mots, acquis, pour un caractère comme pour un mot ; le bouton son vient avec la voix (étape 3). Non compilé.
+- [x] Fiche : sens, mots, acquis, pour un caractère comme pour un mot, haut-parleur. Non compilé.
 - [x] Progrès : niveaux, 4 semaines, 7 prochains jours, difficiles, sans série. Non compilé.
 - [x] Réglages simplifiés, examen blanc dedans. Non compilé.
 
 ### Étape 3 : les finitions
 - [x] Thème de la maquette (palette claire/sombre, sans-serif).
-- [ ] Son : voix du téléphone (TTS), désactivable.
+- [x] Son : voix du téléphone (TTS), désactivable. Non compilé.
 - [ ] Premier lancement allégé.
 
 ## Choix faits à la place de Roman
@@ -346,8 +348,8 @@ Détails tranchés pendant l'implémentation :
   Auto. La sauvegarde écrit `theme` et encore `darkTheme`, pour qu'une ancienne version de
   l'application la relise ; une ancienne sauvegarde sans `theme` suit la même règle. Test
   `an old dark switch becomes a theme`, non compilé.
-- `soundEnabled` (vrai par défaut) est ajouté aux réglages et à la sauvegarde dès maintenant ;
-  son interrupteur « Son » n'apparaîtra qu'avec la voix (étape 3).
+- `soundEnabled` (vrai par défaut) est ajouté aux réglages et à la sauvegarde ; son
+  interrupteur « Son » est dans le panneau « Séance », avant « Phrases ».
 - La sauvegarde quitte Progrès pour Réglages, en panneau « Mes données », avec des messages
   courts (« Sauvegarde enregistrée. », « Progression restaurée. ») ; la confirmation avant de
   remplacer la progression reste. Le triage garde son bouton d'import.
@@ -384,7 +386,7 @@ Détails tranchés pendant l'implémentation :
   séance » : rien ne permet aujourd'hui d'ajouter un objet à une séance, et changer le
   planificateur sans pouvoir compiler est trop risqué. Les boutons « Je le reconnais » /
   « Je sais l'écrire » de l'ancienne fiche disparaissent (le triage reste dans Réglages). Le
-  bouton son viendra avec la voix. Test `CharacterSheetViewModelTest`, non compilé.
+  haut-parleur suit le pinyin. Test `CharacterSheetViewModelTest`, non compilé.
 - Progrès : de haut en bas, trois tuiles (solides · en cours · fragiles), « Niveaux »,
   « 4 semaines », « 7 prochains jours » avec sa bannière, « Difficiles », « Examens blancs ».
   Les mots comptent avec les caractères (tuiles et barres). Barre d'un niveau : solide en plein,
@@ -402,3 +404,14 @@ Détails tranchés pendant l'implémentation :
   pas ; l'examen se lance depuis Réglages (pas de « S'entraîner » en double). Ni série, ni
   minutes, ni taux de réussite. Tests `ProgressReportTest` et `ProgressViewModelTest`, non
   lancés ; non compilé.
+- Voix : la synthèse vocale du téléphone (`speech/Speech.kt`), chinois simplifié, vitesse 0,8,
+  comme la maquette. Trois messages brefs : « Pas de voix ici » (aucun moteur), « Pas de voix
+  chinoise ici », « Lecture impossible ». Le haut-parleur (44 dp, `ui/SpeakButton.kt`) n'est
+  placé que là où la réponse est déjà sous les yeux, pour ne jamais la souffler : dans la fiche
+  après le pinyin, sur la carte de découverte (le repassage, modèle visible) après le pinyin, et
+  dans la barre de résultat avant « Continuer ». Pas de haut-parleur sur une question : le son
+  donnerait la lecture. « Son » coupé, aucun haut-parleur ne paraît. Le moteur démarre au
+  premier haut-parleur affiché, jamais avant ; il n'est pas coupé en cours de route (il vit avec
+  l'application). La langue est vérifiée à chaque lecture : une voix chinoise installée entre
+  deux appuis sert tout de suite ; sans moteur, l'appui suivant réessaie. Déclaration
+  `<queries>` du service de synthèse, exigée depuis Android 11. Non compilé.
