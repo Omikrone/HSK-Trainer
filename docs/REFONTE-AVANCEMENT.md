@@ -79,6 +79,10 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
   le Lexique ; stade, échéance, « Composé de », mots ou caractères liés (une pastille ouvre
   l'autre fiche), « Acquis » ; requêtes `masteryFor` et `charactersOfWord` (test
   `CharacterSheetViewModelTest`). Non compilé.
+- `960f0a4` Progrès : tuiles solides · en cours · fragiles, barres par niveau HSK, grille de
+  4 semaines, cartes dues sur 7 jours, « Difficiles » (ouvre la fiche), 3 derniers examens
+  blancs ; requête `answersSince` ; ancien `DayChart` retiré (tests `ProgressReportTest`,
+  `ProgressViewModelTest`). Non compilé.
 
 ## Reste à faire
 
@@ -101,7 +105,7 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [x] Aujourd'hui : une carte, un bouton ; « Séance faite » + « Encore 5 min ». Non compilé.
 - [x] Lexique : caractères et mots, une recherche, segments, légende. Non compilé.
 - [x] Fiche : sens, mots, acquis, pour un caractère comme pour un mot ; le bouton son vient avec la voix (étape 3). Non compilé.
-- [ ] Progrès : niveau, semaine, jours cochés, sans série.
+- [x] Progrès : niveaux, 4 semaines, 7 prochains jours, difficiles, sans série. Non compilé.
 - [x] Réglages simplifiés, examen blanc dedans. Non compilé.
 
 ### Étape 3 : les finitions
@@ -309,7 +313,8 @@ Détails tranchés pendant l'implémentation :
   ramène sur l'onglet « Réglages ». Pastille de l'onglet ouvert à la taille Material par défaut
   (64 × 32 au lieu de 56 × 28), barre de 80 dp. Provisoire : « Lexique » montre un titre et une
   bascule Caractères / Mots au-dessus des anciennes grilles (avec leurs onglets HSK) ; l'examen
-  blanc se lance encore depuis « Aujourd'hui », en attendant Progrès › « S'entraîner ».
+  blanc se lance encore depuis « Aujourd'hui ». Remplacé depuis : Lexique refait, examen blanc
+  dans Réglages (voir plus bas).
 - Aujourd'hui : comme la maquette, en-tête (sceau 汉, « Hanzi Coach », « Objectif HSK N »),
   carte « Séance du jour », « Cette semaine », « À reprendre » (3 lignes au plus, cachée si
   vide). Retirés : carte d'examen, révision libre, chiffres, leviers de rythme et d'objectif.
@@ -380,3 +385,20 @@ Détails tranchés pendant l'implémentation :
   planificateur sans pouvoir compiler est trop risqué. Les boutons « Je le reconnais » /
   « Je sais l'écrire » de l'ancienne fiche disparaissent (le triage reste dans Réglages). Le
   bouton son viendra avec la voix. Test `CharacterSheetViewModelTest`, non compilé.
+- Progrès : de haut en bas, trois tuiles (solides · en cours · fragiles), « Niveaux »,
+  « 4 semaines », « 7 prochains jours » avec sa bannière, « Difficiles », « Examens blancs ».
+  Les mots comptent avec les caractères (tuiles et barres). Barre d'un niveau : solide en plein,
+  en cours et fragile en clair, pourcentage de solides ; niveaux montrés jusqu'au plus haut de
+  l'objectif, du but et du dernier niveau entamé (entre 1 et 6). Grille : une case par journée
+  d'étude (bascule à 4 h), teinte selon le temps passé comparé à la durée de séance (chaque
+  réponse compte 2 min au plus) : pleine si la durée est atteinte, moyenne dès la moitié,
+  claire en dessous ; les jours à venir sont seulement cerclés. « 7 prochains jours » : cartes
+  dues (pas les nouvelles), retards comptés aujourd'hui. Bannière : « À jour · demain : N
+  cartes » ou « Aujourd'hui : N cartes ». Une carte due plus tard dans la journée compte
+  aujourd'hui, même quand « Aujourd'hui » affiche « Séance faite » ; et le « Demain » de
+  « Aujourd'hui » compte aussi les cartes en retard et celles du jour, donc les deux chiffres
+  peuvent différer. « Difficiles » : 5 au plus, les plus souvent ratés d'abord puis l'échéance la plus
+  proche ; une ligne ouvre la fiche. « Examens blancs » : les 3 derniers, caché s'il n'y en a
+  pas ; l'examen se lance depuis Réglages (pas de « S'entraîner » en double). Ni série, ni
+  minutes, ni taux de réussite. Tests `ProgressReportTest` et `ProgressViewModelTest`, non
+  lancés ; non compilé.
