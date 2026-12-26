@@ -3,28 +3,31 @@ package fr.hanzicoach.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ShowChart
-import androidx.compose.material.icons.outlined.Grid4x4
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.Today
-import androidx.compose.material.icons.outlined.Translate
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import fr.hanzicoach.ui.characters.CharacterGridScreen
 import fr.hanzicoach.ui.characters.CharacterSheet
 import fr.hanzicoach.ui.exam.ExamScreen
+import fr.hanzicoach.ui.lexicon.LexiconScreen
 import fr.hanzicoach.ui.onboarding.DurationScreen
 import fr.hanzicoach.ui.onboarding.GoalScreen
 import fr.hanzicoach.ui.progress.ProgressScreen
@@ -34,14 +37,18 @@ import fr.hanzicoach.ui.settings.SettingsScreen
 import fr.hanzicoach.ui.today.TodayScreen
 import fr.hanzicoach.ui.today.TodayViewModel
 import fr.hanzicoach.ui.triage.TriageScreen
-import fr.hanzicoach.ui.words.WordGridScreen
 
-/** Les quatre espaces de l'application. L'ordre est celui de la barre du bas. */
+/**
+ * Les quatre espaces de l'application. L'ordre est celui de la barre du bas.
+ *
+ * Les réglages y ont leur onglet, comme le veut la maquette : ils n'ont plus de barre du haut
+ * ni d'écran à part, et les caractères et les mots partagent l'onglet « Lexique ».
+ */
 enum class Tab(val label: String, val icon: ImageVector) {
-    TODAY("Aujourd'hui", Icons.Outlined.Today),
-    CHARACTERS("Caractères", Icons.Outlined.Grid4x4),
-    WORDS("Mots", Icons.Outlined.Translate),
-    PROGRESS("Progrès", Icons.AutoMirrored.Outlined.ShowChart)
+    TODAY("Aujourd'hui", Icons.Outlined.Home),
+    LEXICON("Lexique", Icons.AutoMirrored.Outlined.MenuBook),
+    PROGRESS("Progrès", Icons.Outlined.BarChart),
+    SETTINGS("Réglages", Icons.Outlined.Tune)
 }
 
 /** Ce que l'application doit afficher en premier, selon l'avancement de l'installation. */
@@ -60,9 +67,6 @@ fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
     var openedCharacter by rememberSaveable { mutableStateOf<String?>(null) }
     // Permet de relancer le triage depuis l'application, sans repasser par l'installation.
     var retriage by rememberSaveable { mutableStateOf(false) }
-    // Les paramètres couvrent tout l'écran plutôt qu'un onglet de plus : on n'y vient que pour
-    // régler quelque chose, et la barre du bas garde ses quatre espaces d'étude.
-    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     // Le HSK blanc occupe tout l'écran pour la même raison qu'une séance, et une de plus : il est
     // chronométré. Non nul = un examen est en cours, et pour quel niveau.
     var exam by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -102,7 +106,7 @@ fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
                 stage == Stage.GOAL -> GoalScreen(onContinue = {})
 
                 stage == Stage.TRIAGE -> {
-                    // Relancé depuis les paramètres, le triage se quitte sans rien enregistrer ;
+                    // Relancé depuis les réglages, le triage se quitte sans rien enregistrer ;
                     // pendant l'installation, il n'y a rien derrière où revenir.
                     BackHandler(enabled = retriage && settings!!.triageComplete) { retriage = false }
                     TriageScreen(onDone = { retriage = false })
@@ -134,17 +138,12 @@ fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
                     )
                 }
 
-                settingsOpen -> SettingsScreen(
-                    onBack = { settingsOpen = false },
-                    // Le triage remplit tout l'écran à son tour : le laisser s'ouvrir par-dessus
-                    // les paramètres ferait revenir ceux-ci une fois le triage terminé.
-                    onRestartTriage = { settingsOpen = false; retriage = true }
-                )
-
                 else -> MainScaffold(
                     tab = tab,
                     onTabChange = { tab = it },
-                    onOpenSettings = { settingsOpen = true },
+                    // Le triage remplit tout l'écran à son tour ; une fois fini, on retrouve
+                    // l'onglet « Réglages », d'où il a été lancé.
+                    onRestartTriage = { retriage = true },
                     onStartSession = { sessionRun++; session = it },
                     onStartExam = { examRun++; exam = it },
                     onOpenCharacter = { openedCharacter = it },
@@ -156,52 +155,64 @@ fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainScaffold(
     tab: Tab,
     onTabChange: (Tab) -> Unit,
-    onOpenSettings: () -> Unit,
+    onRestartTriage: () -> Unit,
     onStartSession: (SessionMode) -> Unit,
     onStartExam: (Int) -> Unit,
     onOpenCharacter: (String) -> Unit,
     openedCharacter: String?,
     onDismissSheet: () -> Unit
-) = Scaffold(
-    // Barre sans titre : chaque espace porte déjà le sien, et il ne s'agit que de poser
-    // l'accès aux paramètres là où on le cherche — en haut à droite.
-    topBar = {
-        TopAppBar(
-            title = {},
-            actions = {
-                IconButton(onOpenSettings) { Icon(Icons.Outlined.Settings, "Paramètres") }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            windowInsets = WindowInsets(0)
-        )
-    },
-    bottomBar = {
-        NavigationBar {
-            Tab.entries.forEach { entry ->
-                NavigationBarItem(
-                    selected = tab == entry,
-                    onClick = { onTabChange(entry) },
-                    icon = { Icon(entry.icon, contentDescription = null) },
-                    label = { Text(entry.label, maxLines = 1) }
-                )
+) {
+    // « Retour » ramène d'abord à « Aujourd'hui », la porte d'entrée, avant de quitter.
+    BackHandler(enabled = tab != Tab.TODAY) { onTabChange(Tab.TODAY) }
+
+    Scaffold(
+        bottomBar = {
+            // Barre sobre : un filet au-dessus, la pastille rouge pâle et le libellé en gras
+            // pour l'onglet ouvert, rien d'autre.
+            Column {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+                    Tab.entries.forEach { entry ->
+                        val selected = tab == entry
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = { onTabChange(entry) },
+                            icon = { Icon(entry.icon, contentDescription = null) },
+                            label = {
+                                Text(
+                                    entry.label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        )
+                    }
+                }
             }
         }
-    }
-) { padding ->
-    Box(Modifier.fillMaxSize().padding(padding)) {
-        when (tab) {
-            Tab.TODAY -> TodayScreen(onStartSession, onStartExam)
-            Tab.CHARACTERS -> CharacterGridScreen(onOpenCharacter = onOpenCharacter)
-            Tab.WORDS -> WordGridScreen()
-            Tab.PROGRESS -> ProgressScreen()
-        }
-        openedCharacter?.let { charId ->
-            CharacterSheet(charId = charId, onDismiss = onDismissSheet)
+    ) { padding ->
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            when (tab) {
+                Tab.TODAY -> TodayScreen(onStartSession, onStartExam)
+                Tab.LEXICON -> LexiconScreen(onOpenCharacter = onOpenCharacter)
+                Tab.PROGRESS -> ProgressScreen()
+                Tab.SETTINGS -> SettingsScreen(onRestartTriage = onRestartTriage)
+            }
+            openedCharacter?.let { charId ->
+                CharacterSheet(charId = charId, onDismiss = onDismissSheet)
+            }
         }
     }
 }

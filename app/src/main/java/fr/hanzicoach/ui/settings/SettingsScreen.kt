@@ -3,7 +3,6 @@ package fr.hanzicoach.ui.settings
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,6 +17,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,7 +36,8 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /**
- * Tous les réglages, une fois l'application installée.
+ * Tous les réglages, une fois l'application installée. C'est l'onglet « Réglages » de la barre
+ * du bas : plus d'écran à part ni de bouton retour.
  *
  * L'installation ne demande plus que la durée d'une séance : c'est le seul choix qu'on puisse
  * faire avant d'avoir travaillé une seule carte. Le rythme quotidien, lui, ne se règle bien
@@ -50,120 +50,108 @@ import kotlin.math.roundToInt
  *
  * Et chacun garde son explication repliée derrière une bulle « i » : voir [SettingCard].
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    onBack: () -> Unit,
     onRestartTriage: () -> Unit,
     viewModel: SettingsViewModel = viewModel(factory = SettingsViewModel.Factory)
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val pace by viewModel.pace.collectAsStateWithLifecycle()
     val goal by viewModel.goal.collectAsStateWithLifecycle()
-    BackHandler(onBack = onBack)
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Paramètres") },
-                navigationIcon = {
-                    IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Retour") }
-                },
-                windowInsets = WindowInsets(0)
-            )
-        }
-    ) { padding ->
-        val current = settings
-        if (current == null) {
-            Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) { CircularProgressIndicator() }
-            return@Scaffold
-        }
+    val current = settings
+    if (current == null) {
+        Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
 
-        Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+    // Un onglet comme les autres : son titre en tête de page, et la barre du bas pour en sortir.
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Text("Réglages", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+
+        Group("Objectif")
+        GoalSetting(
+            goalLevel = current.goalLevel,
+            goalEpochDay = current.goalEpochDay,
+            outlook = goal,
+            onLevel = { value -> viewModel.update { it.copy(goalLevel = value) } },
+            onDate = { value -> viewModel.update { it.copy(goalEpochDay = value) } }
+        )
+
+        Group("Rythme quotidien")
+        // On change l'intensité, et rien d'autre. Le nouveau plafond s'applique aussitôt —
+        // c'est `LearningRepository.decide` qui s'en charge, à chaque lecture —, mais la
+        // journée en cours n'est pas rejugée pour autant : elle a son rythme, et une séance
+        // déjà faite ne doit pas se rouvrir sur des cartes neuves parce qu'on est passé voir
+        // les réglages.
+        IntensitySetting(current.intensity) { value ->
+            viewModel.update { it.copy(intensity = value) }
+        }
+        PaceNote(pace, current.sentencesEnabled)
+        SwitchSetting(
+            title = "Phrases à trou",
+            help = "Elles se tapent au clavier chinois, à la fin de la séance, et ce sont " +
+                "elles qui enseignent les particules — 的, 了, 吗 — qu'aucune glose ne peut " +
+                "décrire. Désactivez-les si vous n'avez pas de clavier chinois : leur rythme " +
+                "vous sera rendu tel quel si vous les réactivez.",
+            checked = current.sentencesEnabled,
+            onChange = { value -> viewModel.update { it.copy(sentencesEnabled = value) } }
+        )
+
+        Group("Séance")
+        SliderSetting(
+            title = "Durée d'une séance",
+            value = current.sessionMinutes,
+            range = 5..45,
+            step = 5,
+            format = { "$it min" },
+            help = "La durée sert à estimer la charge du jour ; une séance commencée va toujours " +
+                "jusqu'au bout de ses cartes.",
+            onCommit = { value -> viewModel.update { it.copy(sessionMinutes = value) } }
+        )
+        BlocksSetting(current.sessionMinutes, current.sessionBlocks) { value ->
+            viewModel.update { it.copy(dailyBlocks = value) }
+        }
+        SliderSetting(
+            title = "Exigence de mémorisation",
+            // La rétention est une probabilité, montrée en pourcentage : c'est la part de ce
+            // qu'on veut encore savoir au moment où la révision revient.
+            value = (current.retention * 100).roundToInt(),
+            range = 80..95,
+            step = 5,
+            format = { "$it %" },
+            help = "Plus l'exigence est haute, plus les révisions reviennent tôt — et plus elles " +
+                "sont nombreuses. Quatre-vingt-dix pour cent est le réglage usuel.",
+            onCommit = { value -> viewModel.update { it.copy(retention = value / 100.0) } }
+        )
+
+        Group("Affichage")
+        SwitchSetting(
+            title = "Thème sombre",
+            help = "Pour travailler le soir sans s'éblouir.",
+            checked = current.darkTheme,
+            onChange = { value -> viewModel.update { it.copy(darkTheme = value) } }
+        )
+
+        Group("Rappel")
+        ReminderSetting(
+            enabled = current.reminderEnabled,
+            hour = current.reminderHour,
+            onEnabled = { value -> viewModel.update { it.copy(reminderEnabled = value) } },
+            onHour = { value -> viewModel.update { it.copy(reminderHour = value) } }
+        )
+
+        Group("Caractères déjà connus")
+        SettingCard(
+            title = "Triage",
+            help = "Reprendre le triage permet de déclarer d'autres caractères comme déjà " +
+                "reconnus ou déjà écrits. Ce qui a été travaillé n'est pas effacé."
         ) {
-            Group("Objectif")
-            GoalSetting(
-                goalLevel = current.goalLevel,
-                goalEpochDay = current.goalEpochDay,
-                outlook = goal,
-                onLevel = { value -> viewModel.update { it.copy(goalLevel = value) } },
-                onDate = { value -> viewModel.update { it.copy(goalEpochDay = value) } }
-            )
-
-            Group("Rythme quotidien")
-            // On change l'intensité, et rien d'autre. Le nouveau plafond s'applique aussitôt —
-            // c'est `LearningRepository.decide` qui s'en charge, à chaque lecture —, mais la
-            // journée en cours n'est pas rejugée pour autant : elle a son rythme, et une séance
-            // déjà faite ne doit pas se rouvrir sur des cartes neuves parce qu'on est passé voir
-            // les réglages.
-            IntensitySetting(current.intensity) { value ->
-                viewModel.update { it.copy(intensity = value) }
-            }
-            PaceNote(pace, current.sentencesEnabled)
-            SwitchSetting(
-                title = "Phrases à trou",
-                help = "Elles se tapent au clavier chinois, à la fin de la séance, et ce sont " +
-                    "elles qui enseignent les particules — 的, 了, 吗 — qu'aucune glose ne peut " +
-                    "décrire. Désactivez-les si vous n'avez pas de clavier chinois : leur rythme " +
-                    "vous sera rendu tel quel si vous les réactivez.",
-                checked = current.sentencesEnabled,
-                onChange = { value -> viewModel.update { it.copy(sentencesEnabled = value) } }
-            )
-
-            Group("Séance")
-            SliderSetting(
-                title = "Durée d'une séance",
-                value = current.sessionMinutes,
-                range = 5..45,
-                step = 5,
-                format = { "$it min" },
-                help = "La durée sert à estimer la charge du jour ; une séance commencée va toujours " +
-                    "jusqu'au bout de ses cartes.",
-                onCommit = { value -> viewModel.update { it.copy(sessionMinutes = value) } }
-            )
-            BlocksSetting(current.sessionMinutes, current.sessionBlocks) { value ->
-                viewModel.update { it.copy(dailyBlocks = value) }
-            }
-            SliderSetting(
-                title = "Exigence de mémorisation",
-                // La rétention est une probabilité, montrée en pourcentage : c'est la part de ce
-                // qu'on veut encore savoir au moment où la révision revient.
-                value = (current.retention * 100).roundToInt(),
-                range = 80..95,
-                step = 5,
-                format = { "$it %" },
-                help = "Plus l'exigence est haute, plus les révisions reviennent tôt — et plus elles " +
-                    "sont nombreuses. Quatre-vingt-dix pour cent est le réglage usuel.",
-                onCommit = { value -> viewModel.update { it.copy(retention = value / 100.0) } }
-            )
-
-            Group("Affichage")
-            SwitchSetting(
-                title = "Thème sombre",
-                help = "Pour travailler le soir sans s'éblouir.",
-                checked = current.darkTheme,
-                onChange = { value -> viewModel.update { it.copy(darkTheme = value) } }
-            )
-
-            Group("Rappel")
-            ReminderSetting(
-                enabled = current.reminderEnabled,
-                hour = current.reminderHour,
-                onEnabled = { value -> viewModel.update { it.copy(reminderEnabled = value) } },
-                onHour = { value -> viewModel.update { it.copy(reminderHour = value) } }
-            )
-
-            Group("Caractères déjà connus")
-            SettingCard(
-                title = "Triage",
-                help = "Reprendre le triage permet de déclarer d'autres caractères comme déjà " +
-                    "reconnus ou déjà écrits. Ce qui a été travaillé n'est pas effacé."
-            ) {
-                OutlinedButton(onRestartTriage, Modifier.fillMaxWidth().heightIn(min = 46.dp)) {
-                    Text("Reprendre le triage")
-                }
+            OutlinedButton(onRestartTriage, Modifier.fillMaxWidth().heightIn(min = 46.dp)) {
+                Text("Reprendre le triage")
             }
         }
     }
