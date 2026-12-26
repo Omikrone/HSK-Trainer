@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -51,6 +52,7 @@ import fr.hanzicoach.domain.LevelProgression
 import fr.hanzicoach.ui.ItemStage
 import fr.hanzicoach.ui.LocalHanziColors
 import fr.hanzicoach.ui.StageMark
+import fr.hanzicoach.ui.plural
 import fr.hanzicoach.ui.tonedPinyin
 
 /**
@@ -63,8 +65,7 @@ import fr.hanzicoach.ui.tonedPinyin
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LexiconScreen(
-    onOpenCharacter: (String) -> Unit,
-    onOpenWord: ((String) -> Unit)? = null,
+    onOpenItem: (String) -> Unit,
     viewModel: LexiconViewModel = viewModel(factory = LexiconViewModel.Factory)
 ) {
     // Les onglets gardent leur ViewModel : relire les états à chaque retour, après une séance.
@@ -128,7 +129,10 @@ fun LexiconScreen(
                 }
             }
         }
-        Legend(Modifier.padding(top = 8.dp, bottom = 4.dp))
+        Legend(
+            count = if (state.loading) null else state.items.size,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)
+        )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 state.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -147,8 +151,7 @@ fun LexiconScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(state.items, key = { (if (it.isWord) "w:" else "c:") + it.id }) { item ->
-                        val open = if (item.isWord) onOpenWord else onOpenCharacter
-                        LexiconCell(item = item, enabled = open != null, onClick = { open?.invoke(item.id) })
+                        LexiconCell(item = item, onClick = { onOpenItem(item.id) })
                     }
                 }
             }
@@ -158,11 +161,10 @@ fun LexiconScreen(
 
 /** Une case : hanzi, pinyin, et le premier sens entre parenthèses ; le stade dans le coin. */
 @Composable
-private fun LexiconCell(item: LexiconItem, enabled: Boolean, onClick: () -> Unit) {
+private fun LexiconCell(item: LexiconItem, onClick: () -> Unit) {
     val colors = LocalHanziColors.current
     Surface(
         onClick = onClick,
-        enabled = enabled,
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, colors.line),
         modifier = Modifier.fillMaxWidth()
@@ -199,8 +201,9 @@ private fun LexiconCell(item: LexiconItem, enabled: Boolean, onClick: () -> Unit
     }
 }
 
+/** La légende des stades, et à droite le nombre d'éléments affichés (rien pendant le chargement). */
 @Composable
-private fun Legend(modifier: Modifier = Modifier) {
+private fun Legend(count: Int?, modifier: Modifier = Modifier) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         for (stage in listOf(ItemStage.FRAGILE, ItemStage.LEARNING, ItemStage.SOLID)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -212,5 +215,11 @@ private fun Legend(modifier: Modifier = Modifier) {
                 )
             }
         }
+        Spacer(Modifier.weight(1f))
+        if (count != null) Text(
+            plural(count, "élément", "éléments"),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }

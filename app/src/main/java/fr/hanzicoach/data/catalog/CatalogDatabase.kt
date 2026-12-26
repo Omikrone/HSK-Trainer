@@ -398,6 +398,17 @@ interface CatalogDao {
     suspend fun wordDetail(id: String): VocabularyEntity?
 
     /**
+     * Les caractères d'un mot, dans l'ordre de l'écriture, pour sa fiche. Un caractère répété
+     * n'y figure qu'une fois : `character_words` a pour clé (caractère, mot).
+     */
+    @Query(
+        """SELECT c.* FROM characters c
+           INNER JOIN character_words w ON w.charId = c.id
+           WHERE w.vocabId = :vocabId ORDER BY w.position"""
+    )
+    suspend fun charactersOfWord(vocabId: String): List<CharacterEntity>
+
+    /**
      * Les mots d'un niveau pour la grille de maîtrise, dans l'ordre où le programme les
      * introduira — celui de [wordRefsByLevel], au rang du dernier de leurs caractères.
      *

@@ -136,6 +136,9 @@ class FakeCatalogDao(
 
     override suspend fun wordDetail(id: String): VocabularyEntity? = vocabulary.firstOrNull { it.id == id }
 
+    override suspend fun charactersOfWord(vocabId: String): List<CharacterEntity> =
+        componentsOfWord(vocabId)
+
     override suspend fun wordCardsOfLevel(level: Int, goalLevel: Int): List<WordRefRow> =
         cardWords().filter { it.level == level }
             // `HAVING MAX(c.level) <= :level` : un mot dont un caractère appartient au niveau

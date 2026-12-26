@@ -103,6 +103,21 @@ class FakeProgressDao(
             )
         }
 
+    override suspend fun masteryFor(itemId: String): List<MasteryRow> =
+        states.values.filter { it.itemId == itemId }.map { state ->
+            val last = events.lastOrNull {
+                it.itemId == state.itemId && it.skill == state.skill && it.phase != "PRACTICE"
+            }
+            MasteryRow(
+                itemId = state.itemId,
+                skill = state.skill,
+                stabilityDays = state.stabilityDays,
+                lapses = state.lapses,
+                dueEpochMillis = state.dueEpochMillis,
+                lastMissed = last != null && !last.success
+            )
+        }
+
     override suspend fun countValidatedIn(
         ids: List<String>, skills: List<String>, minStability: Double
     ): Int = states.values

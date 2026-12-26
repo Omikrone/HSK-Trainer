@@ -45,7 +45,7 @@ import fr.hanzicoach.ui.tonedPinyin
 @Composable
 fun TodayScreen(
     onStartSession: (SessionMode) -> Unit,
-    onOpenCharacter: (String) -> Unit,
+    onOpenItem: (String) -> Unit,
     viewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory)
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -68,7 +68,7 @@ fun TodayScreen(
         Header(state.goalLevel)
         SessionCard(state, onStartSession)
         WeekCard(state)
-        if (state.retakes.isNotEmpty()) RetakeCard(state.retakes, onOpenCharacter)
+        if (state.retakes.isNotEmpty()) RetakeCard(state.retakes, onOpenItem)
     }
 }
 
@@ -198,23 +198,24 @@ private fun WeekCard(state: TodayUiState) = Panel {
 
 /** Les éléments ratés plusieurs fois, dont la dernière réponse était fausse. */
 @Composable
-private fun RetakeCard(rows: List<RetakeRow>, onOpenCharacter: (String) -> Unit) = Panel {
+private fun RetakeCard(rows: List<RetakeRow>, onOpenItem: (String) -> Unit) = Panel {
     PanelTitle("À reprendre")
     Column {
         rows.forEachIndexed { index, row ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            // Les mots n'ont pas encore de fiche : leur ligne ne s'ouvre pas.
-            RetakeLine(row, onClick = if (row.isWord) null else ({ onOpenCharacter(row.itemId) }))
+            // Caractère ou mot : chaque ligne ouvre sa fiche.
+            RetakeLine(row, onClick = { onOpenItem(row.itemId) })
         }
     }
 }
 
 @Composable
-private fun RetakeLine(row: RetakeRow, onClick: (() -> Unit)?) {
+private fun RetakeLine(row: RetakeRow, onClick: () -> Unit) {
     val pinyin = tonedPinyin(row.pinyin)
-    val tap = if (onClick != null) Modifier.clickable(onClickLabel = "Ouvrir la fiche", onClick = onClick) else Modifier
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 58.dp).then(tap).padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().heightIn(min = 58.dp)
+            .clickable(onClickLabel = "Ouvrir la fiche", onClick = onClick)
+            .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -235,7 +236,7 @@ private fun RetakeLine(row: RetakeRow, onClick: (() -> Unit)?) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        if (onClick != null) Icon(
+        Icon(
             Icons.AutoMirrored.Outlined.KeyboardArrowRight,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant

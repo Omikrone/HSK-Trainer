@@ -66,7 +66,8 @@ fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
     // Compte les lancements : chacun doit donner une séance neuve, jamais la reprise de la
     // précédente. C'est ce qui permet d'en enchaîner plusieurs dans la même journée.
     var sessionRun by rememberSaveable { mutableIntStateOf(0) }
-    var openedCharacter by rememberSaveable { mutableStateOf<String?>(null) }
+    // L'élément (caractère ou mot) dont la fiche est ouverte, par-dessus l'onglet.
+    var openedItem by rememberSaveable { mutableStateOf<String?>(null) }
     // Permet de relancer le triage depuis l'application, sans repasser par l'installation.
     var retriage by rememberSaveable { mutableStateOf(false) }
     // Le HSK blanc occupe tout l'écran pour la même raison qu'une séance, et une de plus : il est
@@ -154,9 +155,9 @@ fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
                     onRestartTriage = { retriage = true },
                     onStartSession = { sessionRun++; session = it },
                     onStartExam = { examRun++; exam = it },
-                    onOpenCharacter = { openedCharacter = it },
-                    openedCharacter = openedCharacter,
-                    onDismissSheet = { openedCharacter = null }
+                    onOpenItem = { openedItem = it },
+                    openedItem = openedItem,
+                    onDismissSheet = { openedItem = null }
                 )
             }
         }
@@ -170,8 +171,8 @@ private fun MainScaffold(
     onRestartTriage: () -> Unit,
     onStartSession: (SessionMode) -> Unit,
     onStartExam: (Int) -> Unit,
-    onOpenCharacter: (String) -> Unit,
-    openedCharacter: String?,
+    onOpenItem: (String) -> Unit,
+    openedItem: String?,
     onDismissSheet: () -> Unit
 ) {
     // « Retour » ramène d'abord à « Aujourd'hui », la porte d'entrée, avant de quitter.
@@ -213,13 +214,14 @@ private fun MainScaffold(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
-                Tab.TODAY -> TodayScreen(onStartSession = onStartSession, onOpenCharacter = onOpenCharacter)
-                Tab.LEXICON -> LexiconScreen(onOpenCharacter = onOpenCharacter)
+                Tab.TODAY -> TodayScreen(onStartSession = onStartSession, onOpenItem = onOpenItem)
+                Tab.LEXICON -> LexiconScreen(onOpenItem = onOpenItem)
                 Tab.PROGRESS -> ProgressScreen()
                 Tab.SETTINGS -> SettingsScreen(onRestartTriage = onRestartTriage, onStartExam = onStartExam)
             }
-            openedCharacter?.let { charId ->
-                CharacterSheet(charId = charId, onDismiss = onDismissSheet)
+            // Une pastille de la fiche ouvre une autre fiche à la place, sans refermer la feuille.
+            openedItem?.let { id ->
+                CharacterSheet(itemId = id, onOpen = onOpenItem, onDismiss = onDismissSheet)
             }
         }
     }

@@ -96,7 +96,7 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [x] Onglets Aujourd'hui · Lexique · Progrès · Réglages.
 - [x] Aujourd'hui : une carte, un bouton ; « Séance faite » + « Encore 5 min ». Non compilé.
 - [x] Lexique : caractères et mots, une recherche, segments, légende. Non compilé.
-- [ ] Fiche : sens, son, mots.
+- [x] Fiche : sens, mots, acquis, pour un caractère comme pour un mot ; le bouton son vient avec la voix (étape 3). Non compilé.
 - [ ] Progrès : niveau, semaine, jours cochés, sans série.
 - [x] Réglages simplifiés, examen blanc dedans. Non compilé.
 
@@ -141,7 +141,8 @@ Détails tranchés pendant l'implémentation :
 - Écran de fin : « % justes » sur les premières réponses (hors reprises d'erreur), « – » s'il
   n'y en a pas ; « nouveaux » = objets découverts ; « reprises » = erreurs rejouées ; singulier
   et pluriel ; chiffres montrés seulement si au moins une carte a été faite ; durée en secondes
-  sous la minute. Lignes « À revoir » sans lien vers la fiche (pas encore de fiche refaite).
+  sous la minute. Lignes « À revoir » sans lien vers la fiche (elle s'ouvre depuis Aujourd'hui
+  et le Lexique).
 - Écran de fin sans ligne « Demain · N cartes » : la calculer passe par une fonction qui écrit
   en base. L'accueil en montre une estimation en lecture seule (voir « Aujourd'hui »).
 - « Encore 5 min » : reprend le reste du jour, 5 min au plus (une carte au moins) ; journée
@@ -317,7 +318,7 @@ Détails tranchés pendant l'implémentation :
   bouton de l'écran de fin (mode de séance `MORE`). Semaine : lundi à dimanche de la semaine
   d'étude (journée à 4 h) ; un jour est coché dès une réponse, révision libre comprise ; pas de
   série. « À reprendre » : objets en difficulté (2 ratés au moins, dernière réponse ratée), les
-  plus ratés d'abord ; une ligne de caractère ouvre sa fiche, une ligne de mot pas encore.
+  plus ratés d'abord ; chaque ligne, caractère ou mot, ouvre sa fiche.
   L'examen blanc quitte l'accueil pour les Réglages. Coût : tous les états sont lus à chaque
   retour sur l'écran (quelques milliers de lignes), `lastMissedIn` reçoit 60 objets au plus.
   Le test du ViewModel ne vérifie que `hasWork`, `doneForToday` et `newCount`. Non compilé.
@@ -353,9 +354,25 @@ Détails tranchés pendant l'implémentation :
   départ) ; une recherche porte sur tous les niveaux du segment et cache les pastilles.
   Recherche : un caractère chinois cherche dans les hanzi, sinon dans le pinyin (tons et espaces
   ignorés, « lv » et « lu » trouvent « lü ») et le français (accents ignorés) ; ordre : hanzi, puis pinyin, puis
-  français, puis niveau. Pas de compteur de résultats. « À reprendre » réunit caractères et
+  français, puis niveau. « N éléments » à droite de la légende, caché pendant le chargement.
+  « À reprendre » réunit caractères et
   mots de tous niveaux, sans pastilles ; vide : « Rien à reprendre ». Sans résultat :
   « Rien trouvé ». Une case : hanzi, pinyin en couleurs de tons, premier sens entre
-  parenthèses, marque du stade dans le coin. Les mots s'ouvriront avec la fiche (bloc suivant).
+  parenthèses, marque du stade dans le coin ; chaque case ouvre sa fiche, caractère ou mot.
   Coût : catalogue lu une fois (gardé tant que l'objectif ne change pas), états relus à chaque
   retour sur l'onglet.
+- Fiche : une feuille par-dessus l'onglet, la même pour un caractère et pour un mot (fichiers
+  `CharacterSheet` gardés, ouverts par identifiant : caractère d'abord, puis mot, sinon
+  « Fiche introuvable »). En haut : hanzi (le toucher montre ou cache le tracé animé), pinyin
+  en couleurs de tons, sens entre parenthèses (3 au plus, séparés par « · »), croix « Fermer ».
+  Puis la pastille du stade et l'échéance : « à apprendre », « ↻ aujourd'hui », « ↻ demain »,
+  « ↻ N jours », « ↻ N semaines », « ↻ N mois », plus « · raté N× » ; « nouveau » n'est pas
+  affiché (la date de découverte n'est pas enregistrée). « Composé de » seulement avec au moins
+  2 composants connus. « Mots » : 6 au plus, de plus d'un caractère et traduisibles ; pour un
+  mot, « Caractères ». Une pastille ouvre l'autre fiche à la place, dans la même feuille.
+  « Acquis » (caractère seulement) : Sens (la lecture, ou l'écriture qui la vaut), Ton,
+  Écriture (« hors HSK N » quand le tracé n'est pas demandé). Pas de bouton « Ajouter à la
+  séance » : rien ne permet aujourd'hui d'ajouter un objet à une séance, et changer le
+  planificateur sans pouvoir compiler est trop risqué. Les boutons « Je le reconnais » /
+  « Je sais l'écrire » de l'ancienne fiche disparaissent (le triage reste dans Réglages). Le
+  bouton son viendra avec la voix. Test `CharacterSheetViewModelTest`, non compilé.

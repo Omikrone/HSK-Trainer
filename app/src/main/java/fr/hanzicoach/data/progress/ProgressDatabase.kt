@@ -166,6 +166,17 @@ interface ProgressDao {
     )
     suspend fun masteryAll(itemType: String): List<MasteryRow>
 
+    /** Les états d'un seul élément, comme [masteryAll] : l'étape affichée sur sa fiche. */
+    @Query(
+        """SELECT s.itemId, s.skill, s.stabilityDays, s.lapses, s.dueEpochMillis,
+                  COALESCE((SELECT e.success FROM review_events e
+                            WHERE e.itemId = s.itemId AND e.skill = s.skill AND e.phase <> 'PRACTICE'
+                            ORDER BY e.id DESC LIMIT 1), 1) = 0 AS lastMissed
+           FROM learning_states s
+           WHERE s.itemId = :itemId"""
+    )
+    suspend fun masteryFor(itemId: String): List<MasteryRow>
+
     @Query("SELECT * FROM learning_states WHERE itemId = :itemId")
     suspend fun statesFor(itemId: String): List<LearningStateEntity>
 
