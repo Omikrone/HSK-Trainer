@@ -75,6 +75,10 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - `f530371` Lexique : un onglet pour les caractères et les mots, segments Caractères · Mots ·
   À reprendre, pastilles HSK, une recherche, légende Fragile · En cours · Solide ; stades dans
   `ui/ItemStage.kt` (test `ItemStageTest`) ; anciennes grilles retirées. Non compilé.
+- `3578579` Fiche : une feuille pour un caractère ou un mot, ouverte depuis « À reprendre » et
+  le Lexique ; stade, échéance, « Composé de », mots ou caractères liés (une pastille ouvre
+  l'autre fiche), « Acquis » ; requêtes `masteryFor` et `charactersOfWord` (test
+  `CharacterSheetViewModelTest`). Non compilé.
 
 ## Reste à faire
 
