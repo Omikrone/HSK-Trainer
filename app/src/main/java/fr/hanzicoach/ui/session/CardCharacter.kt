@@ -16,6 +16,7 @@ import fr.hanzicoach.domain.Meanings
 import fr.hanzicoach.domain.Phase
 import fr.hanzicoach.domain.Rating
 import fr.hanzicoach.domain.teaches
+import fr.hanzicoach.ui.SpeakButton
 import fr.hanzicoach.ui.tonedPinyin
 
 /**
@@ -98,7 +99,16 @@ internal fun CharacterCardContent(loaded: CharacterCard, index: Int, mode: Sessi
             if (hinted && !answered) append(" · $strokes trait${if (strokes > 1) "s" else ""}")
         }
         if (subtitle.isNotEmpty()) {
-            Text(subtitle, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                // En repassage, le caractère est sous les yeux : l'entendre ne donne rien.
+                if (tracing) SpeakButton(loaded.detail.glyph)
+            }
         }
 
         if (tracing) {

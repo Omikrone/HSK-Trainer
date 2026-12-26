@@ -21,11 +21,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import fr.hanzicoach.HanziCoachApp
 import fr.hanzicoach.data.ThemeMode
 import fr.hanzicoach.ui.characters.CharacterSheet
 import fr.hanzicoach.ui.exam.ExamScreen
@@ -95,70 +97,75 @@ fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
         ThemeMode.LIGHT -> false
         else -> isSystemInDarkTheme()
     }
+    // La voix vit avec l'application. L'option « Son » coupée, aucun haut-parleur ne paraît.
+    val context = LocalContext.current
+    val speech = remember(context) { (context.applicationContext as HanziCoachApp).container.speech }
     HanziCoachTheme(darkTheme = darkTheme) {
-        // Une seule application des encarts système, ici, pour toute l'application.
-        //
-        // `windowInsetsPadding` les consomme au passage : les Scaffold et la barre de navigation
-        // imbriqués n'ajoutent donc pas un second décalage. Les bandes laissées aux barres du
-        // téléphone prennent la couleur de fond du thème, ce qui évite qu'un liseré blanc
-        // apparaisse en mode sombre.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-        ) {
-            when {
-                stage == Stage.LOADING ->
-                    Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+        CompositionLocalProvider(LocalSpeech provides speech.takeIf { settings?.soundEnabled == true }) {
+            // Une seule application des encarts système, ici, pour toute l'application.
+            //
+            // `windowInsetsPadding` les consomme au passage : les Scaffold et la barre de
+            // navigation imbriqués n'ajoutent donc pas un second décalage. Les bandes laissées aux
+            // barres du téléphone prennent la couleur de fond du thème, ce qui évite qu'un liseré
+            // blanc apparaisse en mode sombre.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+            ) {
+                when {
+                    stage == Stage.LOADING ->
+                        Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
 
-                stage == Stage.GOAL -> GoalScreen(onContinue = {})
+                    stage == Stage.GOAL -> GoalScreen(onContinue = {})
 
-                stage == Stage.TRIAGE -> {
-                    // Relancé depuis les réglages, le triage se quitte sans rien enregistrer ;
-                    // pendant l'installation, il n'y a rien derrière où revenir.
-                    BackHandler(enabled = retriage && settings!!.triageComplete) { retriage = false }
-                    TriageScreen(onDone = { retriage = false })
-                }
+                    stage == Stage.TRIAGE -> {
+                        // Relancé depuis les réglages, le triage se quitte sans rien enregistrer ;
+                        // pendant l'installation, il n'y a rien derrière où revenir.
+                        BackHandler(enabled = retriage && settings!!.triageComplete) { retriage = false }
+                        TriageScreen(onDone = { retriage = false })
+                    }
 
-                stage == Stage.DURATION -> DurationScreen(onContinue = {})
+                    stage == Stage.DURATION -> DurationScreen(onContinue = {})
 
-                exam != null -> {
-                    val todayViewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory)
-                    ExamScreen(
-                        level = exam!!,
-                        runId = examRun,
-                        onClose = {
-                            exam = null
-                            todayViewModel.refresh()
-                        }
+                    exam != null -> {
+                        val todayViewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory)
+                        ExamScreen(
+                            level = exam!!,
+                            runId = examRun,
+                            onClose = {
+                                exam = null
+                                todayViewModel.refresh()
+                            }
+                        )
+                    }
+
+                    session != null -> {
+                        val todayViewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory)
+                        SessionScreen(
+                            onFinished = {
+                                session = null
+                                todayViewModel.refresh()
+                            },
+                            mode = session!!,
+                            runId = sessionRun
+                        )
+                    }
+
+                    else -> MainScaffold(
+                        tab = tab,
+                        onTabChange = { tab = it },
+                        // Le triage remplit tout l'écran à son tour ; une fois fini, on retrouve
+                        // l'onglet « Réglages », d'où il a été lancé.
+                        onRestartTriage = { retriage = true },
+                        onStartSession = { sessionRun++; session = it },
+                        onStartExam = { examRun++; exam = it },
+                        onOpenItem = { openedItem = it },
+                        openedItem = openedItem,
+                        onDismissSheet = { openedItem = null }
                     )
                 }
-
-                session != null -> {
-                    val todayViewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory)
-                    SessionScreen(
-                        onFinished = {
-                            session = null
-                            todayViewModel.refresh()
-                        },
-                        mode = session!!,
-                        runId = sessionRun
-                    )
-                }
-
-                else -> MainScaffold(
-                    tab = tab,
-                    onTabChange = { tab = it },
-                    // Le triage remplit tout l'écran à son tour ; une fois fini, on retrouve
-                    // l'onglet « Réglages », d'où il a été lancé.
-                    onRestartTriage = { retriage = true },
-                    onStartSession = { sessionRun++; session = it },
-                    onStartExam = { examRun++; exam = it },
-                    onOpenItem = { openedItem = it },
-                    openedItem = openedItem,
-                    onDismissSheet = { openedItem = null }
-                )
             }
         }
     }

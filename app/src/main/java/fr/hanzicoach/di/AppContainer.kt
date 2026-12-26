@@ -24,6 +24,7 @@ import fr.hanzicoach.data.catalog.CatalogDatabase
 import fr.hanzicoach.data.progress.ProgressDao
 import fr.hanzicoach.data.progress.ProgressDatabase
 import fr.hanzicoach.reminder.ReminderScheduler
+import fr.hanzicoach.speech.Speech
 import java.io.File
 import java.io.IOException
 
@@ -72,6 +73,8 @@ class AppContainer(context: Context) {
     private val transactor = Transactor { block -> progressDatabase.withTransaction(block) }
     val settings: SettingsRepository by lazy { DataStoreSettingsRepository(appContext) }
     val reminders: ReminderScheduler by lazy { ReminderScheduler(appContext) }
+    /** La voix : le moteur de synthèse ne démarre qu'au premier haut-parleur affiché. */
+    val speech: Speech by lazy { Speech(appContext) }
     val backup: BackupRepository by lazy {
         BackupRepository(transactor, progress, settings)
     }

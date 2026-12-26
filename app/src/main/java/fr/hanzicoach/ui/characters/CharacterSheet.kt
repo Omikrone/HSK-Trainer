@@ -49,6 +49,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.domain.Meanings
 import fr.hanzicoach.ui.ItemStage
 import fr.hanzicoach.ui.LocalHanziColors
+import fr.hanzicoach.ui.SpeakButton
 import fr.hanzicoach.ui.StageMark
 import fr.hanzicoach.ui.session.GuideMode
 import fr.hanzicoach.ui.session.StrokeCanvas
@@ -194,7 +195,14 @@ private fun Header(state: SheetUiState, hasStrokes: Boolean, onToggleStrokes: ()
             modifier = if (hasStrokes) Modifier.clickable(onClickLabel = "Voir le tracé", onClick = onToggleStrokes) else Modifier
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(tonedPinyin(state.pinyin), style = MaterialTheme.typography.titleLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    tonedPinyin(state.pinyin),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                SpeakButton(state.hanzi)
+            }
             if (state.meanings.isNotBlank()) {
                 Text(
                     "(${Meanings.summary(state.meanings)})",

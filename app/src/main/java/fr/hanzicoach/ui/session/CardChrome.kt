@@ -38,6 +38,7 @@ import fr.hanzicoach.domain.Skill
 import fr.hanzicoach.domain.StrokeVerdict
 import fr.hanzicoach.domain.StudyDay
 import fr.hanzicoach.ui.LocalHanziColors
+import fr.hanzicoach.ui.SpeakButton
 import fr.hanzicoach.ui.tonedPinyin
 
 /**
@@ -501,11 +502,19 @@ internal fun Conclusion(
                 }
             }
         }
-        Button(
-            onClick = viewModel::next,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+        // La réponse est donnée : l'entendre ne trahit plus rien.
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("Continuer")
+            SpeakButton(hanzi)
+            Button(
+                onClick = viewModel::next,
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp)
+            ) {
+                Text("Continuer")
+            }
         }
     }
 }

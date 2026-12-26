@@ -22,6 +22,7 @@ import fr.hanzicoach.domain.Phase
 import fr.hanzicoach.domain.Rating
 import fr.hanzicoach.domain.teaches
 import fr.hanzicoach.ui.LocalHanziColors
+import fr.hanzicoach.ui.SpeakButton
 import fr.hanzicoach.ui.tonedPinyin
 
 /**
@@ -126,7 +127,16 @@ internal fun WordCardContent(loaded: WordCard, index: Int, mode: SessionMode, vi
             }
         }
         if (subtitle.isNotEmpty()) {
-            Text(subtitle, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                // En repassage, le mot est sous les yeux : l'entendre ne donne rien.
+                if (tracing) SpeakButton(loaded.hanzi)
+            }
         }
 
         // Le rang n'est dit que pendant l'écriture de mémoire d'un mot de plusieurs caractères :

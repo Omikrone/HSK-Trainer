@@ -116,6 +116,11 @@ fun SettingsScreen(
                 onMinutes = { value -> viewModel.update { it.copy(sessionMinutes = value) } }
             )
             SwitchRow(
+                label = "Son",
+                checked = current.soundEnabled,
+                onChange = { value -> viewModel.update { it.copy(soundEnabled = value) } }
+            )
+            SwitchRow(
                 label = "Phrases",
                 checked = current.sentencesEnabled,
                 onChange = { value -> viewModel.update { it.copy(sentencesEnabled = value) } }
