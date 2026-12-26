@@ -59,6 +59,10 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
   reliant 4 caractères (ou mots) à leur sens (`PairsCard`, `CardPairs.kt`). Tests :
   `DailySessionPlannerTest` (drapeau du plan), `GradeEstimatorTest` (2 s par lien), non
   compilés. Pas de test du ViewModel pour cette carte.
+- `f8aafa7` Choix proches : les leurres de « Sens » et de « Retrouver » sont les plus proches de
+  la réponse, par parties communes (clé, décomposition) et par lecture (`CloseRivals`) ; pour
+  un mot, les mots qui partagent un de ses caractères passent d'abord. Tests :
+  `CloseRivalsTest`, non compilés. Pas de test du ViewModel pour les voisins d'un mot.
 
 ## Reste à faire
 
@@ -71,7 +75,7 @@ onglet Actions → android-apk → Run workflow → branche `refonte`.
 - [x] Erreur reprise 3 à 5 cartes plus loin, 2 fois au plus, forme plus simple. Hors calendrier : une reprise n'est plus notée dans FSRS.
 - [x] Nouveauté vue 3 fois (Découvrir, Repasser, Retrouver). Tests écrits, non compilés.
 - [x] Nouveaux exercices : Retrouver, Son (choix), Phrase en étiquettes, Paires. Non compilés.
-- [ ] Choix proches (radical, décomposition, homophones).
+- [x] Choix proches (radical, décomposition, homophones). Non compilé.
 - [x] FSRS : 1re réponse du jour seulement ; juste et rapide = facile ; étalement ~5 % ; journée à 4 h. Tests écrits, non compilés.
 - [x] Quitter : « Arrêter la séance ? Rien n'est perdu. »
 - [x] Écran de fin : durée, cartes, à revoir.
@@ -194,8 +198,9 @@ Détails tranchés pendant l'implémentation :
   Pas de pinyin avant la réponse : il ferait choisir à l'oreille. Un seul essai : un appui faux
   redonne le leurre en rouge avec son propre sens, puis « À revoir » et la bonne réponse avec
   son pinyin. « Je ne sais pas » compte comme faux. Pas de « C'était juste ».
-  Leurres : caractères du même niveau ; pour un mot, mots de même longueur, de niveau au plus
-  égal, glossables (au-delà du niveau s'il n'y en a pas). Un leurre qui partage un sens avec la
+  Leurres : les plus proches de la réponse (voir « Choix proches »), pris parmi les caractères
+  du même niveau ; pour un mot, parmi les mots de même longueur, de niveau au plus égal,
+  glossables (au-delà du niveau s'il n'y en a pas). Un leurre qui partage un sens avec la
   réponse est écarté (ce serait une 2e bonne réponse). Sans leurre, la carte est sautée.
 - Séance reprise après une fermeture : un « Retrouver » encore dû (découverte faite, pas encore
   retrouvée) est remis à sa place. Sur l'écran du jour, « Nouveaux » compte une nouveauté
@@ -258,3 +263,25 @@ Détails tranchés pendant l'implémentation :
   sens ou dont le sens est vide est écarté. Sens coupés à 28 lettres ; caractères en 30 sp
   (24 sp pour un mot de 3 ou 4 caractères) ; texte des cases à l'encre, pas en rouge comme
   les autres choix. Faute de 3 voisins, la carte « Sens » ordinaire. Non compilé.
+- Choix proches (« Sens » et « Retrouver ») : un candidat reçoit 2 points par partie commune
+  avec la réponse (le caractère lui-même, sa clé, sa décomposition au premier niveau ; un trait
+  isolé ne compte que s'il est l'un des deux caractères, comme 一 pour 三), plus 3 si la lecture
+  est la même, ton compris, ou 2 si seules les lettres le sont. À score égal, le nombre de
+  traits le plus proche passe devant. Le tirage se fait parmi les deux fois plus proches qu'il
+  n'en faut, pour que les leurres changent d'une révision à l'autre. Exemples : 天 → 大, 太, 夫 ;
+  他 → 她 (5), 它 (3) ; 情 → 晴 (5), 请 (4). Pour un mot : 2 points par caractère commun, plus
+  la lecture (学生 → 学校, 医生). Une reprise tire son seul leurre parmi les 2 plus proches :
+  c'est une paire minimale, à confronter à la « forme plus simple » voulue. Le filtre « même
+  sens » vaut désormais aussi pour « Sens ».
+  Candidats : 500 caractères du niveau, soit tout le niveau (441 au plus, au HSK 4) ; pour un
+  mot, d'abord les mots qui partagent un de ses caractères (50 par caractère, même longueur,
+  niveau au plus égal, glossables), puis 500 mots tirés au hasard, de même longueur et de
+  niveau au plus égal (au-delà s'il n'y en a pas). Avant, « Sens » prenait des mots du même
+  niveau, de toute longueur. Les requêtes `rivalMeanings` et `rivalWordMeanings`, devenues
+  inutiles, sont supprimées.
+  Limites : 入 (autre niveau) n'est jamais opposé à 人 ; 八 et 人, sans partie commune, ne
+  passent pas pour proches ; un mot d'un caractère n'est classé que par le son ; un homophone
+  de mot n'est trouvé que s'il est parmi les 500 tirés. Une liste de confusions faite à la
+  main pourrait compléter. Le calcul tourne sur le fil principal (quelques centaines de
+  candidats par carte) : le passer sur `Dispatchers.Default` si l'affichage saccade.
+  « Paires » garde des voisins tirés au hasard. Non compilé.
