@@ -18,10 +18,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import fr.hanzicoach.ui.GlyphCell
-import fr.hanzicoach.ui.progress.ImportControl
 import fr.hanzicoach.ui.glyphStyle
-
-/** Les trois états que fait défiler un appui sur une case. */
+import fr.hanzicoach.ui.plural
+import fr.hanzicoach.ui.progress.ImportControl
 
 /** Couleurs fixes, hors composition : une case de grille ne doit rien coûter de plus. */
 private fun markColor(mark: TriageMark): Color = when (mark) {
@@ -30,9 +29,17 @@ private fun markColor(mark: TriageMark): Color = when (mark) {
     TriageMark.WRITTEN -> Color(0xFF2E7D32)
 }
 
+/**
+ * Ce que l'utilisateur connaît déjà, caractère par caractère.
+ *
+ * [firstRun] distingue l'installation, où l'écran ouvre sur la suite (« Je débute » tant que rien
+ * n'est coché, puis « Continuer »), d'un triage relancé depuis les réglages, qui se clôt par
+ * « Terminer ».
+ */
 @Composable
 fun TriageScreen(
     onDone: () -> Unit,
+    firstRun: Boolean = false,
     viewModel: TriageViewModel = viewModel(factory = TriageViewModel.Factory)
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -41,16 +48,26 @@ fun TriageScreen(
         bottomBar = {
             Surface(tonalElevation = 3.dp) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "${state.recognisedCount} déclaré(s) connu(s), dont ${state.writtenCount} à l'écrit",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                    if (state.recognisedCount > 0) {
+                        Text(
+                            plural(state.recognisedCount, "connu", "connus") +
+                                (if (state.writtenCount > 0) ", dont ${state.writtenCount} à l'écrit" else ""),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
                     Button(
                         onClick = { viewModel.finish(onDone) },
                         enabled = !state.saving,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     ) {
-                        Text(if (state.saving) "Enregistrement…" else "Terminer")
+                        Text(
+                            when {
+                                state.saving -> "Enregistrement…"
+                                !firstRun -> "Terminer"
+                                state.recognisedCount == 0 -> "Je débute"
+                                else -> "Continuer"
+                            }
+                        )
                     }
                 }
             }
@@ -58,10 +75,10 @@ fun TriageScreen(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Ce que vous connaissez déjà", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Ce que tu connais déjà", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    "Marquez les caractères que vous pensez connaître. Ils ne seront pas mis de côté : " +
-                        "ils reviendront rapidement en révision pour être confirmés, étalés sur plusieurs semaines.",
+                    "Touche les caractères connus, deux fois si tu sais les écrire. " +
+                        "Ils reviendront vite pour être confirmés.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

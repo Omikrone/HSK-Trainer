@@ -124,10 +124,15 @@ fun HanziCoachRoot(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
                         // Relancé depuis les réglages, le triage se quitte sans rien enregistrer ;
                         // pendant l'installation, il n'y a rien derrière où revenir.
                         BackHandler(enabled = retriage && settings!!.triageComplete) { retriage = false }
-                        TriageScreen(onDone = { retriage = false })
+                        TriageScreen(firstRun = !settings!!.triageComplete, onDone = { retriage = false })
                     }
 
-                    stage == Stage.DURATION -> DurationScreen(onContinue = {})
+                    // « Commencer » lance la première séance sans repasser par Aujourd'hui. La
+                    // séance demandée ne paraît qu'une fois l'installation close, avec la durée
+                    // qui vient d'être enregistrée.
+                    stage == Stage.DURATION -> DurationScreen(
+                        onContinue = { sessionRun++; session = SessionMode.DAILY }
+                    )
 
                     exam != null -> {
                         val todayViewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory)

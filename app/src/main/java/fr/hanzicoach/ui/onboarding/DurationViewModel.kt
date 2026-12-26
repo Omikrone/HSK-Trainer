@@ -1,8 +1,5 @@
 package fr.hanzicoach.ui.onboarding
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -15,7 +12,6 @@ import fr.hanzicoach.data.SettingsRepository
 import fr.hanzicoach.domain.DailySessionPlanner
 import fr.hanzicoach.domain.GoalPlanner
 import fr.hanzicoach.domain.GoalWorkload
-import fr.hanzicoach.domain.SessionSplit
 import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,14 +28,6 @@ data class DurationUiState(
     val workload: GoalWorkload? = null,
     val recommended: Int = GoalPlanner.MIN_MINUTES,
     val chosen: Int = GoalPlanner.MIN_MINUTES,
-    /**
-     * En combien de fois la séance retenue se fera.
-     *
-     * Proposé ici plutôt que laissé aux réglages parce que c'est ici que la question se pose : la
-     * date d'examen peut réclamer quarante-cinq minutes par jour, et découvrir après coup qu'on
-     * s'est engagé à trois quarts d'heure d'affilée est le meilleur moyen de ne jamais commencer.
-     */
-    val blocks: Int = 1,
     /** Faux quand même une séance au maximum ne tient pas la date. */
     val reachable: Boolean = true,
     /** La première date tenable si l'on accepte une séance au maximum. */
@@ -63,9 +51,6 @@ data class DurationUiState(
             val days = GoalPlanner.daysNeeded(it, chosen * 60).coerceAtLeast(1)
             (it.toDiscoverWords + days - 1) / days
         } ?: 0
-
-    /** La durée retenue mérite d'être coupée : la question du découpage se pose. */
-    val splittable: Boolean get() = SessionSplit.splittable(chosen)
 }
 
 class DurationViewModel(
@@ -96,34 +81,14 @@ class DurationViewModel(
                 workload = workload,
                 recommended = recommended,
                 chosen = recommended,
-                blocks = SessionSplit.recommendedBlocks(recommended),
                 reachable = today + required <= settings.goalEpochDay,
                 earliestEpochDay = today + required
             )
         }
     }
 
-    /**
-     * Le découpage a été touché à la main : il cesse alors de suivre la durée.
-     *
-     * Tant qu'on n'y a pas touché, il vaut mieux qu'il suive — pousser le curseur de quinze à
-     * quarante-cinq minutes doit proposer trois blocs, faute de quoi la recommandation n'aurait
-     * de portée qu'à l'ouverture de l'écran.
-     */
-    private var blocksChosen = false
-
     fun choose(minutes: Int) {
-        val current = _state.value
-        _state.value = current.copy(
-            chosen = minutes,
-            blocks = if (blocksChosen) SessionSplit.blocks(minutes, current.blocks)
-            else SessionSplit.recommendedBlocks(minutes)
-        )
-    }
-
-    fun chooseBlocks(blocks: Int) {
-        blocksChosen = true
-        _state.value = _state.value.copy(blocks = blocks)
+        _state.value = _state.value.copy(chosen = minutes)
     }
 
     /** Repousse la date à la première qui soit tenable, et recalcule tout à partir d'elle. */
@@ -138,22 +103,41 @@ class DurationViewModel(
     /**
      * Dernier écrit de l'installation : la durée, et le drapeau qui la clôt.
      *
-     * `onboardingComplete` ne veut plus dire « la durée est réglée » mais « l'installation est
-     * finie » — c'est son dernier écran dans les deux cas, et c'est ce qui a évité d'ajouter un
-     * quatrième drapeau pour une étape de plus.
+     * L'ordre compte. Les vérifications du triage, étalées juste avant sur la durée par défaut,
+     * sont d'abord réparties sur la durée retenue, pour que la première séance les trouve en
+     * place. [onSaved] demande ensuite cette séance, avant que le drapeau ne tombe : l'écran qui
+     * suit l'installation est alors la séance elle-même, sans passage éclair par « Aujourd'hui ».
+     *
+     * Le découpage de la séance en plusieurs fois n'est plus demandé (une séance par jour,
+     * prolongeable par « Encore 5 min ») : il garde sa valeur enregistrée, une seule séance pour
+     * une installation neuve. `onboardingComplete` ne veut plus dire « la durée est réglée » mais
+     * « l'installation est finie » — c'est son dernier écran dans les deux cas, et c'est ce qui a
+     * évité d'ajouter un quatrième drapeau pour une étape de plus.
      */
     fun save(onSaved: () -> Unit) {
         val current = _state.value
         if (current.saving) return
         _state.value = current.copy(saving = true)
         viewModelScope.launch {
-            settingsRepository.edit {
-                it.copy(sessionMinutes = current.chosen, dailyBlocks = current.blocks, onboardingComplete = true)
-            }
-            // Le triage, juste avant, a étalé ses vérifications sur la durée par défaut.
             recorder.spreadClaims(planner.verificationsPerSession(current.chosen * 60), Instant.now())
             onSaved()
+            settingsRepository.edit {
+                it.copy(sessionMinutes = current.chosen, onboardingComplete = true)
+            }
         }
+    }
+
+    /**
+     * Remet l'écran à neuf quand il revient après un enregistrement.
+     *
+     * Le modèle vit aussi longtemps que l'activité, et un import lancé depuis le triage ramène ici
+     * une fois l'installation finie. Sans cela, l'écran resterait sur l'enregistrement déjà fait :
+     * chiffres d'avant l'import, et « Commencer » éteint, sans retour possible.
+     */
+    fun reopen() {
+        if (!_state.value.saving) return
+        _state.value = DurationUiState()
+        load()
     }
 
     companion object {

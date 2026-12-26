@@ -12,21 +12,18 @@ import fr.hanzicoach.ui.formatGoalDate
 import fr.hanzicoach.ui.formatWorkload
 import java.time.LocalDate
 
-/** Ce que pèse le niveau visé, tel qu'il reste à faire aujourd'hui. */
-
 /**
  * Première question de l'installation : quel HSK, et pour quand.
  *
- * On demande un niveau **et** une date, jamais l'un sans l'autre. Un niveau seul ne se traduit en
- * rien — « viser le HSK 4 » ne dit ni quel effort quotidien ni pour combien de temps —, et c'est
- * l'objection qui a longtemps fait qu'aucun objectif n'était demandé du tout. La date est ce qui
- * la lève : de ces deux nombres, l'application déduit tout le reste, à commencer par la durée de
- * séance qu'elle proposera à l'écran suivant.
+ * Un niveau **et** une date, jamais l'un sans l'autre : de ces deux nombres, l'application déduit
+ * tout le reste, à commencer par la durée de séance qu'elle proposera plus loin. Aucune durée
+ * n'est demandée ici : tant que l'on ne sait pas ce que l'utilisateur connaît déjà, on ne
+ * pourrait en proposer aucune qui vaille.
  *
- * Aucune durée n'est demandée ici, et c'est délibéré : à ce stade l'application ne sait pas
- * encore ce que l'utilisateur connaît, et ne pourrait donc en proposer aucune qui vaille.
+ * Peu de texte : les explications de l'ancien écran ont disparu, la date se change à tout moment
+ * depuis les réglages.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun GoalScreen(
     onContinue: () -> Unit,
@@ -36,10 +33,15 @@ fun GoalScreen(
     var picking by remember { mutableStateOf(false) }
     val today = remember { LocalDate.now().toEpochDay() }
     val days = (state.epochDay - today).toInt()
+    val presets = remember(today) {
+        listOf(1L to "1 mois", 3L to "3 mois", 6L to "6 mois").map { (months, label) ->
+            LocalDate.ofEpochDay(today).plusMonths(months).toEpochDay() to label
+        }
+    }
 
     OnboardingScaffold(
         title = "Hanzi Coach",
-        subtitle = "Apprendre les caractères chinois, un peu chaque jour."
+        subtitle = "Les caractères chinois, un peu chaque jour."
     ) {
         Setting("Niveau visé", "HSK ${state.level}") {
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -53,30 +55,35 @@ fun GoalScreen(
                 }
             }
             Text(
-                if (state.measuring) "…"
-                else "Il vous reste " +
-                    formatWorkload(state.remainingChars, state.remainingWords) +
-                    " à acquérir pour atteindre ce niveau.",
+                when {
+                    state.measuring -> "…"
+                    state.remainingChars == 0 && state.remainingWords == 0 -> "Niveau déjà atteint."
+                    else -> formatWorkload(state.remainingChars, state.remainingWords) + " à acquérir."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
         Setting("Date de l'examen", formatGoalDate(state.epochDay)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(1L to "1 mois", 3L to "3 mois", 6L to "6 mois").forEach { (months, label) ->
-                    val target = LocalDate.now().plusMonths(months).toEpochDay()
+            // Quatre puces ne tiennent pas sur une ligne d'un téléphone étroit : elles passent
+            // à la ligne plutôt que de se tasser.
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                presets.forEach { (target, label) ->
                     FilterChip(
                         selected = state.epochDay == target,
                         onClick = { viewModel.selectDate(target) },
                         label = { Text(label) }
                     )
                 }
+                FilterChip(
+                    selected = presets.none { it.first == state.epochDay },
+                    onClick = { picking = true },
+                    label = { Text("Autre date") }
+                )
             }
-            TextButton(onClick = { picking = true }) { Text("Choisir une date précise") }
             Text(
-                "Dans ${formatDays(days)}. Cette date n'engage à rien : elle sert à calculer le travail " +
-                    "quotidien qu'elle demande, et elle se repousse à tout moment.",
+                "Dans ${formatDays(days)}. Modifiable à tout moment.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -87,12 +94,6 @@ fun GoalScreen(
             enabled = !state.saving && days > 0,
             modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
         ) { Text("Continuer") }
-
-        Footnote(
-            "Vous indiquerez ensuite ce que vous savez déjà — en cochant les caractères que vous " +
-                "reconnaissez, ou en important une sauvegarde. La durée d'une séance sera calculée " +
-                "à partir de là."
-        )
     }
 
     if (picking) {
