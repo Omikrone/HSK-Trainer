@@ -216,7 +216,7 @@ private fun MainScaffold(
             when (tab) {
                 Tab.TODAY -> TodayScreen(onStartSession = onStartSession, onOpenItem = onOpenItem)
                 Tab.LEXICON -> LexiconScreen(onOpenItem = onOpenItem)
-                Tab.PROGRESS -> ProgressScreen()
+                Tab.PROGRESS -> ProgressScreen(onOpenItem = onOpenItem)
                 Tab.SETTINGS -> SettingsScreen(onRestartTriage = onRestartTriage, onStartExam = onStartExam)
             }
             // Une pastille de la fiche ouvre une autre fiche à la place, sans refermer la feuille.

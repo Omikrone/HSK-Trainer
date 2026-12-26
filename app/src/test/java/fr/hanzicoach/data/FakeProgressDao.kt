@@ -1,5 +1,6 @@
 package fr.hanzicoach.data
 
+import fr.hanzicoach.data.progress.AnswerTimeRow
 import fr.hanzicoach.data.progress.ExamResultEntity
 import fr.hanzicoach.data.progress.ItemSkillRow
 import fr.hanzicoach.data.progress.KnowledgeClaimEntity
@@ -143,6 +144,9 @@ class FakeProgressDao(
 
     override suspend fun answerTimesSince(since: Long): List<Long> =
         events.filter { it.reviewedAt >= since }.map { it.reviewedAt }
+
+    override suspend fun answersSince(since: Long): List<AnswerTimeRow> =
+        events.filter { it.reviewedAt >= since }.map { AnswerTimeRow(it.reviewedAt, it.durationMillis) }
 
     override suspend fun playedSince(dayStart: Long): List<PlayedCardRow> =
         events.filter { it.reviewedAt >= dayStart && it.phase != "PRACTICE" }

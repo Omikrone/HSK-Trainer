@@ -129,6 +129,9 @@ data class PracticeCountRow(val itemId: String, val skill: String, val plays: In
 /** Réussite observée sur une période, pour une nature d'objets (voir [ProgressDao.outcomesSince]). */
 data class OutcomeRow(val itemType: String, val total: Int, val successes: Int)
 
+/** L'heure d'une réponse et le temps passé dessus (voir [ProgressDao.answersSince]). */
+data class AnswerTimeRow(val reviewedAt: Long, val durationMillis: Long)
+
 @Dao
 interface ProgressDao {
     /**
@@ -194,6 +197,13 @@ interface ProgressDao {
      */
     @Query("SELECT reviewedAt FROM review_events WHERE reviewedAt >= :since")
     suspend fun answerTimesSince(since: Long): List<Long>
+
+    /**
+     * Heures et durées des réponses données depuis [since], révision libre comprise : de quoi
+     * teinter les jours de « 4 semaines » selon le temps passé, sans relire tout le journal.
+     */
+    @Query("SELECT reviewedAt, durationMillis FROM review_events WHERE reviewedAt >= :since")
+    suspend fun answersSince(since: Long): List<AnswerTimeRow>
 
     /**
      * Les cartes de la séance du jour déjà jouées aujourd'hui, dans l'ordre où elles l'ont été.

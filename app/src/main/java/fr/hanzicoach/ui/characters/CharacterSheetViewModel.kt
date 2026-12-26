@@ -209,18 +209,31 @@ internal fun dueText(
     now: Instant,
     zone: ZoneId = ZoneId.systemDefault()
 ): String {
-    val row = referenceRow(rows, demanded) ?: return "à apprendre"
+    val due = nextReview(rows, demanded, now, zone) ?: return "à apprendre"
+    val lapses = rows.maxOf { it.lapses }
+    return if (lapses > 0) "$due · raté $lapses×" else due
+}
+
+/**
+ * La prochaine révision seule (« ↻ demain »), sans les ratés, ou null pour un objet jamais vu.
+ * Voir [dueText].
+ */
+internal fun nextReview(
+    rows: List<MasteryRow>,
+    demanded: Skill,
+    now: Instant,
+    zone: ZoneId = ZoneId.systemDefault()
+): String? {
+    val row = referenceRow(rows, demanded) ?: return null
     val days = ChronoUnit.DAYS.between(
         StudyDay.of(now, zone),
         StudyDay.of(Instant.ofEpochMilli(row.dueEpochMillis), zone)
     )
-    val due = when {
+    return when {
         days <= 0L -> "↻ aujourd'hui"
         days == 1L -> "↻ demain"
         days < 14L -> "↻ $days jours"
         days < 60L -> "↻ ${days / 7} semaines"
         else -> "↻ ${days / 30} mois"
     }
-    val lapses = rows.maxOf { it.lapses }
-    return if (lapses > 0) "$due · raté $lapses×" else due
 }

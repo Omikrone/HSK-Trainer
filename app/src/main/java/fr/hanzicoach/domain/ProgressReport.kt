@@ -1,8 +1,10 @@
 package fr.hanzicoach.domain
 
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
 
 /** Le nombre de réponses données un jour donné, ou d'échéances qui y tombent. */
 data class DayLoad(val date: LocalDate, val count: Int)
@@ -23,128 +25,101 @@ data class ReviewLog(
     val reviewedAt: Instant
 )
 
+/** L'heure d'une réponse et le temps passé dessus : tout ce qu'il faut pour teinter un jour. */
+data class AnswerTime(val reviewedAt: Instant, val durationMillis: Long)
+
 /**
- * Le bilan de l'onglet Progrès, calculé à part de l'écran qui l'affiche.
+ * Un jour de la grille « 4 semaines ».
  *
- * Ces quatre-vingt-dix lignes vivaient dans `ProgressViewModel.refresh`, au milieu d'une coroutine
- * et de ses deux allers-retours en base. Elles n'y avaient aucune raison d'être : ce sont des
- * fonctions pures des états de progression et du journal, et les tenir enfermées dans le modèle de
- * vue les rendait intestables — c'était le plus gros bloc de logique de l'application sans un
- * seul test, alors que ce qu'il calcule est précisément ce qu'on lit pour savoir où l'on en est.
+ * @param tint de 0 (rien fait) à [ProgressReport.FULL_TINT] (objectif du jour atteint).
+ * @param future jour pas encore arrivé, laissé vide plutôt que compté comme manqué.
  */
-data class ProgressReport(
-    val mastered: Int,
-    val learning: Int,
-    val struggling: Int,
-    val streakDays: Int,
-    val minutesStudied: Int,
-    val accuracy: Int,
-    val activity: List<DayLoad>,
-    val forecast: List<DayLoad>,
-    val byLevel: Map<Int, Pair<Int, Int>>
-) {
-    companion object {
-        /** Deux semaines d'activité : de quoi voir une habitude sans faire un mur de barres. */
-        const val ACTIVITY_DAYS = 14
+data class StudyMark(val date: LocalDate, val tint: Int, val future: Boolean = false)
 
-        /**
-         * Un mois de prévision de charge.
-         *
-         * C'est l'information qui manque le plus dans les applications de révision : elle permet
-         * d'anticiper un pic plutôt que de le subir.
-         */
-        const val FORECAST_DAYS = 30
+/**
+ * Les calculs de l'onglet Progrès, à part de l'écran qui les affiche.
+ *
+ * Pas de série : un jour manqué ne remet rien à zéro. La grille montre seulement les jours où
+ * l'on a travaillé, et à quel point par rapport à l'objectif du jour.
+ */
+object ProgressReport {
+    /** Semaines de la grille, la semaine en cours comprise. */
+    const val WEEKS = 4
 
-        /**
-         * @param states tous les états de progression, toutes natures et toutes compétences.
-         * @param journal le journal de révision, du plus ancien au plus récent — l'ordre compte,
-         *   c'est la **dernière** réponse d'un couple (objet, compétence) qui dit s'il est en
-         *   difficulté.
-         * @param demandsWriting les caractères dont le programme exige le tracé jusqu'au niveau
-         *   visé (voir [HskDemand]).
-         */
-        fun of(
-            states: List<LearningState>,
-            journal: List<ReviewLog>,
-            demandsWriting: Set<String>,
-            now: Instant,
-            zone: ZoneId = ZoneId.systemDefault()
-        ): ProgressReport {
-            // Les jours sont des journées d'étude, de 4 h à 4 h (voir [StudyDay]) : une séance
-            // finie après minuit compte pour la soirée qu'elle prolonge, et n'allonge pas la série.
-            val today = StudyDay.of(now, zone)
+    /** Jours de la prévision, aujourd'hui compris. */
+    const val FORECAST_DAYS = 7
 
-            // Ce que le standard exige de chaque caractère : les états de progression ne le
-            // portent pas, et juger sur l'écriture seule laissait à jamais « en cours » les
-            // caractères que le HSK ne fait que lire — 151 sur 246 au seul HSK 1.
-            fun acquired(state: LearningState): Boolean {
-                val demanded = if (state.itemId in demandsWriting) Skill.WRITING else Skill.RECOGNITION
-                return state.skill in HskDemand.satisfiedBy(demanded)
-            }
+    /** Une carte laissée ouverte pendant le déjeuner ne doit pas valoir une séance. */
+    const val MAX_ANSWER_MILLIS = 120_000L
 
-            val acquisition = states.filter { it.itemType == ItemType.CHARACTER && acquired(it) }
-            val mastered = acquisition.filter { it.isMastered }.distinctBy { it.itemId }.size
+    /** La teinte d'un jour où l'objectif est atteint. */
+    const val FULL_TINT = 3
 
-            // « Difficiles » compte ce qui l'est encore, pas ce qui l'a été : un oubli ne se
-            // rattrape jamais dans le compteur de FSRS (voir [LearningState.struggling]). Le
-            // compteur et la liste qui le détaille lisent donc la même règle, sur les mêmes états.
-            //
-            // La révision libre en est exclue — s'entraîner n'est pas être interrogé —, comme
-            // elle l'est dans la grille des caractères, qui lit la même chose par
-            // `ProgressDao.masteryForLevel`. Elle compte en revanche dans l'activité, le temps
-            // passé et la réussite juste en dessous : c'est bien du travail, et le journal doit
-            // rester fidèle.
-            val missed = journal
-                .filterNot { it.phase == Phase.PRACTICE }
-                .associateBy({ it.itemId to it.skill }, { !it.success })
-            val inTrouble = states.filter { it.struggling(missed[it.itemId to it.skill] == true) }
+    /** Le lundi de la première semaine de la grille. */
+    fun gridStart(now: Instant, zone: ZoneId = ZoneId.systemDefault()): LocalDate =
+        StudyDay.of(now, zone)
+            .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+            .minusWeeks(WEEKS - 1L)
 
-            // Série : on remonte les jours consécutifs d'activité depuis aujourd'hui.
-            val activeDays = journal.mapTo(mutableSetOf()) { StudyDay.of(it.reviewedAt, zone) }
-            var streak = 0
-            while (today.minusDays(streak.toLong()) in activeDays) streak++
-
-            val answeredOn = journal
-                .groupingBy { StudyDay.of(it.reviewedAt, zone) }
-                .eachCount()
-            val activity = (ACTIVITY_DAYS - 1 downTo 0).map { offset ->
-                val day = today.minusDays(offset.toLong())
-                DayLoad(day, answeredOn[day] ?: 0)
-            }
-
-            // Une carte en retard est due aujourd'hui : comptée à sa date d'échéance, elle tombait
-            // avant le premier jour de la prévision et n'apparaissait nulle part.
-            val dueOn = states
-                .groupingBy { maxOf(StudyDay.of(it.dueAt, zone), today) }
-                .eachCount()
-            val forecast = (0 until FORECAST_DAYS).map { offset ->
-                val day = today.plusDays(offset.toLong())
-                DayLoad(day, dueOn[day] ?: 0)
-            }
-
-            // Ce tableau se lit comme l'avancement d'un niveau HSK, celui-là même que
-            // `LevelProgression` arbitre : il ne compte donc que des caractères. Y laisser entrer
-            // les mots et les phrases afficherait un avancement que le passage de niveau ne
-            // reconnaîtrait pas.
-            val byLevel = states.filter { it.itemType == ItemType.CHARACTER }
-                .groupBy { it.level }
-                .mapValues { (_, rows) ->
-                    val done = rows.filter { acquired(it) && it.isMastered }.distinctBy { it.itemId }.size
-                    done to rows.distinctBy { it.itemId }.size
+    /**
+     * Les [WEEKS] × 7 jours de la grille, du lundi de la première semaine au dimanche de la
+     * semaine en cours.
+     *
+     * Un jour se teinte selon le temps passé, chaque réponse comptée au plus [MAX_ANSWER_MILLIS] :
+     * 1 dès qu'on a répondu, 2 à la moitié de [goalMinutes], [FULL_TINT] à l'objectif.
+     */
+    fun weeks(
+        answers: List<AnswerTime>,
+        goalMinutes: Int,
+        now: Instant,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): List<StudyMark> {
+        val today = StudyDay.of(now, zone)
+        val start = gridStart(now, zone)
+        val spent = HashMap<LocalDate, Long>()
+        for (answer in answers) {
+            val day = StudyDay.of(answer.reviewedAt, zone)
+            if (day.isBefore(start) || day.isAfter(today)) continue
+            spent[day] = (spent[day] ?: 0L) + answer.durationMillis.coerceIn(0L, MAX_ANSWER_MILLIS)
+        }
+        val goal = goalMinutes.coerceAtLeast(1) * 60_000L
+        return List(WEEKS * 7) { index ->
+            val day = start.plusDays(index.toLong())
+            if (day.isAfter(today)) {
+                StudyMark(day, tint = 0, future = true)
+            } else {
+                val millis = spent[day]
+                val tint = when {
+                    millis == null -> 0
+                    millis >= goal -> FULL_TINT
+                    millis * 2 >= goal -> 2
+                    else -> 1
                 }
+                StudyMark(day, tint)
+            }
+        }
+    }
 
-            return ProgressReport(
-                mastered = mastered,
-                learning = acquisition.distinctBy { it.itemId }.size - mastered,
-                struggling = inTrouble.distinctBy { it.itemId }.size,
-                streakDays = streak,
-                minutesStudied = (journal.sumOf { it.durationMillis } / 60_000).toInt(),
-                accuracy = if (journal.isEmpty()) 0
-                else journal.count { it.success } * 100 / journal.size,
-                activity = activity,
-                forecast = forecast,
-                byLevel = byLevel
-            )
+    /**
+     * Les cartes à revoir chacun des [days] prochains jours, aujourd'hui en tête.
+     *
+     * Les retards comptent pour aujourd'hui : c'est aujourd'hui qu'on les verra.
+     */
+    fun forecast(
+        dueTimes: List<Instant>,
+        now: Instant,
+        zone: ZoneId = ZoneId.systemDefault(),
+        days: Int = FORECAST_DAYS
+    ): List<DayLoad> {
+        val today = StudyDay.of(now, zone)
+        val counts = HashMap<LocalDate, Int>()
+        for (due in dueTimes) {
+            val day = StudyDay.of(due, zone).let { if (it.isBefore(today)) today else it }
+            counts[day] = (counts[day] ?: 0) + 1
+        }
+        return List(days) { index ->
+            val day = today.plusDays(index.toLong())
+            DayLoad(day, counts[day] ?: 0)
         }
     }
 }
